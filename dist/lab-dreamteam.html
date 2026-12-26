@@ -5995,6 +5995,7 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .ar-rules { display: grid; gap: 6px; margin: 0; padding-left: 18px; font: 600 calc(14px * var(--fz, 1))/1.4 var(--f-body); color: var(--muted, #b3b3b3); }
 .ar-day { margin-left: auto; padding: 4px 10px; border-radius: 999px; background: #2a2a2a; font: 800 calc(14px * var(--fz, 1))/1.2 var(--f-body); color: var(--paper, #fff); }
 .ar-day.is-out { background: #5a1f27; color: #ffb3bb; }
+.ar-live { margin: 0; font: 700 calc(14px * var(--fz, 1))/1.3 var(--f-body); color: var(--muted, #b3b3b3); }
 
 
 /* ---- lobby.css ---- */
@@ -17113,7 +17114,17 @@ function normalizeLeague(raw, teamOk, note = null) {
       lm: (x) => normHand(x, teamOk, out.run),   // a hand-played match in progress
       // 아레나 (league.js playArena, 2026-12-26): ard = the runs begun on a day, ar = the run in progress - rounds won, the pot, the accounts met
       ard: (x) => normDays(x, (n) => int(n, 0, 0, 9999)),
-      ar: (x) => (isObj(x) ? { k: int(get(x, 'k'), 0, 0, STADIUMS.length - 1), pot: int(get(x, 'pot'), 0, 0, 1e9), met: (Array.isArray(get(x, 'met')) ? get(x, 'met') : []).filter((u) => typeof u === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,128}$/.test(u)).slice(0, STADIUMS.length) } : null),
+      // 연구실 대회 (league.js lcNew, 2026-12-26): the 베스트 VII's run - the labs, their squads and strengths, the matches so far
+      lc: (x) => {
+        if (!isObj(x)) return null;
+        const labs = get(x, 'labs'), sq = get(x, 'sq'), pw = get(x, 'pw');
+        if (![labs, sq, pw].every((a) => Array.isArray(a) && a.length === 3) || !labs.every((c) => typeof c === 'string' && /^[A-Z]{1,4}$/.test(c)) || !sq.every((c) => typeof c === 'string' && /^[A-Z0-9]{1,12}$/.test(c))) return null;
+        const score = (m, keys) => (isObj(m) ? Object.fromEntries(keys.map((k) => [k, int(get(m, k), 0, k === 'a' || k === 'b' || k === 'w' ? -1 : 0, k === 'a' || k === 'b' || k === 'w' ? 2 : 99)])) : null);
+        const list = (v, keys, most) => (Array.isArray(v) ? v.slice(0, most).map((m) => score(m, keys)).filter(Boolean) : []);
+        const po = (Array.isArray(get(x, 'po')) ? get(x, 'po') : []).slice(0, 3).map((m) => { const o = score(m, ['a', 'b', 'ga', 'gb']); if (!o) return null; const pk = get(m, 'pk'); o.pk = Array.isArray(pk) && pk.length === 2 ? [int(pk[0], 0, 0, 99), int(pk[1], 0, 0, 99)] : null; o.w = int(get(m, 'w'), -1, -1, 2); return o; }).filter(Boolean);
+        return { labs: labs.slice(), sq: sq.slice(), pw: pw.map((n) => int(n, 0, 0, 200)), seed: int(get(x, 'seed'), 1, 1, 0xffffffff), unit: int(get(x, 'unit'), 0, 0, 1e9), my: list(get(x, 'my'), ['gf', 'ga'], 3), ot: list(get(x, 'ot'), ['a', 'b', 'ga', 'gb'], 3), po, out: int(get(x, 'out'), 0, 0, 4), won: int(get(x, 'won'), 0, 0, 1e9) };
+      },
+      ar: (x) => (isObj(x) ? { k: int(get(x, 'k'), 0, 0, STADIUMS.length - 1), pot: int(get(x, 'pot'), 0, 0, 1e9), met: (Array.isArray(get(x, 'met')) ? get(x, 'met') : []).filter((u) => typeof u === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,128}$/.test(u)).slice(0, STADIUMS.length), ...(get(x, 'live') ? { live: 1 } : {}) } : null),
       sn: (x) => normSeason(x, note ? note.best : 0, old ? TROPHY_UNIT : 1),
     };
     for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {
@@ -22438,6 +22449,55 @@ function playArena(save, rival, rng = Math.random, now) {
     pot: g.ar ? g.ar.pot : 0, lost, paid, cleared, coins: paid, trophies: 0,
   };
 }
+/* A round against a real player is played by hand, online (2026-12-26, the owner: "아레나에서 실제 플레이어랑 붙을떄 진짜 온라인으로 플레이하게", "접속한 사람만 만나게").
+ * live.js plays it; the run only learns when it kicks off and how it ended. Decided here: a level match changes nothing and the round is played again; a match that
+ * kicked off and never came to its end (the game was closed) is a lost round. */
+/** The round kicks off against a player: the run begins if it has not (one of the day's three). { ok } or { ok: false, reason }. */
+function arenaLiveBegin(save, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const info = arenaInfo(save, now);
+  if (!info.team) return { ok: false, reason: '베스트 VII가 아직 없어요. 카드를 7장 모아 주세요' };
+  if (!info.canPlay) return { ok: false, reason: ARENA_DAY_MSG };
+  const g = lg(save);
+  if (!isObj(g.ar)) { g.ar = { k: 0, pot: 0, met: [] }; g.ard = turnDay(g.ard, L.todayKey(now), 0); g.ard.n = (Math.trunc(Number(g.ard.n)) || 0) + 1; }
+  g.ar.live = 1;
+  return { ok: true };
+}
+/** Did a round against a player kick off without ever ending? Then it is lost now: { lost (the pot that went) } or null. */
+function arenaLiveLost(save) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null, a = g && isObj(g.ar) ? g.ar : null;
+  if (!a || !a.live) return null;
+  const lost = Math.max(0, Math.trunc(Number(a.pot)) || 0);
+  g.ar = null; g.stat.p += 1; g.stat.l += 1;
+  return { lost };
+}
+/**
+ * The round against the player `rival` ({ uid, name }) is over: out 'W' | 'L' | 'D' (level: played again) | 'void' (the line broke before a result), score { gf, ga }.
+ * playArena's shape with live: true and no scorers; null when no such round was under way.
+ */
+function arenaLiveEnd(save, rival, out, score = null) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null, a = g && isObj(g.ar) ? g.ar : null;
+  if (!a || !a.live) return null;
+  delete a.live;
+  const rounds = arenaRounds(), k = Math.min(rounds.length - 1, Math.max(0, Math.trunc(Number(a.k)) || 0)), round = rounds[k];
+  const gf = Math.max(0, Math.trunc(Number(score && score.gf)) || 0), ga = Math.max(0, Math.trunc(Number(score && score.ga)) || 0);
+  const name = L.cleanName(isObj(rival) ? rival.name : '') || '플레이어', uid = isObj(rival) && typeof rival.uid === 'string' ? rival.uid : '';
+  let lost = 0, paid = 0, cleared = false;
+  const won = out === 'W', over = out === 'L';
+  if (won || over) g.stat.p += 1;
+  if (won) {
+    g.stat.w += 1; a.pot = (Math.trunc(Number(a.pot)) || 0) + round.prize; a.k = k + 1;
+    if (!Array.isArray(a.met)) a.met = [];
+    if (uid && !a.met.includes(uid)) a.met.push(uid);
+    if (a.k >= rounds.length) { paid = a.pot; cleared = true; addCoins(save, paid); earned(save, paid); g.stat.won += paid; g.ar = null; }
+  } else if (over) { g.stat.l += 1; lost = Math.max(0, Math.trunc(Number(a.pot)) || 0); g.ar = null; }
+  return {
+    ok: true, kind: 'a', arena: true, live: true, def: { id: ARENA.id, name: `${ARENA.name} ${round.no}라운드`, art: round.art }, twist: '',
+    opp: { player: true, uid, squad: '', lab: '', short: name, label: '베스트 VII', power: 0, players: [] },
+    match: { gf, ga, pk: null, winner: won ? 'DT' : over ? 'OP' : null, scorers: [], mom: null }, result: won ? 'W' : over ? 'L' : 'D', won, again: !won && !over, voided: out === 'void',
+    fee: 0, round: round.no, prize: won ? round.prize : 0, pot: g.ar ? g.ar.pot : 0, lost, paid, cleared, coins: paid, trophies: 0,
+  };
+}
 /** 포기: the pot is paid out and the run ends. { ok: true, coins } or { ok: false, reason }. */
 function arenaCashOut(save) {
   const run = arenaRun(save);
@@ -22448,7 +22508,184 @@ function arenaCashOut(save) {
   return { ok: true, coins: run.pot, rounds: run.k };
 }
 
-return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutDive, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText, ARENA, arenaDay, arenaRounds, arenaRun, arenaInfo, arenaRival, ARENA_DAY_MSG, playArena, arenaCashOut };
+/* ---------------------------------------------------------------------------
+ * 연구실 대회 (2026-12-26): the tournament the game is modelled on. The owner's words: "예선 끝나면 3,4위전 하고 거기서 이긴팀 2,3위전 또 거기서 이긴뒤 1,2위전해서
+ * 우승팀 결정 즉 이 게임의 모티브인 대회를 반영", "여기에 방금 말한 대회도 베스트 VII로 하는 새로운 창 만들어서 넣어", "그것도 50회 제한에 포함되게 해".
+ * Four teams: the player's and three labs. 예선: everybody meets everybody once (the player's three matches, one on each matchday). Then the 3rd meets the 4th,
+ * the winner the 2nd, that winner the 1st. The functions with `lc` in their name work on a plain state object, so that a draft run can keep one of its own.
+ * Decided here, nobody said it: three points for a win and one for a draw, then goal difference, goals, and the draw of the run; a knockout match has no draw
+ * (level: the match's own 승부차기); the labs stand 3 below, 1 below and 1 above the player's 경기력 when the run begins; for the 베스트 VII the entry costs twice
+ * the 입장료 of the stadium that fits its 경기력, a 예선 win pays that 입장료 (a draw half), the three knockout wins pay 1, 2 and 4 times it, and every goal of
+ * margin beyond the first adds a tenth, three tenths at most ("경기 성적 반영해서"); every match counts as one of the 베스트 VII's fifty a day.
+ * ------------------------------------------------------------------------- */
+const LABCUP = Object.freeze({ id: 'labcup', name: '연구실 대회', fee: 2, group: 1, draw: 0.5, po: Object.freeze([1, 2, 4]), margin: 0.1, marginMost: 3, steps: Object.freeze(['3·4위전', '2·3위전', '결승']), spread: Object.freeze([-3, -1, 1]) });
+const LC_ME = -1;
+/** On matchday d the player meets lab d and the two other labs meet each other. */
+const lcOthers = (d) => [0, 1, 2].filter((i) => i !== d);
+const lcRng = (lc, salt) => mulberry32((((Number(lc.seed) >>> 0) ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0) || 1);
+/** A new run: the labs (three codes) in the order the player meets them, each with a squad and a strength, drawn with the seed. */
+function lcNew({ labs, power, seed, unit = 0 }) {
+  const r = mulberry32((Number(seed) >>> 0) || 1), off = LABCUP.spread.slice();
+  for (let i = off.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [off[i], off[j]] = [off[j], off[i]]; }
+  const sq = labs.map((code) => { const own = DB.squads.filter((s) => s.lab === code); return own[Math.min(own.length - 1, Math.floor(r() * own.length))].id; });
+  return { labs: labs.slice(0, 3), sq, pw: off.map((o) => Math.round((Number(power) || 0) + o)), seed: (Number(seed) >>> 0) || 1, unit: Math.max(0, Math.floor(Number(unit) || 0)), my: [], ot: [], po: [], out: 0, won: 0 };
+}
+/** Lab i of the run as a team that plays. */
+function lcTeam(lc, i) {
+  const squad = DB.squadById[lc.sq[i]], lift = Math.round(lc.pw[i] - squad.strength), team = squadTeam(squad.id, DB, { shift: lift });
+  for (const p of team.players) { const st = rivalStars(lift, p.id, 5, true); if (st > 0) p.stars = st; }
+  return { team, squad: squad.id, lab: squad.lab, short: LAB[squad.lab].short, label: squad.label, power: Math.round(meanOvr(team.players)) };
+}
+const lcName = (lc, id) => (id === LC_ME ? '드림팀' : LAB[lc.labs[id]].short);
+/** The table after the matches played so far: [{ id (-1 the player, 0..2 the labs), name, p, w, d, l, gf, ga, pts }], best first. */
+function lcTable(lc) {
+  const rows = [LC_ME, 0, 1, 2].map((id) => ({ id, name: lcName(lc, id), p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }));
+  const row = (id) => rows.find((x) => x.id === id);
+  const book = (a, b, ga, gb) => { for (const [x, f, g] of [[row(a), ga, gb], [row(b), gb, ga]]) { x.p += 1; x.gf += f; x.ga += g; if (f > g) { x.w += 1; x.pts += 3; } else if (f === g) { x.d += 1; x.pts += 1; } else x.l += 1; } };
+  lc.my.forEach((m, d) => book(LC_ME, d, m.gf, m.ga));
+  lc.ot.forEach((m) => book(m.a, m.b, m.ga, m.gb));
+  const tie = (id) => (((lc.seed >>> 0) ^ Math.imul(id + 2, 0x85ebca6b)) >>> 0);
+  rows.sort((x, y) => (y.pts - x.pts) || ((y.gf - y.ga) - (x.gf - x.ga)) || (y.gf - x.gf) || (tie(x.id) - tie(y.id)));
+  return rows;
+}
+/** Is the 예선 over, and who meets whom in the knockout step that comes next: { step, name, a, b } or null (the run is over or still in its 예선). */
+function lcStep(lc) {
+  if (lc.my.length < 3 || lc.out) return null;
+  const t = lcTable(lc).map((x) => x.id), k = lc.po.length;
+  if (k >= 3) return null;
+  const a = k === 0 ? t[2] : lc.po[k - 1].w, b = k === 0 ? t[3] : t[2 - k];
+  return { step: k, name: LABCUP.steps[k], a, b };
+}
+/** The knockout matches without the player are played until one with the player waits or the run is over. */
+function lcRun(lc) {
+  for (let s = lcStep(lc); s && s.a !== LC_ME && s.b !== LC_ME; s = lcStep(lc)) {
+    const r = lcRng(lc, 20 + s.step), m = simulateMatch(lcTeam(lc, s.a).team, lcTeam(lc, s.b).team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
+    lc.po.push({ a: s.a, b: s.b, ga: m.goals.DT, gb: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, w: m.winner === 'DT' ? s.a : s.b });
+  }
+  if (!lc.out && lc.my.length >= 3 && lc.po.length >= 3) lc.out = lc.po[2].w === LC_ME ? 1 : 2;
+}
+/**
+ * For the screen: { table, days: [{ no, mine: { opp, gf, ga } | { opp }, other: { a, b, ga, gb } | { a, b } }] (names), steps: [{ name, a, b, ga, gb, pk, w }] (names; played ones),
+ *   next: { stage: 'group' | 'po', no | step, name, opp: { lab, short, power } } | null, done, place (1..4 when done), won (coins so far), unit }.
+ */
+function lcView(lc) {
+  const nm = (id) => lcName(lc, id);
+  const days = [0, 1, 2].map((d) => {
+    const [a, b] = lcOthers(d), m = lc.my[d], o = lc.ot[d];
+    return { no: d + 1, mine: m ? { opp: nm(d), gf: m.gf, ga: m.ga } : { opp: nm(d) }, other: o ? { a: nm(a), b: nm(b), ga: o.ga, gb: o.gb } : { a: nm(a), b: nm(b) } };
+  });
+  const steps = lc.po.map((p, k) => ({ name: LABCUP.steps[k], a: nm(p.a), b: nm(p.b), ga: p.ga, gb: p.gb, pk: p.pk, w: nm(p.w), mine: p.a === LC_ME || p.b === LC_ME }));
+  let next = null;
+  const oppOf = (i) => { const o = lcTeam(lc, i); return { lab: o.lab, short: o.short, power: o.power }; };
+  if (!lc.out) {
+    if (lc.my.length < 3) next = { stage: 'group', no: lc.my.length + 1, name: `예선 ${lc.my.length + 1}차전`, opp: oppOf(lc.my.length) };
+    else { const s = lcStep(lc); if (s) next = { stage: 'po', step: s.step, name: s.name, opp: oppOf(s.a === LC_ME ? s.b : s.a) }; }
+  }
+  return { table: lcTable(lc), days, steps, next, done: !!lc.out, place: lc.out || 0, won: lc.won || 0, unit: lc.unit || 0 };
+}
+/** What a match of the run pays: the stage's share of the unit, more for a clear win. */
+function lcPrize(lc, stage, step, gf, ga) {
+  const base = (lc.unit || 0) * (stage === 'po' ? LABCUP.po[step] : gf === ga ? LABCUP.draw : LABCUP.group);
+  if (gf < ga) return 0;
+  return Math.round(base * (1 + LABCUP.margin * Math.max(0, Math.min(LABCUP.marginMost, gf - ga - 1))));
+}
+/**
+ * The player's next match of the run with the team `mine` (teamPower's or xiTeam's { team, power }): the run goes on, the knockout matches of the others are played.
+ * null when no match of the player waits. Else { stage, no | step, name, opp (as opponent() gives it), pm (publicMatch), result: 'W' | 'D' | 'L', prize, done, place, champion }.
+ */
+function lcPlay(lc, mine, rng = Math.random) {
+  lcRun(lc);
+  if (lc.out) return null;
+  if (lc.my.length < 3) {
+    const d = lc.my.length, opp = lcTeam(lc, d), pm = publicMatch(simulateMatch(mine.team, opp.team, newSeed(rng), { ko: false }));
+    lc.my.push({ gf: pm.gf, ga: pm.ga });
+    const [a, b] = lcOthers(d), r = lcRng(lc, d), o = simulateMatch(lcTeam(lc, a).team, lcTeam(lc, b).team, Math.floor(r() * 4294967296) >>> 0, { ko: false });
+    lc.ot.push({ a, b, ga: o.goals.DT, gb: o.goals.OP });
+    const prize = lcPrize(lc, 'group', 0, pm.gf, pm.ga);
+    lc.won = (lc.won || 0) + prize;
+    lcRun(lc);
+    return { stage: 'group', no: d + 1, name: `예선 ${d + 1}차전`, opp, pm, result: pm.gf > pm.ga ? 'W' : pm.gf < pm.ga ? 'L' : 'D', prize, done: !!lc.out, place: lc.out || 0, champion: lc.out === 1 };
+  }
+  const s = lcStep(lc);
+  if (!s) return null;
+  const other = s.a === LC_ME ? s.b : s.a, opp = lcTeam(lc, other), pm = publicMatch(simulateMatch(mine.team, opp.team, newSeed(rng), { ko: true })), won = pm.winner === 'DT';
+  lc.po.push({ a: s.a, b: s.b, ga: s.a === LC_ME ? pm.gf : pm.ga, gb: s.a === LC_ME ? pm.ga : pm.gf, pk: pm.pk ? (s.a === LC_ME ? pm.pk : [pm.pk[1], pm.pk[0]]) : null, w: won ? LC_ME : other });
+  const prize = won ? lcPrize(lc, 'po', s.step, Math.max(pm.gf, pm.ga + 1), pm.ga) : 0;
+  lc.won = (lc.won || 0) + prize;
+  if (!won) lc.out = 4 - s.step; else lcRun(lc);
+  return { stage: 'po', step: s.step, name: s.name, opp, pm, result: won ? 'W' : 'L', prize, done: !!lc.out, place: lc.out || 0, champion: lc.out === 1 };
+}
+
+/** The lab most of a team's cards are from (the first of the most). */
+function homeLab(ids) {
+  const n = {};
+  for (const id of ids) { const c = DB.byId[id]; if (c) n[c.lab] = (n[c.lab] || 0) + 1; }
+  return Object.keys(LAB).reduce((best, code) => ((n[code] || 0) > (n[best] || 0) ? code : best), Object.keys(LAB)[0]);
+}
+/** The stadium whose 추천 오버롤 a 경기력 has reached (the first one at least): its 입장료 is the unit of the 베스트 VII's 연구실 대회. */
+function lcStadium(power) {
+  let k = 0;
+  STADIUMS.forEach((d, i) => { if (recOvr(d) <= power) k = i; });
+  return STADIUMS[k];
+}
+/** What the 베스트 VII's 연구실 대회 costs and pays now: { fee, unit, canPay, team: { power } | null, day (bestXIDay), prizes: { group, draw, po: [3] } }. */
+function labCupOffer(save, now) {
+  const t = bestXITeam(save), d = lcStadium(t ? t.power : 0), unit = d.fee, coins = Math.floor(Number(isObj(save) ? save.coins : 0) || 0);
+  return { fee: unit * LABCUP.fee, unit, canPay: coins >= unit * LABCUP.fee, team: t ? { power: t.power } : null, day: bestXIDay(save, now), prizes: { group: unit * LABCUP.group, draw: Math.round(unit * LABCUP.draw), po: LABCUP.po.map((k) => unit * k) } };
+}
+/** The 베스트 VII's run: lcView's shape, or null when none was begun. */
+function labCup(save) {
+  const lc = isObj(save) && isObj(save.league) && isObj(save.league.lc) ? save.league.lc : null;
+  if (!lc) return null;
+  try { return lcView(lc); } catch { return null; }
+}
+/** Begins a run with the 베스트 VII (a finished one is replaced): the entry is paid. { ok: true } or { ok: false, reason }. */
+function startLabCup(save, rng = Math.random, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (waits(save)) return { ok: false, reason: waits(save) };
+  const t = bestXITeam(save);
+  if (!t) return { ok: false, reason: '베스트 VII가 아직 없어요. 카드를 7장 모아 주세요' };
+  const g = lg(save), old = isObj(g.lc) ? g.lc : null;
+  if (old && !old.out) return { ok: false, reason: '진행 중인 연구실 대회가 있어요' };
+  const offer = labCupOffer(save, now);
+  if (offer.day.left <= 0) return { ok: false, reason: BESTXI_DAY_MSG };
+  if (!offer.canPay) return { ok: false, reason: '코인이 부족해요' };
+  save.coins = Math.max(0, Math.floor(Number(save.coins) || 0) - offer.fee);
+  g.stat.paid += offer.fee;
+  const home = homeLab(t.ids), labs = Object.keys(LAB).filter((c) => c !== home).slice(0, 3), r = mulberry32(newSeed(rng));
+  for (let i = labs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [labs[i], labs[j]] = [labs[j], labs[i]]; }
+  g.lc = lcNew({ labs, power: t.power, seed: Math.floor(r() * 4294967296) >>> 0, unit: offer.unit });
+  return { ok: true, fee: offer.fee };
+}
+/**
+ * The 베스트 VII's next match of its run: one of its fifty a day. The prize is paid at once. { ok: false, reason } or playStadium's shape with kind 'l',
+ * labcup: { stage, name, prize, done, place, champion }, half: true (so that the screen offers no new draft), coins = the prize, trophies 0.
+ */
+function playLabCup(save, rng = Math.random, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (waits(save)) return { ok: false, reason: waits(save) };
+  const g = lg(save), lc = isObj(g.lc) ? g.lc : null;
+  if (!lc || lc.out) return { ok: false, reason: '진행 중인 연구실 대회가 없어요' };
+  const t = bestXITeam(save);
+  if (!t) return { ok: false, reason: '베스트 VII가 아직 없어요. 카드를 7장 모아 주세요' };
+  if (bestXIDay(save, now).left <= 0) return { ok: false, reason: BESTXI_DAY_MSG };
+  const mine = teamPower(save, t.formation, t.ids), before = leagueInfo(save);
+  const out = lcPlay(lc, mine, rng);
+  if (!out) return { ok: false, reason: '진행 중인 연구실 대회가 없어요' };
+  countBestXI(g, now);
+  g.stat.p += 1;
+  if (out.result === 'W') g.stat.w += 1; else if (out.result === 'L') g.stat.l += 1; else g.stat.d += 1;
+  if (out.prize) { addCoins(save, out.prize); earned(save, out.prize); g.stat.won += out.prize; }
+  return {
+    ok: true, kind: 'l', def: { id: LABCUP.id, name: `${LABCUP.name} · ${out.name}`, art: out.stage === 'po' && out.step === 2 ? 'final' : 'stand' }, twist: '',
+    team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
+    opp: oppOut(out.opp), match: out.pm, result: out.result, fee: 0, coins: out.prize, trophies: 0, half: true, prize: out.prize,
+    before, after: leagueInfo(save), promoted: 0, relegated: false, shieldUsed: false, pack: null, goals: null,
+    labcup: { stage: out.stage, name: out.name, prize: out.prize, done: out.done, place: out.place, champion: out.champion },
+  };
+}
+
+return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutDive, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText, ARENA, arenaDay, arenaRounds, arenaRun, arenaInfo, arenaRival, ARENA_DAY_MSG, playArena, arenaLiveBegin, arenaLiveLost, arenaLiveEnd, arenaCashOut, LABCUP, lcNew, lcTable, lcView, lcPrize, lcPlay, labCupOffer, labCup, startLabCup, playLabCup };
 });
 
 // ---- ./sim.js ----
@@ -35670,7 +35907,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '23289dd4875a';
+const VERSION = '633a53c12f21';
 
 return { VERSION };
 });
@@ -37646,7 +37883,7 @@ async function incoming(app, inv) {
  * friendly: a 친선 경기 (nothing at stake; a failure to reach the friend is not told here, the caller plays the
  * automatic match instead).
  */
-async function inviteDuel(app, { rival, at, friendly = false, bet } = {}) {
+async function inviteDuel(app, { rival, at, friendly = false, bet, arena = false } = {}) {
   // a browser without WebRTC cannot open the line at all: no need to ask anybody
   if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink', why: 'nortc' };
   if (!calls) startLive(app);
@@ -37677,7 +37914,7 @@ async function inviteDuel(app, { rival, at, friendly = false, bet } = {}) {
     return { ok: false, reason: r.reason, why: r.why || '', bet: stake };
   }
   if (stake > (Number(app.save.coins) || 0)) { try { r.link.close(); } catch (err) { /* gone */ } app.toast('코인이 부족해서 내기 경기를 시작할 수 없음', { kind: 'bad' }); return { ok: false, reason: 'team', bet: stake }; }
-  app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly, bet: stake });
+  app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly, bet: stake, arena: !!arena });
   return { ok: true };
 }
 
@@ -37739,6 +37976,9 @@ class LiveScreen {
     this.friendly = !this.practice;
     this.free = this.practice || this.friendly;
     this.role = this.practice || params.role === 'host' ? 'host' : 'guest';
+    // a round of the 아레나 against a player who is in the game (arena.js, 2026-12-26): for the one who asked it counts for his run (league.js arenaLiveBegin / arenaLiveEnd); for the other it is a match like any
+    this.arena = !this.practice && !!params.arena && this.role === 'host';
+    this.arenaRes = null;
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
     this.rival = this.practice ? { uid: '', name: this.hand ? this.hand.opp.short : '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
@@ -38429,6 +38669,10 @@ class LiveScreen {
       if (!r.ok) { this.session.leave(); return; }
       try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
     }
+    if (this.arena) {
+      const r = G.arenaLiveBegin(app.save, app.now());
+      if (!r.ok) { app.toast(r.reason, { kind: 'bad' }); this.arena = false; } else { try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); } }
+    }
     this.started = true;
     if (!this.practice || this.counts) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
     this.teams = teams;
@@ -38561,6 +38805,7 @@ class LiveScreen {
   home() {
     if (this.hand) { this.app.go('stadium', { tab: TAB_OF[this.hand.kind] || 'stadium' }); return; }
     if (this.cup) this.app.go('cup4');
+    else if (this.arena || this.arenaRes) this.app.go('arena', { shown: this.arenaRes });
     else if (this.fromFriends) this.app.go('friends');
     else this.app.go('stadium', { tab: 'online' });
   }
@@ -38646,6 +38891,8 @@ class LiveScreen {
         else if (r.reason === 'team') app.toast(this.role === 'host' ? '상대 팀을 확인할 수 없어 시작하지 않음 · 두 기기 모두 새로 고침 후 다시' : '내 팀을 확인할 수 없어 시작하지 않음 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
         else if (r.reason !== 'quit') app.toast(this.fromFriends ? '시작 실패 · 친구와 연결 끊김' : '시작 실패 · 상대와 연결 끊김', { kind: 'bad' });
         else if (bet && bet.out === 'loss' && !this.closing) app.toast(`경기를 나가서 패배 · 코인 -${fmt(bet.n)}`, { kind: 'bad' });
+        // (an 아레나 round that kicked off and was left is a lost round)
+        if (this.arena && this.started) this.arenaEnd(r.reason === 'quit' ? 'L' : 'void', r.score || [0, 0]);
         this.later(home, r.reason === 'quit' ? 0 : 50);
         return;
       }
@@ -38657,6 +38904,7 @@ class LiveScreen {
       const coin = bet ? (bet.out === 'win' ? `코인 +${fmt(bet.n)}` : bet.out === 'loss' ? `코인 -${fmt(bet.n)}` : '건 코인을 돌려받음') : '';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
       this.pkPaint(null);
+      if (this.arena) this.arenaEnd(r.void ? 'void' : r.reason === 'left' || mine > theirs ? 'W' : mine < theirs ? 'L' : 'D', sc);
       if (text) text.textContent = r.void ? `${bet ? '코인 내기' : this.fromFriends ? '친선 경기' : '온라인 대전'} 무효 · 상대와 연결이 끊김${bet ? ' · 건 코인을 돌려받음' : ''}` : bet ? `코인 내기 종료 · ${mine} : ${theirs}${pkText} ${word}.${why} ${coin} · 트로피 변동 없음` : `${this.fromFriends ? '친선 경기' : '온라인 대전'} 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
@@ -38754,6 +39002,16 @@ class LiveScreen {
     }
     if (out !== 'loss') moveCoins(this.app, out === 'win' ? n * 2 : n);
     return { n, out };
+  }
+
+  /** The 아레나 round this match was is booked in the run (once), and the way back shows it. */
+  arenaEnd(out, sc) {
+    if (!this.arena || this.arenaRes) return;
+    const app = this.app;
+    try {
+      this.arenaRes = G.arenaLiveEnd(app.save, { uid: this.rival.uid, name: this.rival.name }, out, { gf: sc[this.me], ga: sc[1 - this.me] });
+      app.store.save(app.save);
+    } catch (err) { console.error('[live] arena', err); }
   }
 
   settle(r, forfeit) {
@@ -47934,15 +48192,18 @@ __def("./arena.js", function () {
 // arena.js - 아레나 (2026-12-26): the screen of the run of rounds that league.js playArena keeps.
 // The owner's words: "아레나라는 메뉴를 메인 메뉴에 새로 만들어서 넣어", "1라운드 이기면 다음 라운드로 넘어가는거야", "대결 포기하면 그 금액 받고",
 // "기존 그 라운드 승리시 받는 금액의 2배", "입장료 내야되", "라운드별 추천 OVR ... 실제 플레이어 중에 가장 비슷한 플레이어를 그 라운드 상대로".
-// Every round is one automatic match of the 베스트 VII, shown as the matches of the 경기장 are (highlight.js scenes on view/reel.js).
+// "아레나에서 실제 플레이어랑 붙을떄 진짜 온라인으로 플레이하게", "접속한 사람만 만나게": a round against a player is a hand-played online match (live.js) with one who is
+// in the game now; when nobody is, or the one asked does not come, the round is an automatic match against a lab team, shown as the matches of the 경기장 are.
 const G = __req("./league.js");
 const { esc, fmt, coinHTML } = __req("./components.js");
 const { headHTML } = __req("./meta.js");
 const { hashStr } = __req("./data.js");
 const { buildScenes } = __req("./highlight.js");
 const { createReel } = __req("./view/reel.js");
+const { inviteDuel } = __req("./live.js");
+const { onlineState } = __req("./profile.js");
 
-const A = { root: null, app: null, gen: 0, busy: false, pool: undefined, me: '', rival: null, res: null, reel: null, score: [0, 0], shown: false };
+const A = { root: null, app: null, gen: 0, busy: false, pool: undefined, me: '', rival: null, res: null, reel: null, score: [0, 0], shown: false, no: new Set() };
 
 const sfx = (name) => { try { A.app.sfx(name); } catch (err) { /* no sound */ } };
 const store = () => { try { A.app.store.save(A.app.save); } catch (err) { console.error('[arena] store.save', err); } };
@@ -47969,7 +48230,8 @@ async function loadPool(app) {
   return out;
 }
 
-const pickRival = () => { A.rival = Array.isArray(A.pool) ? G.arenaRival(A.app.save, A.pool, A.me) : null; };
+/** The one to meet: of the accounts that are in the game right now the nearest to the round's 추천 오버롤 (and not one who has just said no). */
+const pickRival = () => { const now = Date.now(), here = Array.isArray(A.pool) ? A.pool.filter((p) => { try { return onlineState(p, now).online && !A.no.has(p.uid); } catch (err) { return false; } }) : []; A.rival = here.length ? G.arenaRival(A.app.save, here, A.me) : null; };
 
 function ladderHTML(info) {
   return `<ol class="ar-ladder">${info.rounds.map((r, i) => {
@@ -47981,24 +48243,25 @@ function ladderHTML(info) {
 function rivalHTML(info) {
   if (A.pool === undefined) return '<p class="ar-rival is-wait">상대를 찾는 중이에요</p>';
   const r = A.rival;
-  if (!r) return `<p class="ar-rival"><b>연구실 팀</b><small>지금은 맞는 플레이어가 없어서 추천 OVR ${esc(info.next.rec)}에 맞춘 연구실 팀이 나와요</small></p>`;
-  return `<p class="ar-rival"><b>${esc(r.name)}</b><small>실제 플레이어의 베스트 VII · 경기력 <b class="num">${esc(r.power)}</b></small></p>`;
+  if (!r) return `<p class="ar-rival"><b>연구실 팀</b><small>지금 접속 중인 플레이어가 없어서 추천 OVR ${esc(info.next.rec)}에 맞춘 연구실 팀과 자동 경기를 해요</small></p>`;
+  return `<p class="ar-rival"><b>${esc(r.name)}</b><small>지금 접속 중인 플레이어 · 베스트 VII 경기력 <b class="num">${esc(r.power)}</b> · 수락하면 직접 조작하는 실시간 경기</small></p>`;
 }
 
 function resultHTML(res) {
   const m = res.match, pk = m.pk ? ` <small>(승부차기 ${m.pk[0]}:${m.pk[1]})</small>` : '';
   const goals = m.scorers.length ? `<ul class="ar-goals">${m.scorers.map((g) => `<li class="${g.team === 'DT' ? 'is-me' : 'is-opp'}"><span class="num">${esc(g.minute)}'</span> ${esc(g.name)}</li>`).join('')}</ul>` : '';
-  const word = !A.shown ? '경기 중' : res.won ? `${res.round}라운드 승리` : `${res.round}라운드 패배`;
+  const word = !A.shown ? '경기 중' : res.voided ? `${res.round}라운드 무효` : res.again ? `${res.round}라운드 무승부` : res.won ? `${res.round}라운드 승리` : `${res.round}라운드 패배`;
   let line = '';
   if (A.shown) {
-    if (res.cleared) line = `<p class="ar-line is-good">마지막 라운드까지 이겼어요. ${coinHTML(res.paid)} 받았어요</p>`;
+    if (res.again) line = `<p class="ar-line">${res.voided ? '연결이 끊겨서 무효가 됐어요' : '비겼어요'}. 이 라운드를 다시 해요. 쌓인 금액은 그대로예요</p>`;
+    else if (res.cleared) line = `<p class="ar-line is-good">마지막 라운드까지 이겼어요. ${coinHTML(res.paid)} 받았어요</p>`;
     else if (res.won) line = `<p class="ar-line is-good">+${fmt(res.prize)} · 쌓인 금액 ${coinHTML(res.pot)}</p>`;
     else line = `<p class="ar-line is-bad">${res.lost ? `쌓인 금액 ${fmt(res.lost)}코인을 잃었어요` : '쌓인 금액이 없어서 잃은 코인은 없어요'}</p>`;
   }
   return `<section class="ar-res" aria-live="polite">
-    <p class="ar-res-word${A.shown ? (res.won ? ' is-good' : ' is-bad') : ''}">${word}</p>
+    <p class="ar-res-word${A.shown && !res.again ? (res.won ? ' is-good' : ' is-bad') : ''}">${word}</p>
     <p class="ar-score"><span>드림팀</span><b class="num" id="ar-gf">${A.shown ? m.gf : A.score[0]}</b><i>:</i><b class="num" id="ar-ga">${A.shown ? m.ga : A.score[1]}</b><span>${esc(res.opp.short)}</span>${A.shown ? pk : ''}</p>
-    <div class="ar-hl st-hl" id="ar-hl" hidden></div>
+    ${res.live ? '<p class="ar-live">직접 조작한 실시간 경기</p>' : '<div class="ar-hl st-hl" id="ar-hl" hidden></div>'}
     ${A.shown ? goals : ''}
     ${line}
   </section>`;
@@ -48014,7 +48277,8 @@ function html(app) {
       <li>베스트 VII로 한 라운드씩 이어서 대결해요. 이기면 다음 라운드로 가요</li>
       <li>입장료는 없고 하루 3번까지 도전해요. 이기면 그 경기장 승리 상금의 2배가 쌓여요</li>
       <li>포기하면 쌓인 금액을 받아요. 지면 쌓인 금액을 잃어요</li>
-      <li>상대는 그 라운드 추천 OVR에 가장 가까운 실제 플레이어의 베스트 VII예요</li>
+      <li>상대는 지금 접속 중인 플레이어 가운데 그 라운드 추천 OVR에 가장 가까운 사람이에요. 수락하면 실시간으로 직접 붙어요</li>
+      <li>접속 중인 플레이어가 없거나 응하지 않으면 연구실 팀과 자동 경기를 해요</li>
     </ul>`;
   const pot = `<p class="ar-pot"><span>쌓인 금액</span>${coinHTML(info.pot)}<small>${run ? `${run.k}라운드까지 승리` : '아직 시작 전'}</small><span class="ar-day${info.day.left <= 0 ? ' is-out' : ''}">오늘 <b class="num">${esc(info.day.used)}</b> / ${esc(info.day.max)}번</span></p>`;
   const playing = res && !A.shown;
@@ -48087,12 +48351,23 @@ async function play() {
     const first = !info.run;
     const ok = await app.confirm({
       title: `${info.next.no}라운드에 ${first ? '입장' : '도전'}할까요?`,
-      text: `이기면 ${fmt(info.next.prize)}코인이 쌓여요.${info.pot ? ` 지면 쌓인 ${fmt(info.pot)}코인을 잃어요.` : ` 오늘 ${info.day.used + 1}번째 도전이에요.`}`,
+      text: `${A.rival ? `${A.rival.name} 님에게 실시간 경기를 신청해요. ` : ''}이기면 ${fmt(info.next.prize)}코인이 쌓여요.${info.pot ? ` 지면 쌓인 ${fmt(info.pot)}코인을 잃어요.` : ` 오늘 ${info.day.used + 1}번째 도전이에요.`}`,
       ok: first ? '입장' : '도전', cancel: '취소',
     });
     if (!ok || !A.root) return;
     endFilm();
-    const res = G.playArena(app.save, A.rival, Math.random, app.now());
+    let auto = !A.rival;
+    if (A.rival) {
+      // a player who is in the game: asked for a hand-played match; live.js books the round and comes back here with it
+      const rival = A.rival, live = await inviteDuel(app, { rival, at: G.BESTXI_AT, bet: 0, arena: true });
+      if (live.ok) return;
+      if (!A.root) return;
+      A.no.add(rival.uid); pickRival(); draw();
+      if (live.reason === 'cancel' || live.reason === 'team') return;
+      auto = await app.confirm({ title: `${rival.name} 님과 연결되지 않았어요`, text: '이번 라운드를 연구실 팀과 자동 경기로 할까요?', ok: '연구실 팀과 경기', cancel: '닫기' });
+      if (!auto || !A.root) return;
+    }
+    const res = G.playArena(app.save, null, Math.random, app.now());
     if (!res.ok) { sfx('error'); app.toast(res.reason, { kind: 'bad' }); draw(); return; }
     store();
     A.res = res; A.shown = false; A.score = [0, 0];
@@ -48122,7 +48397,10 @@ async function cashOut() {
 const arenaView = {
   id: 'arena',
   render(root, params, app) {
-    A.root = root; A.app = app; A.gen += 1; A.busy = false; A.res = null; A.shown = false; A.pool = undefined; A.rival = null;
+    A.root = root; A.app = app; A.gen += 1; A.busy = false; A.res = null; A.shown = false; A.pool = undefined; A.rival = null; A.no = new Set();
+    // back from a round against a player (live.js): its result; and a round that kicked off there and never ended is lost
+    if (params && params.shown && params.shown.arena) { A.res = params.shown; A.shown = true; }
+    else { const gone = G.arenaLiveLost(app.save); if (gone) { store(); app.toast(gone.lost ? `끝내지 않은 아레나 경기가 있어서 패배로 기록됐어요 · 쌓인 ${fmt(gone.lost)}코인을 잃었어요` : '끝내지 않은 아레나 경기가 있어서 패배로 기록됐어요', { kind: 'bad' }); } }
     const gen = A.gen;
     root.onclick = (e) => {
       const b = e.target instanceof Element ? e.target.closest('[data-act]') : null;

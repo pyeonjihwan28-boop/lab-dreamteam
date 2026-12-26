@@ -1,15 +1,18 @@
 // arena.js - 아레나 (2026-12-26): the screen of the run of rounds that league.js playArena keeps.
 // The owner's words: "아레나라는 메뉴를 메인 메뉴에 새로 만들어서 넣어", "1라운드 이기면 다음 라운드로 넘어가는거야", "대결 포기하면 그 금액 받고",
 // "기존 그 라운드 승리시 받는 금액의 2배", "입장료 내야되", "라운드별 추천 OVR ... 실제 플레이어 중에 가장 비슷한 플레이어를 그 라운드 상대로".
-// Every round is one automatic match of the 베스트 VII, shown as the matches of the 경기장 are (highlight.js scenes on view/reel.js).
+// "아레나에서 실제 플레이어랑 붙을떄 진짜 온라인으로 플레이하게", "접속한 사람만 만나게": a round against a player is a hand-played online match (live.js) with one who is
+// in the game now; when nobody is, or the one asked does not come, the round is an automatic match against a lab team, shown as the matches of the 경기장 are.
 import * as G from './league.js';
 import { esc, fmt, coinHTML } from './components.js';
 import { headHTML } from './meta.js';
 import { hashStr } from './data.js';
 import { buildScenes } from './highlight.js';
 import { createReel } from './view/reel.js';
+import { inviteDuel } from './live.js';
+import { onlineState } from './profile.js';
 
-const A = { root: null, app: null, gen: 0, busy: false, pool: undefined, me: '', rival: null, res: null, reel: null, score: [0, 0], shown: false };
+const A = { root: null, app: null, gen: 0, busy: false, pool: undefined, me: '', rival: null, res: null, reel: null, score: [0, 0], shown: false, no: new Set() };
 
 const sfx = (name) => { try { A.app.sfx(name); } catch (err) { /* no sound */ } };
 const store = () => { try { A.app.store.save(A.app.save); } catch (err) { console.error('[arena] store.save', err); } };
@@ -36,7 +39,8 @@ async function loadPool(app) {
   return out;
 }
 
-const pickRival = () => { A.rival = Array.isArray(A.pool) ? G.arenaRival(A.app.save, A.pool, A.me) : null; };
+/** The one to meet: of the accounts that are in the game right now the nearest to the round's 추천 오버롤 (and not one who has just said no). */
+const pickRival = () => { const now = Date.now(), here = Array.isArray(A.pool) ? A.pool.filter((p) => { try { return onlineState(p, now).online && !A.no.has(p.uid); } catch (err) { return false; } }) : []; A.rival = here.length ? G.arenaRival(A.app.save, here, A.me) : null; };
 
 function ladderHTML(info) {
   return `<ol class="ar-ladder">${info.rounds.map((r, i) => {
@@ -48,24 +52,25 @@ function ladderHTML(info) {
 function rivalHTML(info) {
   if (A.pool === undefined) return '<p class="ar-rival is-wait">상대를 찾는 중이에요</p>';
   const r = A.rival;
-  if (!r) return `<p class="ar-rival"><b>연구실 팀</b><small>지금은 맞는 플레이어가 없어서 추천 OVR ${esc(info.next.rec)}에 맞춘 연구실 팀이 나와요</small></p>`;
-  return `<p class="ar-rival"><b>${esc(r.name)}</b><small>실제 플레이어의 베스트 VII · 경기력 <b class="num">${esc(r.power)}</b></small></p>`;
+  if (!r) return `<p class="ar-rival"><b>연구실 팀</b><small>지금 접속 중인 플레이어가 없어서 추천 OVR ${esc(info.next.rec)}에 맞춘 연구실 팀과 자동 경기를 해요</small></p>`;
+  return `<p class="ar-rival"><b>${esc(r.name)}</b><small>지금 접속 중인 플레이어 · 베스트 VII 경기력 <b class="num">${esc(r.power)}</b> · 수락하면 직접 조작하는 실시간 경기</small></p>`;
 }
 
 function resultHTML(res) {
   const m = res.match, pk = m.pk ? ` <small>(승부차기 ${m.pk[0]}:${m.pk[1]})</small>` : '';
   const goals = m.scorers.length ? `<ul class="ar-goals">${m.scorers.map((g) => `<li class="${g.team === 'DT' ? 'is-me' : 'is-opp'}"><span class="num">${esc(g.minute)}'</span> ${esc(g.name)}</li>`).join('')}</ul>` : '';
-  const word = !A.shown ? '경기 중' : res.won ? `${res.round}라운드 승리` : `${res.round}라운드 패배`;
+  const word = !A.shown ? '경기 중' : res.voided ? `${res.round}라운드 무효` : res.again ? `${res.round}라운드 무승부` : res.won ? `${res.round}라운드 승리` : `${res.round}라운드 패배`;
   let line = '';
   if (A.shown) {
-    if (res.cleared) line = `<p class="ar-line is-good">마지막 라운드까지 이겼어요. ${coinHTML(res.paid)} 받았어요</p>`;
+    if (res.again) line = `<p class="ar-line">${res.voided ? '연결이 끊겨서 무효가 됐어요' : '비겼어요'}. 이 라운드를 다시 해요. 쌓인 금액은 그대로예요</p>`;
+    else if (res.cleared) line = `<p class="ar-line is-good">마지막 라운드까지 이겼어요. ${coinHTML(res.paid)} 받았어요</p>`;
     else if (res.won) line = `<p class="ar-line is-good">+${fmt(res.prize)} · 쌓인 금액 ${coinHTML(res.pot)}</p>`;
     else line = `<p class="ar-line is-bad">${res.lost ? `쌓인 금액 ${fmt(res.lost)}코인을 잃었어요` : '쌓인 금액이 없어서 잃은 코인은 없어요'}</p>`;
   }
   return `<section class="ar-res" aria-live="polite">
-    <p class="ar-res-word${A.shown ? (res.won ? ' is-good' : ' is-bad') : ''}">${word}</p>
+    <p class="ar-res-word${A.shown && !res.again ? (res.won ? ' is-good' : ' is-bad') : ''}">${word}</p>
     <p class="ar-score"><span>드림팀</span><b class="num" id="ar-gf">${A.shown ? m.gf : A.score[0]}</b><i>:</i><b class="num" id="ar-ga">${A.shown ? m.ga : A.score[1]}</b><span>${esc(res.opp.short)}</span>${A.shown ? pk : ''}</p>
-    <div class="ar-hl st-hl" id="ar-hl" hidden></div>
+    ${res.live ? '<p class="ar-live">직접 조작한 실시간 경기</p>' : '<div class="ar-hl st-hl" id="ar-hl" hidden></div>'}
     ${A.shown ? goals : ''}
     ${line}
   </section>`;
@@ -81,7 +86,8 @@ function html(app) {
       <li>베스트 VII로 한 라운드씩 이어서 대결해요. 이기면 다음 라운드로 가요</li>
       <li>입장료는 없고 하루 3번까지 도전해요. 이기면 그 경기장 승리 상금의 2배가 쌓여요</li>
       <li>포기하면 쌓인 금액을 받아요. 지면 쌓인 금액을 잃어요</li>
-      <li>상대는 그 라운드 추천 OVR에 가장 가까운 실제 플레이어의 베스트 VII예요</li>
+      <li>상대는 지금 접속 중인 플레이어 가운데 그 라운드 추천 OVR에 가장 가까운 사람이에요. 수락하면 실시간으로 직접 붙어요</li>
+      <li>접속 중인 플레이어가 없거나 응하지 않으면 연구실 팀과 자동 경기를 해요</li>
     </ul>`;
   const pot = `<p class="ar-pot"><span>쌓인 금액</span>${coinHTML(info.pot)}<small>${run ? `${run.k}라운드까지 승리` : '아직 시작 전'}</small><span class="ar-day${info.day.left <= 0 ? ' is-out' : ''}">오늘 <b class="num">${esc(info.day.used)}</b> / ${esc(info.day.max)}번</span></p>`;
   const playing = res && !A.shown;
@@ -154,12 +160,23 @@ async function play() {
     const first = !info.run;
     const ok = await app.confirm({
       title: `${info.next.no}라운드에 ${first ? '입장' : '도전'}할까요?`,
-      text: `이기면 ${fmt(info.next.prize)}코인이 쌓여요.${info.pot ? ` 지면 쌓인 ${fmt(info.pot)}코인을 잃어요.` : ` 오늘 ${info.day.used + 1}번째 도전이에요.`}`,
+      text: `${A.rival ? `${A.rival.name} 님에게 실시간 경기를 신청해요. ` : ''}이기면 ${fmt(info.next.prize)}코인이 쌓여요.${info.pot ? ` 지면 쌓인 ${fmt(info.pot)}코인을 잃어요.` : ` 오늘 ${info.day.used + 1}번째 도전이에요.`}`,
       ok: first ? '입장' : '도전', cancel: '취소',
     });
     if (!ok || !A.root) return;
     endFilm();
-    const res = G.playArena(app.save, A.rival, Math.random, app.now());
+    let auto = !A.rival;
+    if (A.rival) {
+      // a player who is in the game: asked for a hand-played match; live.js books the round and comes back here with it
+      const rival = A.rival, live = await inviteDuel(app, { rival, at: G.BESTXI_AT, bet: 0, arena: true });
+      if (live.ok) return;
+      if (!A.root) return;
+      A.no.add(rival.uid); pickRival(); draw();
+      if (live.reason === 'cancel' || live.reason === 'team') return;
+      auto = await app.confirm({ title: `${rival.name} 님과 연결되지 않았어요`, text: '이번 라운드를 연구실 팀과 자동 경기로 할까요?', ok: '연구실 팀과 경기', cancel: '닫기' });
+      if (!auto || !A.root) return;
+    }
+    const res = G.playArena(app.save, null, Math.random, app.now());
     if (!res.ok) { sfx('error'); app.toast(res.reason, { kind: 'bad' }); draw(); return; }
     store();
     A.res = res; A.shown = false; A.score = [0, 0];
@@ -189,7 +206,10 @@ async function cashOut() {
 export const arenaView = {
   id: 'arena',
   render(root, params, app) {
-    A.root = root; A.app = app; A.gen += 1; A.busy = false; A.res = null; A.shown = false; A.pool = undefined; A.rival = null;
+    A.root = root; A.app = app; A.gen += 1; A.busy = false; A.res = null; A.shown = false; A.pool = undefined; A.rival = null; A.no = new Set();
+    // back from a round against a player (live.js): its result; and a round that kicked off there and never ended is lost
+    if (params && params.shown && params.shown.arena) { A.res = params.shown; A.shown = true; }
+    else { const gone = G.arenaLiveLost(app.save); if (gone) { store(); app.toast(gone.lost ? `끝내지 않은 아레나 경기가 있어서 패배로 기록됐어요 · 쌓인 ${fmt(gone.lost)}코인을 잃었어요` : '끝내지 않은 아레나 경기가 있어서 패배로 기록됐어요', { kind: 'bad' }); } }
     const gen = A.gen;
     root.onclick = (e) => {
       const b = e.target instanceof Element ? e.target.closest('[data-act]') : null;

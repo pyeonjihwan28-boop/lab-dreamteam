@@ -684,7 +684,17 @@ export function normalizeLeague(raw, teamOk, note = null) {
       lm: (x) => normHand(x, teamOk, out.run),   // a hand-played match in progress
       // 아레나 (league.js playArena, 2026-12-26): ard = the runs begun on a day, ar = the run in progress - rounds won, the pot, the accounts met
       ard: (x) => normDays(x, (n) => int(n, 0, 0, 9999)),
-      ar: (x) => (isObj(x) ? { k: int(get(x, 'k'), 0, 0, STADIUMS.length - 1), pot: int(get(x, 'pot'), 0, 0, 1e9), met: (Array.isArray(get(x, 'met')) ? get(x, 'met') : []).filter((u) => typeof u === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,128}$/.test(u)).slice(0, STADIUMS.length) } : null),
+      // 연구실 대회 (league.js lcNew, 2026-12-26): the 베스트 VII's run - the labs, their squads and strengths, the matches so far
+      lc: (x) => {
+        if (!isObj(x)) return null;
+        const labs = get(x, 'labs'), sq = get(x, 'sq'), pw = get(x, 'pw');
+        if (![labs, sq, pw].every((a) => Array.isArray(a) && a.length === 3) || !labs.every((c) => typeof c === 'string' && /^[A-Z]{1,4}$/.test(c)) || !sq.every((c) => typeof c === 'string' && /^[A-Z0-9]{1,12}$/.test(c))) return null;
+        const score = (m, keys) => (isObj(m) ? Object.fromEntries(keys.map((k) => [k, int(get(m, k), 0, k === 'a' || k === 'b' || k === 'w' ? -1 : 0, k === 'a' || k === 'b' || k === 'w' ? 2 : 99)])) : null);
+        const list = (v, keys, most) => (Array.isArray(v) ? v.slice(0, most).map((m) => score(m, keys)).filter(Boolean) : []);
+        const po = (Array.isArray(get(x, 'po')) ? get(x, 'po') : []).slice(0, 3).map((m) => { const o = score(m, ['a', 'b', 'ga', 'gb']); if (!o) return null; const pk = get(m, 'pk'); o.pk = Array.isArray(pk) && pk.length === 2 ? [int(pk[0], 0, 0, 99), int(pk[1], 0, 0, 99)] : null; o.w = int(get(m, 'w'), -1, -1, 2); return o; }).filter(Boolean);
+        return { labs: labs.slice(), sq: sq.slice(), pw: pw.map((n) => int(n, 0, 0, 200)), seed: int(get(x, 'seed'), 1, 1, 0xffffffff), unit: int(get(x, 'unit'), 0, 0, 1e9), my: list(get(x, 'my'), ['gf', 'ga'], 3), ot: list(get(x, 'ot'), ['a', 'b', 'ga', 'gb'], 3), po, out: int(get(x, 'out'), 0, 0, 4), won: int(get(x, 'won'), 0, 0, 1e9) };
+      },
+      ar: (x) => (isObj(x) ? { k: int(get(x, 'k'), 0, 0, STADIUMS.length - 1), pot: int(get(x, 'pot'), 0, 0, 1e9), met: (Array.isArray(get(x, 'met')) ? get(x, 'met') : []).filter((u) => typeof u === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,128}$/.test(u)).slice(0, STADIUMS.length), ...(get(x, 'live') ? { live: 1 } : {}) } : null),
       sn: (x) => normSeason(x, note ? note.best : 0, old ? TROPHY_UNIT : 1),
     };
     for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {

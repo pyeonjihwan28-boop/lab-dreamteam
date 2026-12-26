@@ -393,7 +393,7 @@ async function incoming(app, inv) {
  * friendly: a 친선 경기 (nothing at stake; a failure to reach the friend is not told here, the caller plays the
  * automatic match instead).
  */
-export async function inviteDuel(app, { rival, at, friendly = false, bet } = {}) {
+export async function inviteDuel(app, { rival, at, friendly = false, bet, arena = false } = {}) {
   // a browser without WebRTC cannot open the line at all: no need to ask anybody
   if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink', why: 'nortc' };
   if (!calls) startLive(app);
@@ -424,7 +424,7 @@ export async function inviteDuel(app, { rival, at, friendly = false, bet } = {})
     return { ok: false, reason: r.reason, why: r.why || '', bet: stake };
   }
   if (stake > (Number(app.save.coins) || 0)) { try { r.link.close(); } catch (err) { /* gone */ } app.toast('코인이 부족해서 내기 경기를 시작할 수 없음', { kind: 'bad' }); return { ok: false, reason: 'team', bet: stake }; }
-  app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly, bet: stake });
+  app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly, bet: stake, arena: !!arena });
   return { ok: true };
 }
 
@@ -486,6 +486,9 @@ class LiveScreen {
     this.friendly = !this.practice;
     this.free = this.practice || this.friendly;
     this.role = this.practice || params.role === 'host' ? 'host' : 'guest';
+    // a round of the 아레나 against a player who is in the game (arena.js, 2026-12-26): for the one who asked it counts for his run (league.js arenaLiveBegin / arenaLiveEnd); for the other it is a match like any
+    this.arena = !this.practice && !!params.arena && this.role === 'host';
+    this.arenaRes = null;
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
     this.rival = this.practice ? { uid: '', name: this.hand ? this.hand.opp.short : '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
@@ -1176,6 +1179,10 @@ class LiveScreen {
       if (!r.ok) { this.session.leave(); return; }
       try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
     }
+    if (this.arena) {
+      const r = G.arenaLiveBegin(app.save, app.now());
+      if (!r.ok) { app.toast(r.reason, { kind: 'bad' }); this.arena = false; } else { try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); } }
+    }
     this.started = true;
     if (!this.practice || this.counts) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
     this.teams = teams;
@@ -1308,6 +1315,7 @@ class LiveScreen {
   home() {
     if (this.hand) { this.app.go('stadium', { tab: TAB_OF[this.hand.kind] || 'stadium' }); return; }
     if (this.cup) this.app.go('cup4');
+    else if (this.arena || this.arenaRes) this.app.go('arena', { shown: this.arenaRes });
     else if (this.fromFriends) this.app.go('friends');
     else this.app.go('stadium', { tab: 'online' });
   }
@@ -1393,6 +1401,8 @@ class LiveScreen {
         else if (r.reason === 'team') app.toast(this.role === 'host' ? '상대 팀을 확인할 수 없어 시작하지 않음 · 두 기기 모두 새로 고침 후 다시' : '내 팀을 확인할 수 없어 시작하지 않음 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
         else if (r.reason !== 'quit') app.toast(this.fromFriends ? '시작 실패 · 친구와 연결 끊김' : '시작 실패 · 상대와 연결 끊김', { kind: 'bad' });
         else if (bet && bet.out === 'loss' && !this.closing) app.toast(`경기를 나가서 패배 · 코인 -${fmt(bet.n)}`, { kind: 'bad' });
+        // (an 아레나 round that kicked off and was left is a lost round)
+        if (this.arena && this.started) this.arenaEnd(r.reason === 'quit' ? 'L' : 'void', r.score || [0, 0]);
         this.later(home, r.reason === 'quit' ? 0 : 50);
         return;
       }
@@ -1404,6 +1414,7 @@ class LiveScreen {
       const coin = bet ? (bet.out === 'win' ? `코인 +${fmt(bet.n)}` : bet.out === 'loss' ? `코인 -${fmt(bet.n)}` : '건 코인을 돌려받음') : '';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
       this.pkPaint(null);
+      if (this.arena) this.arenaEnd(r.void ? 'void' : r.reason === 'left' || mine > theirs ? 'W' : mine < theirs ? 'L' : 'D', sc);
       if (text) text.textContent = r.void ? `${bet ? '코인 내기' : this.fromFriends ? '친선 경기' : '온라인 대전'} 무효 · 상대와 연결이 끊김${bet ? ' · 건 코인을 돌려받음' : ''}` : bet ? `코인 내기 종료 · ${mine} : ${theirs}${pkText} ${word}.${why} ${coin} · 트로피 변동 없음` : `${this.fromFriends ? '친선 경기' : '온라인 대전'} 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
@@ -1501,6 +1512,16 @@ class LiveScreen {
     }
     if (out !== 'loss') moveCoins(this.app, out === 'win' ? n * 2 : n);
     return { n, out };
+  }
+
+  /** The 아레나 round this match was is booked in the run (once), and the way back shows it. */
+  arenaEnd(out, sc) {
+    if (!this.arena || this.arenaRes) return;
+    const app = this.app;
+    try {
+      this.arenaRes = G.arenaLiveEnd(app.save, { uid: this.rival.uid, name: this.rival.name }, out, { gf: sc[this.me], ga: sc[1 - this.me] });
+      app.store.save(app.save);
+    } catch (err) { console.error('[live] arena', err); }
   }
 
   settle(r, forfeit) {

@@ -84,5 +84,30 @@ test('without a real player a team of the round\'s stadium plays; three runs a d
   assert.equal(G.arenaDay(d, next).left, 3); assert.equal(G.playArena(d, null, rngOf(3), next).ok, true);
 });
 
+test('a round against a player who is in the game is played by hand: the run learns its kick-off and its end; level is played again; one that never ended is lost', () => {
+  const s = player(), prize = G.arenaRounds()[0].prize, coins = s.coins;
+  assert.equal(G.arenaLiveEnd(s, { uid: 'u1', name: '가' }, 'W', { gf: 1, ga: 0 }), null, 'nothing was under way');
+  assert.equal(G.arenaLiveLost(s), null);
+  assert.equal(G.arenaLiveBegin(s, NOW).ok, true);
+  assert.deepEqual([G.arenaDay(s, NOW).used, s.league.ar.live, s.league.ar.k], [1, 1, 0]);
+  assert.deepEqual(L.migrate(clone(s)).league.ar, s.league.ar, 'the kick-off is kept over a reload');
+  const d = G.arenaLiveEnd(s, { uid: 'u1', name: '가' }, 'D', { gf: 2, ga: 2 });
+  assert.deepEqual([d.again, d.won, d.pot, d.round, G.arenaRun(s).k], [true, false, 0, 1, 0]);
+  assert.equal(s.league.ar.live, undefined);
+  assert.equal(G.arenaLiveBegin(s, NOW).ok, true); assert.equal(G.arenaDay(s, NOW).used, 1, 'the run goes on: not counted again');
+  const w = G.arenaLiveEnd(s, { uid: 'u1', name: '가' }, 'W', { gf: 3, ga: 1 });
+  assert.deepEqual([w.won, w.live, w.prize, w.pot, w.match.gf, w.match.ga, w.opp.player, w.opp.short], [true, true, prize, prize, 3, 1, true, '가']);
+  assert.deepEqual(G.arenaRun(s), { k: 1, pot: prize, met: ['u1'] });
+  assert.equal(G.arenaLiveBegin(s, NOW).ok, true);
+  const l = G.arenaLiveEnd(s, { uid: 'u2', name: '나' }, 'L', { gf: 0, ga: 1 });
+  assert.deepEqual([l.won, l.lost, l.pot], [false, prize, 0]); assert.equal(G.arenaRun(s), null); assert.equal(s.coins, coins);
+  // closed in the middle: lost when the 아레나 is opened again
+  assert.equal(G.arenaLiveBegin(s, NOW).ok, true); G.arenaLiveEnd(s, { uid: 'u3', name: '다' }, 'W', { gf: 1, ga: 0 }); assert.equal(G.arenaLiveBegin(s, NOW).ok, true);
+  assert.deepEqual(G.arenaLiveLost(s), { lost: prize }); assert.equal(G.arenaRun(s), null); assert.equal(G.arenaLiveLost(s), null);
+  assert.equal(G.arenaDay(s, NOW).used, 2);
+  assert.equal(G.arenaLiveBegin(s, NOW).ok, true); G.arenaLiveEnd(s, { uid: 'u4', name: '라' }, 'L', { gf: 0, ga: 2 });
+  assert.equal(G.arenaDay(s, NOW).used, 3); assert.equal(G.arenaLiveBegin(s, NOW).ok, false, 'three runs a day here too');
+});
+
 console.log(`\narena.test: ${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
