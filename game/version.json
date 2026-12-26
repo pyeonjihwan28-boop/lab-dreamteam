@@ -1,5 +1,5 @@
 {
- "v": "b1f831ea081b",
+ "v": "045e127233e2",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -7,6 +7,7 @@
   "album.css",
   "album.js",
   "app.js",
+  "arena.js",
   "art.js",
   "avatar.js",
   "base.css",

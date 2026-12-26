@@ -33,6 +33,7 @@ import { startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive, askLeave, callBusy } from './live.js';
 import { cup4View, startCup4, cup4Busy } from './cup4.js';
+import { arenaView } from './arena.js';
 import { startBgm } from './bgm.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
@@ -60,7 +61,7 @@ function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[shell]', err); return fallback; }
 }
 
-const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends', 'rank', 'mail', 'chat', 'live', 'cup4'];
+const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends', 'rank', 'mail', 'chat', 'live', 'cup4', 'arena'];
 const SAVE_STATUS = { cloud: '계정에 저장됨', local: '이 기기에 저장됨', none: '저장되지 않음' };
 const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
@@ -1213,6 +1214,7 @@ views.mail = mailView;
 views.chat = chatView;
 views.live = liveView;   // the hand-played 온라인 대전 (live.js)
 views.cup4 = cup4View;   // the room of an 온라인 4강 토너먼트 (cup4.js)
+views.arena = arenaView; // 아레나: a run of rounds against real players' 베스트 VII (arena.js, 2026-12-26)
 
 // The screens the lobby can do without, by file: { view id: exported name }. Each is loaded on its own, so one that fails
 // takes no other with it (go() then says that the screen is not there).

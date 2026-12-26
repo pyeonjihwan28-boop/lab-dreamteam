@@ -764,7 +764,7 @@ export function goalSceneSVG() {
     + '</svg>';
 }
 
-const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'friends', 'tour', 'gift', 'mission', 'online'];
+const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'friends', 'tour', 'gift', 'mission', 'online', 'arena'];
 
 /**
  * One of the lobby's menu illustrations (160 x 90, fills its box like stadiumArtSVG): records (a podium
@@ -840,6 +840,12 @@ export function menuArtSVG(kind) {
       + `<path d="M${f1(cx - 19 * s)} ${f1(cy + 36 * s)}a${f1(19 * s)} ${f1(19 * s)} 0 0 1 ${f1(38 * s)} 0z" fill="${fill}"/>`;
     out += person(96, 30, 0.9, GREEN) + person(62, 32, 1.05, PAPER)
       + `<g stroke="${GOLD}" stroke-width="3.4" stroke-linecap="round"><path d="M126 20v16"/><path d="M118 28h16"/></g>`;
+  } else if (k === 'arena') {
+    // a ladder of rounds going up to a pile of coins, and a flash where two sides meet (아레나, the owner's "아레나라는 메뉴를 메인 메뉴에 새로 만들어서", 2026-12-26)
+    const step = (x, y, w, fill) => rect(x, y, w, 9, fill, ' rx="2"');
+    out += step(40, 64, 30, PAPER) + step(58, 51, 30, PAPER) + step(76, 38, 30, GREEN) + step(94, 25, 30, GOLD)
+      + `<g fill="${GOLD}"><ellipse cx="109" cy="17" rx="9" ry="3.4"/><ellipse cx="109" cy="12.5" rx="9" ry="3.4"/></g><ellipse cx="109" cy="12.5" rx="5" ry="1.7" fill="${INK}" opacity=".35"/>`
+      + `<path d="M50 14l-9 17h8l-5 15l16-21h-9l6-11z" fill="${GOLD}"/>`;
   } else if (k === 'online') {
     // two crests facing each other and a signal between them (온라인 대전, the user's "여기 밑에 온라인 대전 버튼 만들고", 2026-12-20)
     const crest = (cx, fill) => `<path d="M${cx - 17} 20h34v24c0 13-9 20-17 25c-8-5-17-12-17-25z" fill="${fill}"/><path d="${starD(cx, 42, 8, 3.4)}" fill="${INK}"/>`;

@@ -351,7 +351,7 @@ test('a save of 2026-12-21 with teams, a tournament, a shootout and packs waitin
   s.enh['KH01-0'] = 5; s.enh['KH01-1'] = 3; s.titles = ['정점의 감독']; s.ach.claimed = ['first', 'lgLeg', 'bx119'];
   s.coins = 7654321;
   delete s.league.ln;
-  Object.assign(s.league, { tr: 3000000, lv: 5, peak: 5, used: [s.history[1].at, s.history[2].at], cups: { t4: 3 }, bxd: { d: '2026-12-23', n: 15 } });
+  Object.assign(s.league, { tr: 3000000, lv: 5, peak: 5, used: [s.history[1].at, s.history[2].at], cups: { t4: 3 }, bxd: { d: '2026-12-23', n: 50 } });
   s.league.packs = [{ g: 5, at: now.getTime() - 60000, open: now.getTime() + 3540000 }];
   s.league.run = { cup: 't4', at: s.history[1].at, n: 3, formation: '321', ids: KH01.slice(), won: 1, seed: 99 };
   s.league.pk = { k: 'c', id: 't4', at: s.history[1].at, formation: '321', ids: KH01.slice(), seed: 424242, opp: 'KHB', gf: 2, ga: 2, fee: 0, my: [1, 0], op: [0, 1] };
@@ -557,8 +557,8 @@ test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scal
   assert.deepEqual(off.prizes, [{ coins: 100000, trophies: 250 }, { coins: 200000, trophies: 500 }, { coins: 400000, trophies: 1000 }]);
 });
 
-test('베스트 VII: fifteen stadium matches a day, counted with the day; a drafted team is not counted', () => {
-  assert.equal(T.BESTXI_DAY_MAX, 15);
+test('베스트 VII: fifty stadium matches a day, counted with the day; a drafted team is not counted', () => {
+  assert.equal(T.BESTXI_DAY_MAX, 50);
   const day1 = new Date(2026, 11, 21, 12, 0, 0);
   const day2 = new Date(2026, 11, 22, 0, 5, 0);
   // a save with a 베스트 VII: one finished draft
@@ -574,32 +574,32 @@ test('베스트 VII: fifteen stadium matches a day, counted with the day; a draf
   const bx = G.bestXITeam(s);
   assert.ok(bx && bx.bestxi, 'the save has a 베스트 VII');
   s.coins = 1e7;
-  assert.deepEqual(G.bestXIDay(s, day1), { max: 15, used: 0, left: 15 });
+  assert.deepEqual(G.bestXIDay(s, day1), { max: 50, used: 0, left: 50 });
   const first = T.STADIUMS[0].id;
   let played = 0;
-  for (let k = 0; k < 15; k++) {
+  for (let k = 0; k < 50; k++) {
     let r = G.playStadium(s, G.BESTXI_AT, first, Math.random, day1);
     assert.equal(r.ok, true, `match ${k + 1}: ${r.reason || ''}`);
     while (G.pendingMatch(s) && G.pendingMatch(s).pending) G.autoShootout(s, Math.random, day1);
     played += 1;
   }
-  assert.deepEqual(G.bestXIDay(s, day1), { max: 15, used: 15, left: 0 });
+  assert.deepEqual(G.bestXIDay(s, day1), { max: 50, used: 50, left: 0 });
   const coins = s.coins;
   const no = G.playStadium(s, G.BESTXI_AT, first, Math.random, day1);
   assert.deepEqual(no, { ok: false, reason: G.BESTXI_DAY_MSG });
   assert.equal(s.coins, coins, 'a refused match costs nothing');
   // the count is kept with the save, and the next day starts again
   const back = L.migrate(JSON.parse(JSON.stringify(s)));
-  assert.deepEqual(G.bestXIDay(back, day1), { max: 15, used: 15, left: 0 });
-  assert.deepEqual(G.bestXIDay(back, day2), { max: 15, used: 0, left: 15 });
+  assert.deepEqual(G.bestXIDay(back, day1), { max: 50, used: 50, left: 0 });
+  assert.deepEqual(G.bestXIDay(back, day2), { max: 50, used: 0, left: 50 });
   assert.equal(G.playStadium(back, G.BESTXI_AT, first, Math.random, day2).ok, true);
   assert.equal(G.bestXIDay(back, day2).used, 1);
-  // a device whose date is moved to and fro: every date has its fifteen once, and nobody is locked out on another one
+  // a device whose date is moved to and fro: every date has its fifty once, and nobody is locked out on another one
   const day3 = new Date(2026, 11, 30, 9);
   let more = 0;
   for (let k = 0; k < 6; k++) for (const now of [day1, day2]) for (let i = 0; i < 20; i++) if (G.playStadium(back, G.BESTXI_AT, first, Math.random, now).ok) more += 1;
-  assert.equal(more, 14, 'what was left of the second day');
-  assert.deepEqual([day1, day2, day3].map((d) => G.bestXIDay(L.migrate(JSON.parse(JSON.stringify(back))), d).left), [0, 0, 15]);
+  assert.equal(more, 49, 'what was left of the second day');
+  assert.deepEqual([day1, day2, day3].map((d) => G.bestXIDay(L.migrate(JSON.parse(JSON.stringify(back))), d).left), [0, 0, 50]);
   for (let k = 0; k < 60; k++) assert.equal(G.playStadium(back, G.BESTXI_AT, first, Math.random, new Date(2027, 0, 1 + k, 12)).ok, true);
   assert.equal(Object.keys(back.league.bxd.h).length, T.DAYS_KEPT, 'the book stays short');
   assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(back))).league.bxd, back.league.bxd);

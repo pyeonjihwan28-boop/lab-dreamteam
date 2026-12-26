@@ -115,7 +115,9 @@ function teamHTML(teams, at, run, bxDay = null, cup = false) {
   const cur = teams.find((t) => t.at === at) || teams[0];
   const drafted = teams.filter((t) => !t.bestxi).length;
   const pick = teams.length > 1
-    ? `<label class="st-team-pick"><span class="sr-only">출전할 팀 고르기</span><select id="st-team-sel">${teams.map((t) => `<option value="${esc(t.at)}"${t.at === cur.at ? ' selected' : ''}>${esc(t.label)} · 경기력 ${esc(t.power)}${t.bestxi && G.BESTXI_HALVES ? ' · 보상 절반' : ''}</option>`).join('')}</select></label>`
+    // (2026-12-26, the owner on this select: "여기서 베스트 VII로 고정하고(그냥 선택창 없애)" - nobody sees it any more: the screen opens on the 베스트 VII, and only the
+    //  draft's own "이 팀으로 경기장 출전" still brings its team here. It stays in the page, hidden, for that one way in)
+    ? `<label class="st-team-pick" hidden><span class="sr-only">출전할 팀 고르기</span><select id="st-team-sel" tabindex="-1" aria-hidden="true">${teams.map((t) => `<option value="${esc(t.at)}"${t.at === cur.at ? ' selected' : ''}>${esc(t.label)} · 경기력 ${esc(t.power)}${t.bestxi && G.BESTXI_HALVES ? ' · 보상 절반' : ''}</option>`).join('')}</select></label>`
     : '';
   if (cur.bestxi) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
@@ -492,7 +494,8 @@ class Screen {
     this.app = app;
     this.only = typeof params.friendly === 'string' ? params.friendly : '';   // 친선 경기 with this friend (from the friends window)
     this.tab = params.friendly ? 'friendly' : TABS.some((t) => t.id === params.tab) ? params.tab : (G.cupRun(app.save) ? 'cup' : G.onlineRun(app.save) ? 'online' : 'stadium');
-    this.at = Number.isFinite(Number(params.at)) ? Number(params.at) : null;
+    // (without a team named the 베스트 VII plays: the select that chose another is hidden since 2026-12-26)
+    this.at = params.at !== null && params.at !== undefined && params.at !== '' && Number.isFinite(Number(params.at)) ? Number(params.at) : G.bestXITeam(app.save) ? G.BESTXI_AT : null;
     if ((this.tab === 'online' || this.tab === 'friendly') && G.bestXITeam(app.save)) this.at = G.BESTXI_AT;   // as at the tab's press
     this.res = null;          // the match on screen (playStadium / playCupRound result)
     this.timers = [];
@@ -698,7 +701,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 50경기') : '이 팀은 한 번만 출전'}${down}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;

@@ -59,7 +59,7 @@ test('only a player in the 레전드 리그 has one; the rank follows the most �
   assert.equal(s.league.sn, undefined, 'nothing is written for the other leagues');
   assert.deepEqual(T.SEASON.ranks.map((r) => [r.name, r.min]), [['브론즈', 0], ['실버', 250000], ['골드', 600000], ['다이아', 1100000], ['챔피언', 1750000]]);
   assert.deepEqual([0, 249999, 250000, 600000, 1100000, 1750000, 45000000].map((n) => G.seasonRank(n).name), ['브론즈', '브론즈', '실버', '골드', '다이아', '챔피언', '챔피언']);
-  assert.equal(T.SEASON.least, T.BESTXI_DAY_MAX, 'one day of 베스트 VII matches');
+  assert.equal(T.SEASON.least, 15, 'fifteen matches: one day of 베스트 VII matches until 2026-12-26, when the owner raised that day to fifty and said nothing of the season');
   const p = legend(249500), at = kst(2027, 1, 5);
   let i = G.seasonInfo(p, at);
   assert.deepEqual([i.rank.name, i.next.name, i.toNext, i.played, i.more], ['브론즈', '실버', 500, false, 15]);

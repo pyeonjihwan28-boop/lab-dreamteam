@@ -331,7 +331,8 @@ const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last s
  * first tables without the limit.
  */
 // 15 since 2026-12-21 (the user's "베스트 XI 하루 10에서 15회 출전 가능으로"; 10 at first)
-export const BESTXI_DAY_MAX = LEGACY ? Infinity : 15;
+// 50 since 2026-12-26 (the owner's "베스트 VII는 하루에 50회 까지 출전되게")
+export const BESTXI_DAY_MAX = LEGACY ? Infinity : 50;
 // The 베스트 VII played for half the fee and half the prizes until 2026-12-21 (the user, under the badge "입장료와
 // 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
 // first rules keep the half.
@@ -681,6 +682,9 @@ export function normalizeLeague(raw, teamOk, note = null) {
         return n;
       }),
       lm: (x) => normHand(x, teamOk, out.run),   // a hand-played match in progress
+      // 아레나 (league.js playArena, 2026-12-26): ard = the runs begun on a day, ar = the run in progress - rounds won, the pot, the accounts met
+      ard: (x) => normDays(x, (n) => int(n, 0, 0, 9999)),
+      ar: (x) => (isObj(x) ? { k: int(get(x, 'k'), 0, 0, STADIUMS.length - 1), pot: int(get(x, 'pot'), 0, 0, 1e9), met: (Array.isArray(get(x, 'met')) ? get(x, 'met') : []).filter((u) => typeof u === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,128}$/.test(u)).slice(0, STADIUMS.length) } : null),
       sn: (x) => normSeason(x, note ? note.best : 0, old ? TROPHY_UNIT : 1),
     };
     for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {

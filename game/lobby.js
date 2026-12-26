@@ -40,7 +40,7 @@ const btnInner = (icon, name, meta = '', extra = '') => `<span class="lob-ic" ar
 const picInner = (pic, name, meta = '', extra = '') => `<span class="lob-pic" aria-hidden="true">${pic}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
 // the part of each picture that is drawn (x y width height of its 160 x 90): it stands whole in its tile whatever the tile's
 // shape, and its dotted ground runs on to the tile's edges (2026-12-23; a low or narrow tile cut the cup and the cards)
-const DRAWN = { records: '16 8 128 82', shop: '19 7 130 83', bestxi: '21 3 118 84', album: '16 3 128 84', trade: '28 3 104 84', friends: '34 10 106 70', tour: '4 4 152 78', online: '19 10 122 72', gift: '17 7 129 83', mission: '24 3 112 84' };
+const DRAWN = { records: '16 8 128 82', shop: '19 7 130 83', bestxi: '21 3 118 84', album: '16 3 128 84', trade: '28 3 104 84', friends: '34 10 106 70', arena: '32 6 100 72', tour: '4 4 152 78', online: '19 10 122 72', gift: '17 7 129 83', mission: '24 3 112 84' };
 const wholeArt = (svg, box) => svg.replace('viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"', `viewBox="${box}" preserveAspectRatio="xMidYMid meet" style="overflow:visible"`)
   .replace(/<rect x="0" y="0" width="160" height="90"/g, '<rect x="-400" y="-300" width="960" height="690"')
   .replace(/<rect x="0" y="(\d+)" width="160" height="1[24]"/g, '<rect x="-400" y="$1" width="960" height="300"');
@@ -122,6 +122,9 @@ function parts(app, x) {
   const friendN = safe(() => L.friendList(save).length, 0);
   out['lob-me'] = safe(() => meChipHTML(app), '');
   out['tile-friends'] = picInner(pic('friends'), '친구', friendN ? `<b class="num">${esc(friendN)}</b>명` : '친구 추가');
+  // 아레나, right of 친구 (the owner's "여기서 오른쪽 아래 빈공간에 옆버튼 이랑 동일한 크기로 넣어", 2026-12-26)
+  const arRun = safe(() => G.arenaRun(save), null);
+  out['tile-arena'] = picInner(pic('arena'), '아레나', arRun ? `<b class="num">${esc(arRun.k + 1)}</b>라운드` : '연속 대결');
   out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '');
 
   // centre: the 대표 선수
@@ -228,6 +231,7 @@ export function lobbyHTML(app, x) {
     ${b('tile-album', 'lob-btn has-pic lob-l4')}
     ${b('tile-trade', 'lob-btn has-pic lob-l5')}
     ${b('tile-friends', 'lob-btn has-pic lob-l6')}
+    ${b('tile-arena', 'lob-btn has-pic lob-l7')}
     <div class="lob-right">
       ${b('tile-special', 'lob-btn lob-sp lob-r1')}
       ${b('tile-tour', 'lob-btn has-pic lob-r2')}
@@ -335,6 +339,7 @@ export function onLobbyClick(e, app, x) {
     case 'tile-album': go('album'); break;
     case 'tile-trade': go('trade'); break;
     case 'tile-friends': go('friends'); break;
+    case 'tile-arena': go('arena'); break;
     case 'lob-me': go('profile', { from: 'lobby' }); break;
     case 'lob-mail': go('mail'); break;
     case 'lob-rank': go('rank'); break;

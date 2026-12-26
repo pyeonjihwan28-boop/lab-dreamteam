@@ -513,7 +513,7 @@ export function bestXIDay(save, now) {
   } catch { used = 0; }
   return { max, used, left: Math.max(0, max - used) };
 }
-export const BESTXI_DAY_MSG = '베스트 VII는 하루 15경기까지 · 내일 다시 출전 가능';
+export const BESTXI_DAY_MSG = '베스트 VII는 하루 50경기까지 · 내일 다시 출전 가능';
 function countBestXI(g, now) {
   if (!Number.isFinite(BESTXI_DAY_MAX)) return;
   g.bxd = turnDay(g.bxd, L.todayKey(now), 0);
@@ -2134,4 +2134,99 @@ export function matchShareText(res) {
   } catch {
     return '';
   }
+}
+
+/* ---------------------------------------------------------------------------
+ * 아레나 (2026-12-26). The owner's words: "연속대결하게 예를 들어서 1라운드 이기면 다음 라운드로 넘어가는거야 ... 대결 포기하면 그 금액 받고",
+ * "기존 그 라운드 승리시 받는 금액의 2배", "입장료 내야되", "라운드별 추천 OVR ... 실제 플레이어 중에 가장 비슷한 플레이어를 그 라운드 상대로",
+ * "기존 일반 경기에 넣지말고 아레나라는 메뉴를 메인 메뉴에 새로 만들어서 넣어".
+ * Then, the same day: "아 아레나 입장료 라운드 별로 없게하고 걍 하루에 3회로 제한" - no fee at all, three runs a day; and "아레나에서 상대 플레이어 스쿼드는 베스트 VII야".
+ * What nobody said and was decided here: the rounds are the nine stadiums in their order (their 추천 오버롤 and their prize); the 베스트 VII plays; a round has no
+ * draw (a level match goes to its 승부차기 by itself); whoever loses a round loses what stands in the pot; no 트로피; a run counts for the day it begins on (the
+ * player's local day, as the 베스트 VII's matches do), and a run that is under way may be played on after midnight.
+ * ------------------------------------------------------------------------- */
+export const ARENA = Object.freeze({ id: 'arena', name: '아레나', mult: 2, day: 3 });
+/** The runs begun today: { max, used, left }. */
+export function arenaDay(save, now) {
+  let used = 0;
+  try { used = Math.max(0, Math.trunc(Number(dayOf(isObj(save) && isObj(save.league) ? save.league.ard : null, L.todayKey(now)))) || 0); } catch { used = 0; }
+  return { max: ARENA.day, used, left: Math.max(0, ARENA.day - used) };
+}
+/** The rounds: [{ no, id, name, art, lv, rec (추천 오버롤), fee, prize (what a win puts into the pot) }]. */
+export function arenaRounds() {
+  return STADIUMS.map((d, i) => ({ no: i + 1, id: d.id, name: d.name, art: d.art, lv: d.lv, opp: d.opp, rec: recOvr(d), fee: 0, prize: d.coins * ARENA.mult }));
+}
+/** The run in progress: { k (rounds won), pot, met: [uid] } or null. */
+export function arenaRun(save) {
+  const a = isObj(save) && isObj(save.league) && isObj(save.league.ar) ? save.league.ar : null;
+  return a ? { k: Math.max(0, Math.trunc(Number(a.k)) || 0), pot: Math.max(0, Math.trunc(Number(a.pot)) || 0), met: Array.isArray(a.met) ? a.met.filter((u) => typeof u === 'string') : [] } : null;
+}
+/** For the screen: { rounds, run, k, next (the round to play), pot, coins, canPay, day ({ max, used, left }), canPlay (a run is under way or one may begin today), team (the 베스트 VII: { power, formation, ids } | null), wait ('' or why no match may begin) }. */
+export function arenaInfo(save, now) {
+  const rounds = arenaRounds(), run = arenaRun(save), k = Math.min(rounds.length - 1, run ? run.k : 0), next = rounds[k];
+  const t = bestXITeam(save), coins = Math.floor(Number(isObj(save) ? save.coins : 0) || 0);
+  const day = arenaDay(save, now);
+  return { rounds, run, k, next, pot: run ? run.pot : 0, coins, canPay: coins >= next.fee, day, canPlay: !!run || day.left > 0, team: t ? { power: t.power, formation: t.formation, ids: t.ids.slice() } : null, wait: isObj(save) ? waits(save) : '' };
+}
+/** The real player the next round is played against: of `pool` (other accounts' profiles) the one whose 베스트 VII is nearest to the round's 추천 오버롤 and was not met in this run. null: none. */
+export function arenaRival(save, pool, me = '') {
+  const info = arenaInfo(save), met = new Set(info.run ? info.run.met : []);
+  return duelRivals(pool, info.next.rec).find((r) => r.uid !== me && !met.has(r.uid)) || null;
+}
+/**
+ * The next round: the 베스트 VII against `rival` ({ uid, name, xi }: arenaRival's pick) or, without one, a team of the round's stadium.
+ * A run that begins counts as one of the day's three. A win puts the round's prize into the pot; after the last round the pot is paid out. A loss empties the pot and ends the run.
+ * { ok: false, reason } or playStadium's shape with kind 'a', arena: true, round, won, fee, prize (this round's), pot (after), lost, paid (coins paid out now), cleared.
+ */
+export const ARENA_DAY_MSG = '아레나는 하루 3번까지 · 내일 다시 도전 가능';
+export function playArena(save, rival, rng = Math.random, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (waits(save)) return { ok: false, reason: waits(save) };
+  const t = bestXITeam(save);
+  if (!t) return { ok: false, reason: '베스트 VII가 아직 없어요. 카드를 7장 모아 주세요' };
+  const info = arenaInfo(save, now), round = info.next;
+  if (!info.canPlay) return { ok: false, reason: ARENA_DAY_MSG };
+  if (!info.canPay) return { ok: false, reason: '코인이 부족해요' };
+  const g = lg(save);
+  if (!isObj(g.ar)) { g.ar = { k: 0, pot: 0, met: [] }; g.ard = turnDay(g.ard, L.todayKey(now), 0); g.ard.n = (Math.trunc(Number(g.ard.n)) || 0) + 1; }
+  const a = g.ar;
+  a.k = info.k; a.pot = info.pot; if (!Array.isArray(a.met)) a.met = [];
+  save.coins = Math.max(0, Math.floor(Number(save.coins) || 0) - round.fee);
+  g.stat.paid += round.fee;
+  const mine = teamPower(save, t.formation, t.ids);
+  const x = isObj(rival) ? xiTeam(rival.xi) : null;
+  const r = mulberry32(newSeed(rng));
+  const opp = x
+    ? { team: x.team, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: L.cleanName(rival.name) || '플레이어', label: '베스트 VII', power: x.power }
+    : opponent(r, round.rec, '', round.lv, false, true);
+  const pm = publicMatch(simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true }));
+  const won = pm.winner === 'DT';
+  let lost = 0, paid = 0, cleared = false;
+  g.stat.p += 1;
+  if (won) {
+    g.stat.w += 1;
+    a.pot += round.prize;
+    a.k += 1;
+    if (opp.player && opp.uid && !a.met.includes(opp.uid)) a.met.push(opp.uid);
+    if (a.k >= info.rounds.length) { paid = a.pot; cleared = true; addCoins(save, paid); earned(save, paid); g.stat.won += paid; g.ar = null; }
+  } else {
+    g.stat.l += 1;
+    lost = a.pot;
+    g.ar = null;
+  }
+  return {
+    ok: true, kind: 'a', arena: true, def: { id: ARENA.id, name: `${ARENA.name} ${round.no}라운드`, art: round.art }, twist: '',
+    team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
+    opp: oppOut(opp), match: pm, result: won ? 'W' : 'L', won, fee: round.fee, round: round.no, prize: won ? round.prize : 0,
+    pot: g.ar ? g.ar.pot : 0, lost, paid, cleared, coins: paid, trophies: 0,
+  };
+}
+/** 포기: the pot is paid out and the run ends. { ok: true, coins } or { ok: false, reason }. */
+export function arenaCashOut(save) {
+  const run = arenaRun(save);
+  if (!run) return { ok: false, reason: '진행 중인 아레나가 없어요' };
+  const g = lg(save);
+  addCoins(save, run.pot); earned(save, run.pot); g.stat.won += run.pot;
+  g.ar = null;
+  return { ok: true, coins: run.pot, rounds: run.k };
 }
