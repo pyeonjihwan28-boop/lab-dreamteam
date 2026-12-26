@@ -8,9 +8,15 @@
 // (localStorage `lab-dreamteam:intro`) for a player who has not drafted yet, before the name request and the
 // tutorial; 설정 > 인트로 보기 plays it again. With reduced motion only the title scene is shown, still.
 // Styles: base.css (.intro, .in-*).
+//
+// 2026-12-26 (the owner: "그 인트로도 훨씬 업데이트"): the fourth scene is a goal of the game's own 3D match (view/reel.js, in the great stadium, with its close-up of the
+// scorer), not a drawing; where that picture cannot be made the drawing stays. The lights come on over stands with camera flashes, the cards get a sweep of light and
+// their 강화 stars, and the title names what the game has now: 드래프트 대회, 아레나, 연구실 대회, 온라인 대전.
 
-import { buildDB } from './data.js';
+import { buildDB, FORMATIONS, LAB, fits } from './data.js';
 import { cardHTML } from './components.js';
+import { buildScenes } from './highlight.js';
+import { createReel } from './view/reel.js';
 
 export const INTRO_KEY = 'lab-dreamteam:intro';
 /** The scenes in order; ms = how long each stays (0 = until the player goes on). */
@@ -21,6 +27,27 @@ export const INTRO_SCENES = Object.freeze([
   Object.freeze({ id: 'goal', ms: 2400, cap: '직접 뛰어 골을 넣어요' }),
   Object.freeze({ id: 'title', ms: 0, cap: '' }),
 ]);
+/** The 3D goal: how long its scene may stay at most, and how long after the ball is in (the scorer's close-up) the title comes (ms). */
+export const INTRO_FILM_MS = 26000, INTRO_FILM_AFTER_MS = 4100;
+/** What the game has, on the title. */
+export const INTRO_MODES = Object.freeze(['드래프트 대회', '아레나', '연구실 대회', '온라인 대전']);
+/** The two teams of the 3D goal: the strongest squad and the strongest of another lab, seven each; null when the data has none. */
+export function introTeams(db) {
+  try {
+    const sq = db.squads.slice().sort((a, b) => b.strength - a.strength || (a.id < b.id ? -1 : 1)), a = sq[0], b = sq.find((x) => x.lab !== a.lab);
+    // seven of the squad in the places of a 3-2-1: each place its man, the rest where there is room
+    const men = (x) => {
+      const left = x.cardIds.map((id) => db.byId[id]).filter(Boolean), out = Array(7).fill(null);
+      FORMATIONS['321'].slots.forEach((sl, i) => { const k = left.findIndex((c) => fits(c.pos, sl.pos)); if (k >= 0) out[i] = left.splice(k, 1)[0]; });
+      for (let i = 0; i < 7; i++) if (!out[i]) out[i] = left.shift() || null;
+      return out;
+    };
+    if (!a || !b) return null;
+    const home = men(a), away = men(b), name = (LAB[b.lab] && LAB[b.lab].short) || '상대';
+    if (home.some((c) => !c) || away.some((c) => !c)) return null;
+    return { home: { name: '드림팀', short: '드림팀', players: home, formation: '321' }, away: { name, short: name, players: away, lab: b.lab, formation: '321' } };
+  } catch { return null; }
+}
 /** The title scene closes by itself after this long (ms), so the intro never holds a player up. */
 export const INTRO_TITLE_MS = 9000;
 
@@ -76,13 +103,15 @@ function pitchLines() {
 
 function sceneHTML(s, db) {
   if (s.id === 'lights') {
-    return `<i class="in-beam is-l" aria-hidden="true"></i><i class="in-beam is-r" aria-hidden="true"></i>
+    return `<div class="in-stands" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i style="--x:${(i * 53 + 7) % 100}%;--y:${8 + ((i * 29) % 30)}%;--d:${((i * 7) % 20) / 10}s"></i>`).join('')}</div>
+      <i class="in-beam is-l" aria-hidden="true"></i><i class="in-beam is-r" aria-hidden="true"></i>
       <svg class="in-pitch" viewBox="0 0 120 70" aria-hidden="true" focusable="false"><g fill="none" stroke="#1ed760" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round">${pitchLines()}</g><circle class="in-spot" cx="60" cy="35" r="1.1" fill="#1ed760"/></svg>
       <p class="in-eyebrow"><span aria-hidden="true">/// </span>LAB FOOTBALL CUP</p>`;
   }
   if (s.id === 'cards') {
     const cards = introCards(db);
-    return `<div class="in-fan" aria-hidden="true">${cards.map((c, i) => `<div class="in-card" style="--i:${i};--n:${cards.length}">${cardHTML(c, { size: 'md' })}</div>`).join('')}</div>`;
+    return `<div class="in-fan" aria-hidden="true">${cards.map((c, i) => `<div class="in-card" style="--i:${i};--n:${cards.length}">${cardHTML(c, { size: 'md', enh: i === 2 ? { level: 5, ovr: c.ovr, base: c.ovr } : null })}<b class="in-sheen"></b></div>`).join('')}</div>
+      <p class="in-chip" aria-hidden="true">강화 카드 ★★★★★</p>`;
   }
   if (s.id === 'team') {
     return `<svg class="in-team" viewBox="0 0 100 64" aria-hidden="true" focusable="false">
@@ -94,7 +123,7 @@ function sceneHTML(s, db) {
       <p class="in-rate" aria-hidden="true"><small>팀 평점</small><b class="num" id="in-rate-n">70</b></p>`;
   }
   if (s.id === 'goal') {
-    return `<svg class="in-goal" viewBox="0 0 120 70" aria-hidden="true" focusable="false">
+    return `<div class="in-film" id="in-film" aria-hidden="true" hidden></div><svg class="in-goal" viewBox="0 0 120 70" aria-hidden="true" focusable="false">
         <path d="M0 58H120" stroke="#fff" stroke-opacity=".35" stroke-width=".6"/>
         <g class="in-net" fill="none" stroke="#fff" stroke-width=".5" stroke-opacity=".8">
           <path d="M84 58V22H116V58" stroke-width="1.4" stroke-opacity="1"/>
@@ -113,6 +142,7 @@ function sceneHTML(s, db) {
     <h1 class="in-title" id="in-title" aria-label="연구실 드림팀">${name.map((ch, i) => (ch === ' ' ? '<span class="in-sp"> </span>' : `<span style="--i:${i}" aria-hidden="true">${esc(ch)}</span>`)).join('')}</h1>
     <p class="in-sub">LAB DREAM TEAM</p>
     <p class="in-tag">드래프트로 팀을 만들고, 직접 뛰어 정상에 올라요</p>
+    <ul class="in-modes" aria-label="게임 모드">${INTRO_MODES.map((m, i) => `<li style="--i:${i}">${esc(m)}</li>`).join('')}</ul>
     <button type="button" class="btn btn-primary in-start" id="in-start">시작하기</button>`;
 }
 
@@ -145,9 +175,40 @@ export function playIntro(app, o = {}) {
   let resolveFn = () => {};
   const p = new Promise((res) => { resolveFn = res; });
   const sfx = (n) => { try { if (app && typeof app.sfx === 'function') app.sfx(n); } catch { /* no sound */ } };
+  // the 3D goal of the fourth scene (null where it cannot be drawn: then the drawing shows the goal)
+  let reel = null;
+  const endFilm = () => {
+    if (reel) { try { reel.destroy(); } catch { /* ignore */ } }
+    reel = null;
+    const box = d.querySelector('#in-film');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+    d.classList.remove('has-film', 'is-scored');
+  };
+  const startFilm = () => {
+    const box = d.querySelector('#in-film'), teams = introTeams(db);
+    if (still || !box || !teams) return false;
+    try {
+      const fw = teams.home.players.find((c) => c.pos === 'FW') || teams.home.players[6], scorers = [{ team: 'DT', id: fw.id, name: fw.name, minute: 90 }];
+      const scenes = buildScenes({ scorers, home: teams.home, away: teams.away, seed: 20261226, extras: 0 });
+      if (!scenes.length) return false;
+      box.hidden = false;
+      reel = createReel({ box, home: teams.home, away: teams.away, venue: 'final', cup: true, sfx, reduced: () => false });
+      if (!reel) { box.hidden = true; return false; }
+      d.classList.add('has-film');
+      const mine = reel;
+      mine.play(scenes, { seed: 20261226, goal: () => {
+        if (done || reel !== mine) return;
+        d.classList.add('is-scored');
+        clearTimeout(timer);
+        timer = setTimeout(() => { if (reel === mine) show(at + 1); }, INTRO_FILM_AFTER_MS);
+      } }).then(() => { if (!done && reel === mine && INTRO_SCENES[at] && INTRO_SCENES[at].id === 'goal') { clearTimeout(timer); timer = setTimeout(() => show(at + 1), 600); } }).catch(() => {});
+      return true;
+    } catch (err) { console.error('[intro] film', err); endFilm(); return false; }
+  };
   const finish = (how) => {
     if (done) return;
     done = true;
+    endFilm();
     clearTimeout(timer);
     clearInterval(rate);
     markSeen(storage);
@@ -160,6 +221,7 @@ export function playIntro(app, o = {}) {
     if (done) return;
     at = Math.max(0, Math.min(INTRO_SCENES.length - 1, i));
     const s = INTRO_SCENES[at];
+    endFilm();
     clearTimeout(timer);
     clearInterval(rate);
     for (const el of d.querySelectorAll('.in-sc')) {
@@ -180,7 +242,8 @@ export function playIntro(app, o = {}) {
       if (el) { el.textContent = '70'; rate = setInterval(() => { n = Math.min(96, n + 1); el.textContent = String(n); if (n >= 96) clearInterval(rate); }, 70); }
     }
     if (s.id === 'cards') sfx('reveal');
-    if (s.id === 'goal') sfx('stop');
+    // the goal: the game's own match where it can be drawn (it goes on when the ball is in), else the drawing
+    if (s.id === 'goal') { if (startFilm()) { timer = setTimeout(() => show(at + 1), INTRO_FILM_MS); return; } sfx('stop'); }
     if (s.id === 'title') {
       sfx('fanfare');
       const b = d.querySelector('#in-start');
