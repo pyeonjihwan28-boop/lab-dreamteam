@@ -46,6 +46,8 @@ const CHARM_TEMP = 2;
 // are. The tests of the rules keep the first amounts by setting globalThis.__LAB_COIN_LEGACY__ before the game
 // loads (tests/coin-legacy.js); tests/coin-scale.test.js checks the amounts the game really pays.
 const COIN_LEGACY = (() => { try { return globalThis.__LAB_COIN_LEGACY__ === true; } catch { return false; } })();
+/** The rule tests' first amounts are on (the screens skip what those tests never knew: the 선호 연구실 question). */
+export const LEGACY_RULES = COIN_LEGACY;
 export const COIN_SCALE = COIN_LEGACY ? 1 : 10;
 const REWARD = { base: 40 * COIN_SCALE, floor: 72, perRating: 6 * COIN_SCALE, perChem: 10 * COIN_SCALE, perFresh: 6 * COIN_SCALE, record: 100 * COIN_SCALE };
 const HISTORY_MAX = 12;
@@ -1628,8 +1630,10 @@ function spentOf(cur) {
  * (playtest data H3 / H4; a draft saved by an older build has neither key). freshIds lists the
  * picked cards that were new to the 도감 (pick adds them right away; finishDraft pays them once).
  */
-export function startDraft(save, formationId, now) {
+export function startDraft(save, formationId, now, opts = null) {
   const formation = formationOf(formationId) || '321';
+  // 선호 연구실 (2026-12-26, the owner: "선호 연구실 선택하는데 선택한 그 연구실은 좋은 카드 뜰 확률 더 높아짐"): opts.fav = a lab's code
+  const fav = isObj(opts) && typeof opts.fav === 'string' && LAB[opts.fav] ? opts.fav : null;
   let charm = false;
   if ((save.inv.charm | 0) > 0) {
     charm = true;
@@ -1639,6 +1643,7 @@ export function startDraft(save, formationId, now) {
     formation, slots: Array(7).fill(null), freeRerolls: 1, charm, roll: null, spins: 0, spinSpent: 0,
     startedAt: toDate(now).getTime(), sawLegend: false, freshIds: [],
   };
+  if (fav) save.current.fav = fav;
   save.lastResult = null;
   save.settings.formation = formation;
   noteDay(save, now);
@@ -1677,7 +1682,22 @@ export function draftLuck(save) {
   return DRAFT_LUCK[Math.max(1, Math.min(DRAFT_LUCK.length - 1, lv))];
 }
 let spinLuck = 1; // the factor of the spin (or the odds table) being worked out
-const spinWeight = (id) => drawWeight(id) * (spinLuck > 1 && LUCK_TIERS.has(DB.byId[id].tier) ? spinLuck : 1);
+/**
+ * 선호 연구실: in a draft with a favourite lab (current.fav) the draw weight of that lab's cards of 에이스 or better is multiplied by FAV_LUCK on top of the league's luck.
+ * 드래프트의 강화 카드 ("드래프트에서도 강화된 카드뜰수 잇게 팩 처럼(연구실 선택 여기에도 적용되)"): each card a spin shows comes with stars as a pack's card does
+ * (PACK_STAR_ODDS), a card of the favourite lab as often as in a pack and any other DRAFT_STAR_K times as often; who picks it gets it into the 도감 with those stars
+ * (the higher of what the card had and what came, addPackCard's rule). The rule tests, on the first amounts (COIN_LEGACY), draw without stars.
+ */
+export const FAV_LUCK = 2, DRAFT_STAR_K = 0.5;
+let spinFav = null;
+const spinWeight = (id) => drawWeight(id) * (LUCK_TIERS.has(DB.byId[id].tier) ? (spinLuck > 1 ? spinLuck : 1) * (spinFav && DB.byId[id].lab === spinFav ? FAV_LUCK : 1) : 1);
+function draftStars(rng, fav) {
+  if (!PACK_STAR_ODDS.length) return 0;
+  let x = rand(rng);
+  const k = fav ? 1 : DRAFT_STAR_K;
+  for (let n = PACK_STAR_ODDS.length; n >= 1; n--) { x -= PACK_STAR_ODDS[n - 1] * k; if (x < 0) return Math.min(ENH_MAX, n); }
+  return 0;
+}
 const withLuck = (luck, fn) => {
   const before = spinLuck;
   spinLuck = Number.isFinite(luck) && luck > 1 ? luck : 1;
@@ -1739,7 +1759,9 @@ function momOrder(squads, rng) {
 }
 
 function doSpin(save, mode, rng) {
-  return withLuck(draftLuck(save), () => doSpinNow(save, mode, rng));
+  const before = spinFav;
+  spinFav = save.current && typeof save.current.fav === 'string' && LAB[save.current.fav] ? save.current.fav : null;
+  try { return withLuck(draftLuck(save), () => doSpinNow(save, mode, rng)); } finally { spinFav = before; }
 }
 function doSpinNow(save, mode, rng) {
   const cur = save.current;
@@ -1774,9 +1796,12 @@ function doSpinNow(save, mode, rng) {
 
   if (mode === 'mom') save.inv.mom -= 1;
   cur.roll = { squad: squad.id, cards, mom: mode === 'mom' };
+  // (after the draw, so that the cards are the ones the same dice gave before)
+  const stars = PACK_STAR_ODDS.length ? cards.map((id) => draftStars(rng, !!cur.fav && DB.byId[id].lab === cur.fav)) : null;
+  if (stars && stars.some((n) => n > 0)) cur.roll.stars = stars;
   cur.spins = (cur.spins | 0) + 1;
   if (cards.some(isLegendId)) cur.sawLegend = true; // playtest data (H4)
-  return { squad: squad.id, cards: cards.slice(), mom: mode === 'mom' };
+  return { squad: squad.id, cards: cards.slice(), mom: mode === 'mom', ...(cur.roll.stars ? { stars: cur.roll.stars.slice() } : {}) };
 }
 
 /**
@@ -1872,6 +1897,7 @@ export function pick(save, cardId, slotIndex) {
   }
   const legend = cur.roll.cards.some(isLegendId);
   // The same card may already be on the team: repeats are allowed (SPEC 3.6).
+  const came = Array.isArray(cur.roll.stars) ? Math.max(0, Math.min(ENH_MAX, Math.trunc(Number(cur.roll.stars[cur.roll.cards.indexOf(c.id)])) || 0)) : 0;
   cur.slots[i] = c.id;
   cur.roll = null;
   if (legend) cur.sawLegend = true; // also for a pack restored from an older save (H4)
@@ -1881,7 +1907,10 @@ export function pick(save, cardId, slotIndex) {
   if (got.isNew && !cur.freshIds.includes(c.id)) cur.freshIds.push(c.id);
   bump(save, 'picks');
   if (c.ovr < top) bump(save, 'nonTopPicks');
-  return { ok: true, complete: isComplete(cur), isNew: got.isNew, copies: got.copies };
+  // a 강화 카드: the 도감's card gets its stars when they are more than it had
+  let raised = false;
+  if (came > enhLevel(save, c.id)) { if (!isObj(save.enh)) save.enh = {}; save.enh[c.id] = came; raised = true; }
+  return { ok: true, complete: isComplete(cur), isNew: got.isNew, copies: got.copies, ...(came ? { stars: came, raised } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2013,6 +2042,7 @@ export function finishDraft(save, now) {
   };
   if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
+  if (typeof cur.fav === 'string' && LAB[cur.fav]) result.fav = cur.fav;   // the 선호 연구실 of the draft (league.js startDraftCup)
   save.lastResult = result;
   save.current = null;
   return result;
@@ -3448,6 +3478,7 @@ function migrateCurrent(rc) {
     roll: null,
     spins: int(get(rc, 'spins'), 0, 0, MAX),
   };
+  { let fav = null; try { fav = get(rc, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) cur.fav = fav; }
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).
@@ -3479,6 +3510,8 @@ function migrateCurrent(rc) {
       // Keep the roll only if it cannot soft-lock the draft (something fits an open slot).
       if (ok && ids.some((id) => open.has(DB.byId[id].pos))) {
         cur.roll = { squad: sq.id, cards: ids, mom: bool(get(rr, 'mom'), false) };
+        let rs = null; try { rs = get(rr, 'stars'); } catch { rs = null; }
+        if (Array.isArray(rs) && rs.length === ids.length) { const st = rs.map((n) => Math.max(0, Math.min(ENH_MAX, Math.trunc(Number(n)) || 0))); if (st.some((n) => n > 0)) cur.roll.stars = st; }
       }
     }
   }
@@ -3543,6 +3576,7 @@ function migrateResult(lr) {
   // at most SPIN_SPENT_MAX); results saved before spins cost coins have none and keep none.
   const spent = toNum(get(lr, 'spinSpent'));
   if (spent >= 0) out.spinSpent = Math.min(SPIN_SPENT_MAX, Math.floor(spent)) || 0;
+  { let fav = null; try { fav = get(lr, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) out.fav = fav; }
   return out;
 }
 

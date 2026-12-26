@@ -22,6 +22,7 @@ import * as C from './components.js';
 import * as A from './art.js';
 import * as D from './data.js';
 import * as L from './logic.js';
+import * as G from './league.js';
 import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 import { createReel } from './view/reel.js';
 
@@ -435,10 +436,13 @@ class DraftScreen {
             <button type="button" class="btn btn-primary btn-lg btn-block" data-act="formation">${ic('play', 22)}<span>포메이션 고르기</span></button>
             <button type="button" class="btn btn-ghost btn-block" data-act="home">${ic('home', 20)}<span>로비로</span></button>
           </div>
+          ${this.cupHTML()}
           ${LEGEND_HTML}
         </section>
       </div>`;
-    this.later(() => { if (this.mode === 'empty') openFormationPicker(this.app); }, 0);
+    // (a 드래프트 대회 in its play-offs needs no new draft: the picker waits for its button)
+    const cup = G.draftCup(this.app.save), playoff = !!cup && !cup.done && !cup.needDraft;
+    this.later(() => { if (this.mode === 'empty' && !playoff) openFormationPicker(this.app); }, 0);
   }
 
   /* ----- state: drafting ----- */
@@ -464,6 +468,7 @@ class DraftScreen {
           <div class="dr-cards" id="dr-cards" role="group" tabindex="-1" aria-label="이번 라운드 카드"></div>
           <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           <div class="dr-foot">
+            ${this.app.save.current && this.app.save.current.fav && D.LAB[this.app.save.current.fav] ? `<span class="dr-fav" id="dr-fav">선호 연구실 <b>${esc(D.LAB[this.app.save.current.fav].short)}</b></span>` : ''}
             <span class="dr-foot-gap" aria-hidden="true"></span>
             <button type="button" class="btn btn-ghost btn-sm" data-act="odds">${ic('odds', 18)}<span>확률표</span></button>
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
@@ -836,7 +841,10 @@ class DraftScreen {
     const cls = ['dr-cs', dis && 'is-dis', sel && 'is-sel', c.mom && 'is-mom', tier && `is-rare is-${tier}`, final && 'is-final', !L.has(this.app.save, id) && 'is-fresh']
       .filter(Boolean).join(' ');
     const badge = dis ? '자리 없음' : final ? `평점 ${imp.rating}` : '';
-    let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card' });
+    // a 강화 카드 (2026-12-26): it shows the stars it comes with and the OVR they make
+    const roll = this.app.save.current && this.app.save.current.roll, came = roll && Array.isArray(roll.stars) ? (roll.stars[(roll.cards || []).indexOf(id)] | 0) : 0;
+    let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card', enh: came > 0 ? { level: came, ovr: c.ovr + came * L.enhGain(c.id), base: c.ovr } : null });
+    if (came > 0) card = intoButton(card, `<span class="dr-startag" aria-hidden="true">강화 ★${came}</span><span class="dr-sr">, 강화 ${came}단계로 나온 카드</span>`);
     if (tier) card = intoButton(card, tierTagHTML(tier));
     // a card that is not in the 도감 yet wears a NEW tab here too (the user's request of 2026-12-20)
     const fresh = !L.has(this.app.save, id);
@@ -1380,6 +1388,10 @@ class DraftScreen {
         case 'again': this.doAgain(); return;
         case 'stadium': this.doStadium(); return;
         case 'bestxi': this.sfx('click'); this.app.go('bestxi'); return;
+        case 'dc-start': this.cupStart(); return;
+        case 'dc-play': this.cupPlay(); return;
+        case 'dc-enh': this.cupEnh(actEl.dataset.id); return;
+        case 'dc-quit': this.cupQuit(); return;
         default: return;
       }
     }
@@ -1584,6 +1596,7 @@ class DraftScreen {
         </ul>
       </section>
       ${pk}
+      ${this.cupHTML()}
       <section class="dr-sec dr-new" aria-label="새로 모은 카드">
         <h2 class="dr-h"><span>새로 모은 카드 ${nNew}장</span><i aria-hidden="true">NEW</i></h2>
         ${newCards}
@@ -1667,6 +1680,75 @@ class DraftScreen {
 
   doAgain() {
     openFormationPicker(this.app);
+  }
+
+  /* ----- 드래프트 대회 (league.js startDraftCup; 2026-12-26, the owner: "기존의 드래프트는 뽑고 한번 붙으면 끝이지만 이제는 한 판을 하는 느낌") ----- */
+
+  /** The 대회 on the result and on the empty screen: the offer after a draft, or the run with its table, the next match and the 판 안 강화 of its team. */
+  cupHTML() {
+    const save = this.app.save, v = G.draftCup(save), res = this.mode === 'result' ? this.res : null;
+    const head = '<h2 class="dr-h"><span>드래프트 대회</span><i aria-hidden="true">CUP</i></h2>';
+    const place = ['', '우승', '준우승', '3위', '4위'];
+    if (!v || v.done) {
+      if (!res) return v ? `<section class="dr-sec dr-cup" id="dr-dcup" aria-label="드래프트 대회">${head}<p class="dr-cup-t">지난 대회 <b>${esc(place[v.place] || '')}</b> · 받은 상금 ${C.coinHTML(v.won)} · 새로 드래프트하면 다시 시작할 수 있어요</p></section>` : '';
+      return `<section class="dr-sec dr-cup" id="dr-dcup" aria-label="드래프트 대회">${head}
+        ${v ? `<p class="dr-cup-t">지난 대회 <b>${esc(place[v.place] || '')}</b> · 받은 상금 ${C.coinHTML(v.won)}</p>` : ''}
+        <p class="dr-cup-t">이 팀으로 대회를 시작해요. 선호 연구실이 아닌 세 연구실과 예선 세 경기를 하고, 경기마다 새로 드래프트한 팀으로 나가요. 예선 뒤에는 3·4위전, 2·3위전, 결승으로 우승팀을 정해요. 이기면 경기마다 코인을 받고, 그 코인으로 이번 대회 동안 카드를 강화할 수 있어요.</p>
+        <button type="button" id="dr-dcup-start" class="btn btn-primary btn-block" data-act="dc-start">${ic('play', 20)}<span>대회 시작</span></button>
+      </section>`;
+    }
+    const table = `<table class="dr-cup-table"><thead><tr><th>순위</th><th>팀</th><th>경기</th><th>승점</th><th>득실</th></tr></thead><tbody>${v.table.map((t, i) => `<tr class="${t.id === -1 ? 'is-me' : ''}"><td>${i + 1}</td><td>${esc(t.name)}</td><td>${t.p}</td><td><b>${t.pts}</b></td><td>${t.gf - t.ga > 0 ? '+' : ''}${t.gf - t.ga}</td></tr>`).join('')}</tbody></table>`;
+    const played = [...v.days.filter((d) => Number.isFinite(d.mine.gf)).map((d) => `예선 ${d.no}차전 ${d.mine.gf} : ${d.mine.ga} ${d.mine.opp}`), ...v.steps.map((p) => `${p.name} ${p.a} ${p.ga} : ${p.gb} ${p.b}`)];
+    const team = v.team ? `<ul class="dr-cup-team" aria-label="이번 경기 팀과 판 안 강화">${v.team.cards.map((c) => {
+      const cd = this.card(c.id);
+      return cd ? `<li><span class="dr-cup-nm">${esc(cd.name)} <small>${esc(cd.pos)}</small></span><span class="dr-cup-st">${c.stars ? `★${c.stars}` : '강화 없음'}</span>${c.cost ? `<button type="button" class="btn btn-dark btn-sm" data-act="dc-enh" data-id="${esc(c.id)}">★+1 · ${fmt(c.cost)}</button>` : '<span class="dr-cup-max">' + (c.stars >= L.ENH_MAX ? '최대' : '') + '</span>'}</li>` : '';
+    }).join('')}</ul><p class="dr-cup-s">판 안 강화는 이번 대회에서만 적용돼요 · 별 하나마다 값이 2배 · 팀 경기력 <b>${esc(v.team.power)}</b></p>` : '';
+    const next = v.needDraft
+      ? `<p class="dr-cup-t" id="dr-dcup-need">다음 경기 <b>${esc(v.next ? `${v.next.name} · ${v.next.opp.short}` : '')}</b>은 새로 드래프트한 팀으로 해요</p>`
+      : v.next ? `<button type="button" id="dr-dcup-play" class="btn btn-primary btn-block" data-act="dc-play">${ic('play', 20)}<span>${esc(`${v.next.name} · ${v.next.opp.short} (전력 ${v.next.opp.power}) 경기 시작`)}</span></button>` : '';
+    return `<section class="dr-sec dr-cup" id="dr-dcup" aria-label="드래프트 대회">${head}
+      <p class="dr-cup-t">${v.fav && D.LAB[v.fav] ? `선호 연구실 <b>${esc(D.LAB[v.fav].short)}</b> · ` : ''}지금까지 받은 상금 ${C.coinHTML(v.won)}</p>
+      ${table}
+      ${played.length ? `<p class="dr-cup-s">${esc(played.join(' · '))}</p>` : ''}
+      ${!v.group && res && v.team && res.ids.join() !== v.team.ids.join() ? '<p class="dr-cup-s">순위 결정전은 예선 3차전에 나간 팀으로 해요</p>' : ''}
+      ${team}
+      ${next}
+      <button type="button" class="btn btn-ghost btn-sm dr-cup-quit" data-act="dc-quit">대회 포기</button>
+    </section>`;
+  }
+
+  /** The 대회 section is drawn again where it stands. */
+  cupRedraw() {
+    const el = this.$('#dr-dcup');
+    if (el) el.outerHTML = this.cupHTML() || '<span id="dr-dcup" hidden></span>';
+  }
+
+  cupStart() {
+    const app = this.app, r = G.startDraftCup(app.save, Math.random);
+    if (!r.ok) { this.sfx('error'); app.toast(r.reason, { kind: 'bad' }); return; }
+    this.sfx('click'); app.commit(); this.cupRedraw();
+  }
+
+  cupEnh(id) {
+    const app = this.app, r = G.draftCupEnhance(app.save, id);
+    if (!r.ok) { this.sfx('error'); app.toast(r.reason, { kind: 'bad' }); return; }
+    this.sfx('record'); app.commit(); this.cupRedraw();
+  }
+
+  async cupQuit() {
+    const app = this.app;
+    const ok = await app.confirm({ title: '드래프트 대회를 포기할까요?', text: '지금까지 받은 상금은 그대로예요. 판 안 강화는 사라져요.', ok: '포기', cancel: '계속하기' });
+    if (!ok || !this.root.isConnected) return;
+    G.quitDraftCup(app.save); app.commit(); this.cupRedraw();
+  }
+
+  /** The next match of the 대회: automatic, shown on the match screen of the 경기장 with its 주요 장면. */
+  cupPlay() {
+    if (this.busy) return;
+    const app = this.app, res = G.playDraftCup(app.save, Math.random);
+    if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); this.cupRedraw(); return; }
+    app.commit();
+    app.go('stadium', { film: res });
   }
 
   // 이 팀으로 경기장 출전 (the 경기장 리그, DEC-0016; it replaced the 9경기 시뮬레이션 on 2026-12-19): leaving
@@ -1874,12 +1956,30 @@ function formationOptionHTML(app, fid, on, tag) {
   </button>`;
 }
 
-function startWith(app, fid) {
+/** 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null. */
+async function askFav(app) {
+  if (L.LEGACY_RULES || typeof app.dialog !== 'function') return null;
+  const last = app.save && app.save.settings ? app.save.settings.favLab : null;
+  try {
+    const v = await app.dialog({
+      title: '선호 연구실', en: 'FAVOURITE LAB',
+      body: `<p class="dlg-text">이번 드래프트에서 밀어줄 연구실을 골라 주세요. 그 연구실의 에이스 이상 카드와 강화 카드가 더 자주 나와요.</p>`,
+      actions: [...D.LABS.map((lab) => ({ label: `${lab.short}${lab.code === last ? ' · 지난번' : ''}`, kind: lab.code === last ? 'primary' : 'ghost', value: lab.code })), { label: '고르지 않기', kind: 'ghost', value: 'none' }],
+    });
+    return typeof v === 'string' && D.LAB[v] ? v : null;
+  } catch (err) { console.error('[draft] fav', err); return null; }
+}
+
+function startWith(app, fid, fav = null) {
   try {
     const save = app.save;
     if (save.current) { app.go('draft'); return true; }
+    // (inside a 드래프트 대회 the 선호 연구실 is the run's)
+    const run = G.draftCup(save);
+    if (run && !run.done && run.fav) fav = run.fav;
     if (save.lastResult) L.clearResult(save);
-    L.startDraft(save, fid);
+    L.startDraft(save, fid, undefined, { fav });
+    if (fav && save.settings) save.settings.favLab = fav;
     if (!save.current) throw new Error('startDraft did not start a draft');
     if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'formation', fid)) {
       if (save.settings) save.settings.formation = fid;
@@ -1945,6 +2045,9 @@ export function openFormationPicker(app) {
   });
   return Promise.resolve(p).then((v) => {
     const fid = chosen || (typeof v === 'string' && D.FORMATIONS[v] ? v : null);
-    return fid ? startWith(app, fid) : false;
+    if (!fid) return false;
+    const run = G.draftCup(app.save);
+    if (app.save.current || (run && !run.done && run.fav)) return startWith(app, fid);
+    return askFav(app).then((fav) => startWith(app, fid, fav));
   });
 }

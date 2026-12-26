@@ -1324,3 +1324,27 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 :root[data-text] :is(.dr-pk-aim, .st-pk-aim) .btn { white-space: nowrap; }
 @media (max-width: 700px) { :root[data-text] .mt-wallet-n { font-size: min(46px, 12vw); } }
 @media (max-width: 560px) { :root[data-text] :is(.dr-pk-aim, .st-pk-aim) .btn { padding-inline: 4px; gap: 2px; font-size: 17px; } }
+
+/* 인트로, 2026-12-26: stands with camera flashes, a sweep of light over the cards, the game's own 3D goal, the modes on the title */
+.in-stands { position: absolute; inset: 0 0 46% 0; z-index: -1; background: repeating-linear-gradient(180deg, rgba(255, 255, 255, .05) 0 2px, transparent 2px 9px), linear-gradient(180deg, #0c1410, #15271b); mask-image: linear-gradient(180deg, #000 55%, transparent); opacity: 0; }
+.in-sc.is-on .in-stands { animation: in-rise 1.2s .5s ease both; }
+.in-stands i { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px 4px rgba(255, 255, 255, .8); opacity: 0; }
+.in-sc.is-on .in-stands i { animation: in-twinkle 2s var(--d) ease-in-out infinite; }
+@keyframes in-twinkle { 0%, 86%, 100% { opacity: 0; transform: scale(.4); } 90% { opacity: 1; transform: scale(1.5); } }
+.in-card { position: relative; }
+.in-sheen { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .6) 50%, transparent 62%); background-size: 260% 100%; background-position: 130% 0; mix-blend-mode: screen; pointer-events: none; opacity: 0; }
+.in-sc.is-on .in-sheen { animation: in-sheen 1.1s calc(var(--i) * .12s + 1s) ease-out both; }
+@keyframes in-sheen { from { opacity: 1; background-position: 130% 0; } to { opacity: 1; background-position: -40% 0; } }
+.in-chip { position: absolute; left: 50%; top: 6%; margin: 0; padding: 6px 16px; border-radius: 999px; transform: translateX(-50%); background: linear-gradient(180deg, #ffe27a, #f5b301); color: #2a1c00; font: 900 calc(clamp(13px, 1.8vw, 20px) * var(--fz))/1.2 var(--f-body); white-space: nowrap; box-shadow: 0 4px 20px rgba(245, 179, 1, .5); }
+.in-sc.is-on .in-chip { animation: in-rise .5s 1.7s ease both; }
+.in-film { position: absolute; left: 50%; top: 46%; width: 66%; transform: translate(-50%, -50%); }
+.in-film[hidden] { display: none; }
+.in-film .hl { max-width: none; }
+.in-film .hl-cap { display: none; }
+.in-film .hl-stage { border: 0; border-radius: 16px; box-shadow: 0 20px 80px rgba(30, 215, 96, .28), 0 0 0 1px rgba(255, 255, 255, .14); }
+.intro.has-film .in-goal, .intro.has-film .in-flash { display: none; }
+.intro.has-film .in-shout { left: 4%; top: 6%; z-index: 2; opacity: 0; animation: none; }
+.intro.has-film.is-scored .in-sc.is-on .in-shout { animation: in-shout .6s cubic-bezier(.2, .9, .3, 1.45) both; opacity: 1; }
+.in-modes { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 1vmin 12px 0; padding: 0; }
+.in-modes li { padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(30, 215, 96, .6); background: rgba(30, 215, 96, .12); color: #eafff1; font: 800 calc(clamp(12px, 1.5vw, 17px) * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
+.in-sc.is-on .in-modes li { animation: in-rise .5s calc(var(--i) * .12s + 1.35s) ease both; }

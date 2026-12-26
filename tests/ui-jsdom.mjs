@@ -366,6 +366,43 @@ check('연구실 대회: its tab on the 경기장 screen; the entry is asked abo
   t.close();
 });
 
+check('드래프트 대회: after a draft the result offers it; 판 안 강화 costs coins; a 예선 match is shown on the match screen and the next one wants a new draft; play-offs until the run is over', async () => {
+  const draftInto = (save, squadId, now) => {
+    const ids = db.squadById[squadId].cardIds.slice(), f = D.FORMATIONS['321'], slots = Array(7).fill(null), left = ids.slice();
+    f.slots.forEach((s, i) => { const k = left.findIndex((id) => db.byId[id].pos === s.pos); if (k >= 0) slots[i] = left.splice(k, 1)[0]; });
+    for (let i = 0; i < 7; i++) if (!slots[i]) slots[i] = left.shift();
+    L.startDraft(save, '321', now); save.current.slots = slots;
+    return L.finishDraft(save, now);
+  };
+  let save = L.newSave(), now = Date.now() - 3600000 * 5, t = null;
+  save.coins = 900000;
+  for (const [k, sq] of [[1, 'KL04'], [2, 'KH01'], [3, 'SY02']]) {
+    draftInto(save, sq, new Date(now += 600000));
+    t = await boot(save);
+    t.click('#btn-start'); await sleep(260);
+    assert.equal(t.view(), 'draft'); assert.ok(t.$('#dr-dcup'), 'the 대회 stands on the result screen');
+    if (k === 1) {
+      assert.ok(!t.$('#dr-dcup-play')); t.click('#dr-dcup-start'); await sleep(60);
+      assert.ok(t.stored().league.dc, 'the run is stored'); assert.equal(t.d.querySelectorAll('.dr-cup-table tbody tr').length, 4);
+      const coins = t.stored().coins;
+      t.click('#dr-dcup [data-act="dc-enh"]'); await sleep(60);
+      assert.ok(t.stored().coins < coins, 'a star costs coins'); assert.match(t.$('.dr-cup-team').textContent, /★1/);
+      noBad(t.$('#dr-dcup').textContent, 'draft cup panel');
+    }
+    assert.match(t.$('#dr-dcup-play').textContent, new RegExp(`예선 ${k}차전`));
+    t.click('#dr-dcup-play'); await sleep(300);
+    assert.equal(t.view(), 'stadium'); assert.ok(t.$('.st-res'), 'the result stands on the match screen'); assert.match(t.$('.view-head h1').textContent, /드래프트 대회/);
+    assert.equal(t.stored().league.dc.my.length, k);
+    noBad(t.$('#view').textContent, `draft cup match ${k}`);
+    if (k < 3) { assert.ok(t.$('#st-dc-draft'), 'the next 예선 wants a new draft'); save = t.stored(); t.close(); }
+  }
+  for (let g = 0; g < 3 && !t.stored().league.dc.out; g++) { assert.ok(t.$('#st-lc-next'), 'a play-off waits'); t.click('#st-lc-next'); await sleep(300); assert.ok(t.$('.st-res')); }
+  assert.ok(t.stored().league.dc.out >= 1); assert.equal(t.$('#st-lc-next'), null); assert.match(t.$('.st-res').textContent, /우승|준우승|3위|4위/);
+  t.click('#st-list'); await sleep(200);
+  assert.equal(t.view(), 'draft');
+  t.close();
+});
+
 check('lobby with waiting teams, league movement on screen, records, tournament run', async () => {
   const save = L.newSave();
   let now = Date.now() - 3600000 * 5;
