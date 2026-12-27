@@ -38,6 +38,16 @@ test('touch areas: a seller\'s name is 44 px high, the price buttons stand 8 px 
   assert.match(css, /\.trd-quick \{[^}]*gap: 8px/);
 });
 
+test('the listing the lobby\'s 다음 line named stands on top; without one the order stays', () => {
+  const rows = (first) => {
+    const S = { first, pinned: new Map(), open: ['a', 'b', 'c'].map((id) => ({ id, expiresAt: Infinity })) };
+    return new Function('S', 'rowOf', `${fn('marketRows')}; return marketRows({});`)(S, (app, o) => o.id).join('');
+  };
+  assert.equal(rows('c'), 'cab');
+  assert.equal(rows(''), 'abc');
+  assert.equal(rows('sold'), 'abc');
+});
+
 test('a low window: the picker scrolls as a whole; a narrow one: 자동 판매 has a row of its own', () => {
   const low = css.slice(css.indexOf('@media (max-height: 600px)'));
   assert.match(low, /^[^@]*\.trd-pick \{ overflow-y: auto;/m);

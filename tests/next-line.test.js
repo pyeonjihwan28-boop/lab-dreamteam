@@ -19,7 +19,7 @@ function draft(s, seed = 7) {
   L.finishDraft(s, NOW); L.syncBestXI(s);
 }
 const id = (s, now = NOW, x) => { const l = nextLine(s, now, x); return l && l.id; };
-const buy = () => ({ name: '천서준', ovr: 88, out: '김현빈 85' });
+const buy = () => ({ id: 'o-1', name: '천서준', ovr: 88, out: '김현빈 85' });
 
 test('the way through the first days, each thing only until it is done, opened or passed', () => {
   const s = L.newSave();
@@ -37,6 +37,7 @@ test('the way through the first days, each thing only until it is done, opened o
   assert.equal(g.action.view, 'bestxi');
   assert.equal(opened(s, 'goal'), true); assert.notEqual(id(s), 'goal');
   assert.equal(id(s, NOW, { buy }), 'buy'); assert.equal(nextLine(s, NOW, { buy }).title, '거래소의 천서준 88'); assert.equal(nextLine(s, NOW, { buy }).why, '김현빈 85 대신');
+  assert.deepEqual(nextLine(s, NOW, { buy }).action, { label: '거래소', view: 'trade', params: { first: 'o-1' } }, 'the market shows the listing it names first');
   assert.notEqual(id(s, NOW, { buy: () => null }), 'buy', 'no listing for him: no word of it');
   opened(s, 'buy');
   s.league.stat.p = 2;

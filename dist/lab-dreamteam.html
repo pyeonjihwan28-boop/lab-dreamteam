@@ -7684,7 +7684,8 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
 }
 @media (max-width: 599px) and (min-height: 520px) and (max-height: 779px) { .lob-go:has(.is-next) .lob-play-ic { display: none; } }   /* the words need its room */
 @media (max-width: 379px) and (min-height: 520px) and (max-height: 779px) {
-  .lob-go:has(.is-next) { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+  .lob-go:has(.is-next) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .lob-go:has(.is-next) .lob-play-tx small { font-size: 13px; letter-spacing: -.06em; }
   .lob-track.is-next { gap: 5px; padding: 0 4px 0 6px; }
   .lob-nx-k { padding: 3px 5px; }
   .lob-nx-tx small { letter-spacing: -.06em; }
@@ -52753,7 +52754,7 @@ const STEPS = Object.freeze([
     const { rating, next } = L.bestXIGoals(s);
     return next && rating && next.target > rating ? { title: `베스트 VII 평점 ${next.target}`, why: `${next.target - rating}점 남음 · ${fmt(next.reward)}코인`, action: placeOf(s, 'bestxi') } : null;
   } },
-  { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: {} } } : null; } },
+  { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: { first: b.id } } } : null; } },
   { id: 'cup', known: (s) => stat(s, 'cp') > 0, make: (s, now) => stepOf(s, now, 'cup') },
   // (whoever has played 바로 한 경기 to its end has had the ball under his own fingers: x.hand)
   { id: 'practice', known: (s, x) => !!(x && x.hand && x.hand()), make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
@@ -53358,7 +53359,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '257f83e69fab';
+const VERSION = 'bbe4284b5c48';
 
 return { VERSION };
 });
@@ -66220,6 +66221,7 @@ const S = {
   closedHow: new Map(), // offer id -> 'cancelled' | 'expired' | 'failed': how a refunded listing of mine ended, as
                         // this page saw it (최근 거래 says 거둠 / 기한 만료 before the market snapshot shows the document)
   kind: 'all',         // the market tab: 'all' | 'enh' (강화 카드) | 'plain' (일반 카드)
+  first: '',           // the listing the lobby's 다음 line named: on top while he is here
   okOnly: false,
   shown: PAGE,
   unseen: 0,
@@ -67181,6 +67183,8 @@ function marketRows(app) {
   const now = Date.now();
   const list = S.open.filter((o) => o.expiresAt > now);
   for (const [id, o] of S.pinned) if (!list.some((x) => x.id === id)) list.unshift(o);
+  const i = S.first ? list.findIndex((o) => o.id === S.first) : -1;
+  if (i > 0) list.unshift(...list.splice(i, 1));
   return list.map((o) => rowOf(app, o));
 }
 
@@ -68372,6 +68376,8 @@ const tradeView = {
     root.classList.add('trd-view');
     const wasLive = S.viewLive;
     S.viewLive = true;
+    S.first = params && typeof params.first === 'string' ? params.first : '';
+    if (S.first && !wasLive) S.kind = 'all';
     if (S.unseen) { S.unseen = 0; saveUnseen(); }
     // the 도감's "거래소에 팔기" (params.sell) once per navigation: app.setSave() re-renders this view with the
     // same params object (already handled), the lobby tile passes {}
@@ -68417,14 +68423,14 @@ function glance(app) {
   }
   return glanced.open;
 }
-/** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
+/** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { id, name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
 function bestBuy(app) {
   const open = S.phase !== 'online' ? null : S.sure ? S.open : glance(app);
   if (!open) return null;
   const now = Date.now(), rows = open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
   const by = (r) => (r.better.to - r.better.from) * 100 + r.better.in.ovr - r.better.out.ovr, price = (r) => Number(r.o.want.coins) || 0;
   const best = rows.sort((a, b) => by(b) - by(a) || price(a) - price(b))[0];
-  return best ? { name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
+  return best ? { id: best.o.id, name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
 }
 
 /** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */

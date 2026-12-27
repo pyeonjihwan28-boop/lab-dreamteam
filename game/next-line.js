@@ -37,7 +37,7 @@ export const STEPS = Object.freeze([
     const { rating, next } = L.bestXIGoals(s);
     return next && rating && next.target > rating ? { title: `베스트 VII 평점 ${next.target}`, why: `${next.target - rating}점 남음 · ${fmt(next.reward)}코인`, action: placeOf(s, 'bestxi') } : null;
   } },
-  { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: {} } } : null; } },
+  { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: { first: b.id } } } : null; } },
   { id: 'cup', known: (s) => stat(s, 'cp') > 0, make: (s, now) => stepOf(s, now, 'cup') },
   // (whoever has played 바로 한 경기 to its end has had the ball under his own fingers: x.hand)
   { id: 'practice', known: (s, x) => !!(x && x.hand && x.hand()), make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
