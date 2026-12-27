@@ -2716,8 +2716,12 @@ down, those that can be paid before those that can not, and the locked ones behi
 button only, and as a line where it is free. Without a team `.st-noteam` over a dead button says why and leads to the draft.
 The special is one card in two columns from 600 px. `backToList`: 경기장 목록 after a match brings the list back to where it
 stood, the played card in the window and focused (not its button: a held Enter must not open the next match); at the top
-after a promotion or relegation, and while a tournament is under way. `seeResult`: a result is scrolled so that its first
-button is in the window, clear of the song's name and the 랩 button. Also:
+after a promotion or relegation, and while a tournament is under way. For the first 0.4 s (`LIST_REST_MS`, `ui.js calmHands`) a finger,
+the mouse or Enter does nothing there, nor on the other screens this button leads back to (친구, 드래프트, 오늘의 드래프트): the second half of a
+double press on 경기장 목록 changed a level or opened the question of a match (2026-12-27). The same rest stands on a result that 건너뛰기 or the end
+of the film has just shown (`finishReveal`): the second press neither leaves it unseen nor takes a kick. `seeResult`: a result is scrolled so that its first
+button is in the window, clear of the song's name and the 랩 button; where 로비로 reaches into the 랩 button's corner (320 px wide) it is
+clear of it too, if the result still fits (2026-12-27). Also:
 cards with `[data-act="play"][data-id]`; the online tab's `#st-on-go` (`data-act="online"`), its bracket
 (`.st-br`, `.st-br-tie`) and `#st-on-next` (`data-act="oround"`); the friendly tab's `#st-fr-list` rows
 (`.st-fr-row[data-id]`, `[data-act="friendly"]`), `#st-fr-reload`, `#st-fr-add` (`data-act="friends"`); cups with `[data-act="refresh"]`

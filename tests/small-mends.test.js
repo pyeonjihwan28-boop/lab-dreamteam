@@ -72,4 +72,23 @@ await test('아레나 stands in the frame of the other screens, with and without
   }
 });
 
+await test('경기장 목록: a second press in the first moment does nothing on the list, one after it counts, one made by a script always', async () => {
+  const { stadiumView } = await import('../game/stadium.js');
+  const root = page.root, app = base(L.migrate(saveOf('mid')), { now: () => new Date(2026, 11, 26, 10) });
+  root.innerHTML = ''; stadiumView.render(root, {}, app);
+  const id = /<article class="st-card" data-id="(s\d)"/.exec(root.innerHTML)[1];
+  page.press('play', { id }); await until(() => /id="st-list"/.test(root.innerHTML) || /st-match/.test(root.innerHTML), 3000, 'the result');
+  assert.ok(!root.hasAttribute('data-calm'));
+  app.fast = false; page.press('st-list'); assert.match(root.innerHTML, /<article class="st-card"/, 'the list is there at once');
+  const tap = (isTrusted = true) => { let stopped = false; root.dispatchEvent({ type: 'click', isTrusted, preventDefault() {}, stopImmediatePropagation() { stopped = true; } }); return stopped; };
+  assert.equal(tap(), true); assert.equal(tap(false), false);
+  await wait(250); assert.equal(tap(), true, 'still the same double press');
+  await wait(260); assert.equal(tap(), false, 'half a second later the list is as always');
+  // a result that has just been shown (after 건너뛰기, or at once where no film can run, as here) rests too: nobody leaves it unseen
+  page.press('play', { id }); await until(() => /id="st-skip"/.test(root.innerHTML), 3000, 'the next result');
+  assert.equal(tap(), true, 'the second press of 건너뛰기 does nothing on the result');
+  await wait(500); assert.equal(tap(), false);
+  stadiumView.leave();
+});
+
 console.log(`${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

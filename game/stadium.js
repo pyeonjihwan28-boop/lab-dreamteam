@@ -49,6 +49,7 @@ const TABS = [
 // "친선경기는 친구 창에서 요청" (2026-12-20).
 const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
 const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
+const LIST_REST_MS = 400;                       // back from a result: the second half of a double press chooses nothing on the screen that comes (ms)
 const REFRESH_GAP = 500;                        // 보상 갱신: a press this soon after one is a double click's second (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
 
@@ -774,22 +775,29 @@ class Screen {
       case 'pk': this.kick(Number(b.dataset.aim)); return;
       case 'st-skip': this.sfx('click'); this.finishReveal(); return;
       case 'st-list': {
-        this.sfx('click');
-        this.flush();
-        const last = this.res;
-        const away = this.res && this.res.away;
-        const wasFriendly = !!(this.res && this.res.friendly), wasDraftCup = !!(this.res && this.res.labcup && this.res.labcup.draft);
-        this.endFilm();
-        this.res = null;
-        if (away && away.from) { this.app.go(...awayBack(away.from, away.uid)); return; }   // a 한 판 goes back to where it was opened
-        if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
-        if (wasDraftCup) { this.app.go('draft'); return; }      // a 드래프트 대회 match came from the draft screen
-        this.draw();
-        this.backToList(last);
+        const host = this.root.parentElement || this.root;     // (the way back may lead to another screen, in the same frame)
+        this.toList();
+        if (!this.app.fast) calmHands(host, LIST_REST_MS);
         return;
       }
       default: break;
     }
+  }
+
+  /** The button under a result: to the list, or to the screen the match was opened from. */
+  toList() {
+    this.sfx('click');
+    this.flush();
+    const last = this.res;
+    const away = this.res && this.res.away;
+    const wasFriendly = !!(this.res && this.res.friendly), wasDraftCup = !!(this.res && this.res.labcup && this.res.labcup.draft);
+    this.endFilm();
+    this.res = null;
+    if (away && away.from) { this.app.go(...awayBack(away.from, away.uid)); return; }   // a 한 판 goes back to where it was opened
+    if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
+    if (wasDraftCup) { this.app.go('draft'); return; }      // a 드래프트 대회 match came from the draft screen
+    this.draw();
+    this.backToList(last);
   }
 
   /**
@@ -1443,6 +1451,8 @@ class Screen {
   finishReveal() {
     if (!this.res) return;
     this.clearTimers();
+    // the second half of a double press on 건너뛰기 leaves no result unseen and takes no kick of a shootout
+    if (!this.revealed && !this.played && !this.app.fast) calmHands(this.root, LIST_REST_MS);
     this.revealed = true;
     this.endFilm();
     const r = this.res;
