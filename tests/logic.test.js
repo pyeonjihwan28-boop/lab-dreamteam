@@ -17,7 +17,7 @@ import * as D from '../game/data.js';
 import * as TK from '../game/tickets.js';
 import * as L from '../game/logic.js';
 import * as S from '../game/sim.js'; // the cup's save-level functions (sim.js imports logic.js, never the reverse)
-import { createStore } from '../game/store.js';
+import { beginSave, createStore } from '../game/store.js';
 
 const db = D.buildDB();
 const tests = [];
@@ -4547,7 +4547,7 @@ test('store: load / save with localStorage', async () => {
   const ls = freshEnv();
   const store = createStore();
   const s = store.load();
-  assert.deepEqual(s, L.newSave());
+  assert.deepEqual(s, beginSave());
   assert.equal(store.status(), 'local');
   s.coins = 999;
   const t0 = Date.now();
@@ -4573,10 +4573,10 @@ test('store: load / save with localStorage', async () => {
   // unreadable data: fresh save, the old text is kept aside
   ls.setItem('broken', '{not json');
   const b = createStore({ key: 'broken' });
-  assert.deepEqual(b.load(), L.newSave());
+  assert.deepEqual(b.load(), beginSave());
   assert.equal(ls.getItem('broken:unreadable'), '{not json');
   ls.setItem('garbage', '[1,2,3]');
-  assert.deepEqual(createStore({ key: 'garbage' }).load(), L.newSave());
+  assert.deepEqual(createStore({ key: 'garbage' }).load(), beginSave());
 });
 
 test('store: localStorage missing or throwing -> works in memory, status none', async () => {
@@ -4584,7 +4584,7 @@ test('store: localStorage missing or throwing -> works in memory, status none', 
   setLS(undefined);
   let store = createStore();
   let s = store.load();
-  assert.deepEqual(s, L.newSave());
+  assert.deepEqual(s, beginSave());
   assert.equal(store.status(), 'none');
   assert.equal(store.save(s), false);
   assert.equal(s.rev, 1);

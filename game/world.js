@@ -337,6 +337,8 @@ export function hideAccount(uid, on = true) {
   if (!writeHidden(localStore(), set)) W.hidden = set;
 }
 
+/** '12월 22일': the day over the lines of a talk (전체 채팅 here, the friends' chats and the 우편함 in social.js). */
+export const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); } catch { return ''; } };
 function timeText(t) {
   try { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; } catch { return ''; }
 }
@@ -367,7 +369,8 @@ function paint(root) {
   let html = note;
   if (asking) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
   else if (!okNow) html += '<p class="lob-chat-note is-off">연결 안 됨 · 연결되면 바로 열려요</p>';
-  html += lines.map((l) => `<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}">${accountHTML(l.uid, l.name, { size: 'sm' })}<b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`).join('');
+  let day = '';
+  html += lines.map((l) => { const d = dayText(l.t), head = d !== day ? `<p class="so-chat-day">${esc(d)}</p>` : ''; day = d; return `${head}<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}">${accountHTML(l.uid, l.name, { size: 'sm' })}<b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`; }).join('');
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   if (log.__html !== html) { log.innerHTML = html; log.__html = html; if (atEnd || !log.__seen) { try { log.scrollTop = log.scrollHeight; } catch { /* no layout */ } } log.__seen = true; }
 }

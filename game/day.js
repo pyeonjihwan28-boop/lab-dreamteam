@@ -541,7 +541,7 @@ function tableHTML() {
         <ol class="td-rows${blank ? ' is-wait' : ''}">${blank ? rows.map(() => '<li class="td-blank"></li>').join('') : listHTML(b, rows, me, lines, T.all)}</ol>
         ${!blank && some ? `<button type="button" class="btn btn-ghost btn-sm" data-act="all">${rows.length}팀 모두 보기</button>` : ''}
         ${tail ? `<p class="td-sub td-tail">${tail}</p>` : ''}
-        ${today && !again ? `<p class="td-rule"><span>내일의 조건</span> <b>${esc(next.text)}</b></p>` : ''}
+        ${today && !again ? `<p class="td-rule">${next.id === 'free' ? '<b>내일은 조건 없이 자유롭게 골라요</b>' : `<span>내일의 조건</span> <b>${esc(next.text)}</b>`}</p>` : ''}
         <p class="td-btns">${again ? `<button type="button" class="btn btn-primary" data-act="start" data-d="${st.d}">${st.state === 'run' ? `오늘 것 이어서 ${st.at} / ${R.ROUNDS}` : '오늘 것 하기'}</button>` : '<button type="button" class="btn btn-primary" data-act="home">로비로</button>'}
           <button type="button" class="btn btn-ghost" data-act="open">지난 7일</button></p>
       </section>

@@ -1400,7 +1400,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   버튼 만들어서 전달되게", 2026-12-20; how it is built is our call).
   - Save: `save.social` also holds `sent: [{ id, at }]` (requests I sent), `chatSeen: { uid: t }` and `noticeSeen:
     [id]` (`noteRequestSent`, `isRequested`, `clearRequest`, `chatSeenAt`, `markChatSeen`, `isNoticeSeen`,
-    `markNoticesSeen`). Profiles carry `r` (베스트 XI 평점) and `n` (도감 수) so the store can order by them.
+    `markNoticesSeen`). A save that begins now (`store.js beginSave`: a first visit, or 새로 시작하기 after a broken save) has every 공지 of that
+    version as read: they were written before it and are not counted; all can be read in the 우편함 (2026-12-27). A stored save counts as before.
+    Profiles carry `r` (베스트 XI 평점) and `n` (도감 수) so the store can order by them.
   - 순위표: `#lob-rank` ("플레이어 순위표") above the 대표 선수 box opens `rankView` (`go('rank')`): tabs 트로피 (`tr`) /
     베스트 XI 평점 (`r`) / 도감 (`n`), `createProfiles().top(field, { limit })`, rows open the profile and carry a
     quick 친구 요청 button (`friendBtnHTML`: 친구 요청 / 요청 수락 / 요청 보냄). The profile screen has the same button.
@@ -1572,6 +1574,8 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   `lab-dreamteam:world-hide`; the same list silences that account's match calls and friend requests; 숨김 해제 on its
   profile takes it back). Where two accounts in the talk wear one name, or somebody wears mine or a friend's, the friend
   code stands beside it (`world.doubtful`; both: pass-1 fix, 2026-12-22).
+  Over the first line of each day stands the day, as in a friend's chat (`world.js dayText`, `.so-chat-day`; 2026-12-27: a line of five days ago
+  said only its hour); a chat's row in the 우편함 says the hour of today's last message and the day of an older one (`social.js whenText`).
   The talk says at its top that everybody in the game reads it and that private details do not belong there.
   With no store, or a store that refuses the path, the watch asks again by itself (every `WORLD_RETRY_QUICK_MS`
   for the first `WORLD_QUICK_TRIES` times: "연결하는 중이에요"; then every `WORLD_RETRY_MS`: "아직 연결되지 않았어요"),
@@ -2167,7 +2171,7 @@ export const BACKUP_ID                             // the untouched copy is made
 export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID, debounceMs = 1200, timeoutMs = 10000, lockTtlMs = 8000, lockBeatMs = 2000 } = {})
                                                    // version: the game's, noted beside the backup; backupId and the rest are for tests
 export const LOCK_REASONS                          // { otherTab: '다른 탭에서 거래소가 열려 있어요', noStorage: '이 브라우저에 저장할 수 없어서 거래할 수 없어요' }
-// store.load()            sync: localStorage → migrate → else newSave(). (pass-1 fixes, 2026-12-22:) Before anything is written the
+// store.load()            sync: localStorage → migrate → else beginSave() (newSave with the 공지 of the version read). (pass-1 fixes, 2026-12-22:) Before anything is written the
 //                         stored text is copied untouched to <key>:backup:<BACKUP_ID> (<key>:backup-info:<BACKUP_ID> = { id, version, at,
 //                         rev }), once per BACKUP_ID; the copy of the builds up to 2026-12-22 (<key>:backup) stays beside it. A text that cannot be read stays where it is and is copied to <key>:unreadable; unreadable() is
 //                         then true and save() stores nothing until startOver(), or until a readable save comes from the account or
@@ -2712,8 +2716,13 @@ down, those that can be paid before those that can not, and the locked ones behi
 button only, and as a line where it is free. Without a team `.st-noteam` over a dead button says why and leads to the draft.
 The special is one card in two columns from 600 px. `backToList`: 경기장 목록 after a match brings the list back to where it
 stood, the played card in the window and focused (not its button: a held Enter must not open the next match); at the top
-after a promotion or relegation, and while a tournament is under way. `seeResult`: a result is scrolled so that its first
-button is in the window, clear of the song's name and the 랩 button. Also:
+after a promotion or relegation, and while a tournament is under way. For the first 0.4 s (`LIST_REST_MS`, `ui.js calmHands`) a finger,
+the mouse or Enter does nothing there, nor on the other screens this button leads back to (친구, 드래프트, 오늘의 드래프트): the second half of a
+double press on 경기장 목록 changed a level or opened the question of a match (2026-12-27). 로비로 under a result rests the same way: 플레이
+of the lobby comes up in its place. So does the next round opened from a result: 결과 바로 보기 comes up under the button that started it. The same rest stands on a result that 건너뛰기 or the end
+of the film has just shown (`finishReveal`): the second press neither leaves it unseen nor takes a kick. `seeResult`: a result is scrolled so that its first
+button is in the window, clear of the song's name and the 랩 button; where 로비로 reaches into the 랩 button's corner (320 px wide) it is
+clear of it too, if the result still fits (2026-12-27; `seeResult` measures from `.st-res`, which slides in). A note longer than its box (`.is-note`) wraps. Also:
 cards with `[data-act="play"][data-id]`; the online tab's `#st-on-go` (`data-act="online"`), its bracket
 (`.st-br`, `.st-br-tie`) and `#st-on-next` (`data-act="oround"`); the friendly tab's `#st-fr-list` rows
 (`.st-fr-row[data-id]`, `[data-act="friendly"]`), `#st-fr-reload`, `#st-fr-add` (`data-act="friends"`); cups with `[data-act="refresh"]`
@@ -3069,6 +3078,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (band top row / line / goals, the formation dialog, the 카드 선택권 panel and 거래소에 팔기, the MOM odds link, 칭호 badges,
     the 베스트 XI tile, 미션 item rows) for text under 13 px, controls under 44 px and, under reduced motion, running
     animations.
+- `node tests/small-mends.test.js` (6 tests; 2026-12-27): the day in 전체 채팅 and in the 우편함's chats, the 공지 of a new save, the frame of
+  아레나, a double press on 경기장 목록 and on 로비로, the result on a narrow phone.
 - `node tests/world.test.js` (4 tests, with `tests/fake-db.js`): 전체 채팅's documents and merge, two accounts
   talking live, lines taken back, a viewer who may not write, no store.
 - `node tests/online-hardening.test.js` (24 tests, with `tests/fake-db.js`; pass-1 fix, 2026-12-22): reads the Firestore
@@ -3695,7 +3706,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - **지난 7일**: 빠진 날도 해 볼 수 있다. 나만 보고("했다면 3위") 남의 표에는 나오지 않는다. 8일 넘게 쉬었으면 "다시 반가워요 · 오늘 것부터 해요". 연속 기록, 남은 시간, 놓친 것, 꼴찌라는 말은 없다: 아래 절반은 "함께한 팀" 아래에 이름 순서로, 나를 맨 앞에, 순위와 승점 없이 선다(`halves`). 머리글은 거기서도 "2무 6패"까지다. 지난 7일은 내 첫날부터 보인다.
 - **순위 적기** (`notePlace`): 받은 목록이 시작하는 날보다 앞선 날은 적지 않는다. 목록이 어제부터이면 그제의 표는 다 모인 것이 아니다.
 - **경기 이야기** (`day-story.js`): 점수만으로는 무슨 일이 있었는지 모른다. 그래서 줄마다 있었던 일 하나를 적는다: "27분 남경모 결승골", "2골 뒤지다 역전승", "나와 똑같은 일곱 장". 하루 안에서 되도록 겹치지 않게 고른다(9명 60일: 상대 12팀에 점수 7.7가지, 줄 10.9가지).
-  오늘의 경기 하나(`matchOfDay`; 골이 난 사람과의 경기가 있으면 컴퓨터보다 먼저, 진 경기는 다른 것이 없을 때만 그리고 가장 아쉬운 것), 위쪽 팀과의 차이 한 줄(`lesson`, 차이가 있을 때만), 내일의 조건. 팀을 누르면 골, 내 공격과 상대 수비, 내 수비와 상대 공격, 최근 맞대결, 같은 카드 수. 그 아래 한 줄(`duels`)은 점수와 함께 읽어도 참이다: 공격+수비가 더 높은데 졌으면 "더 강했지만 운이 없었어요", 비겼으면 "더 강했지만 비겼어요", 약한데 이겼으면 "상대가 더 강했지만 이겼어요", 같았으면 "힘은 똑같았어요".
+  오늘의 경기 하나(`matchOfDay`; 골이 난 사람과의 경기가 있으면 컴퓨터보다 먼저, 진 경기는 다른 것이 없을 때만 그리고 가장 아쉬운 것), 위쪽 팀과의 차이 한 줄(`lesson`, 차이가 있을 때만), 내일의 조건(없는 날은 "내일은 조건 없이 자유롭게 골라요"). 팀을 누르면 골, 내 공격과 상대 수비, 내 수비와 상대 공격, 최근 맞대결, 같은 카드 수. 그 아래 한 줄(`duels`)은 점수와 함께 읽어도 참이다: 공격+수비가 더 높은데 졌으면 "더 강했지만 운이 없었어요", 비겼으면 "더 강했지만 비겼어요", 약한데 이겼으면 "상대가 더 강했지만 이겼어요", 같았으면 "힘은 똑같았어요".
 - **두 번 누르기**: 마지막 `넣기` 자리에 `바로 보기`가 온다. 그래서 0.5초 동안은 안 눌린다(`T.quietTo`; 두 번 누르면 경기가 통째로 넘어갔다).
 - **경기를 보여 주는 화면** (`startShow`, `tvHTML`, 클래스 `tv-`, 2026-12-27; 주인: "경기화면이 전체적으로 잘 표현되거나 보이지 않는 느낌이 있어"): 일곱 번째 카드 뒤에 경기 그림이 창을 채운다(창의 절반쯤). 점수는 그 위에 한 번, 세 줄과 까닭 한 줄과 모두의 결과는 아래(넓은 창과 눕힌 폰은 옆). 결과가 하나씩 다 들어온 뒤(모두 합쳐 2초까지) 경기 셋까지 한 순간씩 보인다(`matchesToShow`: 진 경기 하나, 이기거나 비긴 경기 하나, 마지막에 오늘의 경기).
   한 순간(`momentOf`)은 승부를 정한 골이다. 같은 쪽 골을 이미 보였고 줄이 정말 그랬으면 막은 슛을 대신 보인다(기록에 없는 순간이지만 점수는 그대로; 다른 경기의 아쉬운 장면과 같다). "공격이 뚫었어요!" 같은 말은 그 줄을 정말 이기거나 졌을 때만 나오고, 아니면 "골이에요!". 넣은 사람의 카드가 돕는 줄이 정말 이겼으면 그 줄로 말한다.

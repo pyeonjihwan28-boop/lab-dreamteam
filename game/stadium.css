@@ -365,6 +365,7 @@
 .st-g-ball { display: inline-grid; opacity: .8; }
 #st-result { width: 100%; max-width: 640px; scroll-margin: 8px 0 68px; }
 #st-result .btn-lg { scroll-margin-bottom: 14px; }
+#st-result .st-res-acts > :last-child:not(.btn-lg) { scroll-margin-bottom: 68px; }
 /* upright phones have the song's name and the 랩 button at their foot */
 @media (max-width: 560px) { #st-result .btn-lg { scroll-margin-bottom: 68px; } }
 body:not(.has-tagbar) #st-result .btn-lg { scroll-margin-bottom: 68px; }   /* the song's tag is at the foot */
@@ -385,13 +386,14 @@ body:not(.has-tagbar) #st-result .btn-lg { scroll-margin-bottom: 68px; }   /* th
 .st-res-rows li b.is-up { color: var(--green); }
 .st-res-rows li b.is-down { color: var(--danger); }
 .st-res-rows li.is-note { justify-content: center; }
+.st-res-rows li.is-note span { flex: 0 1 auto; text-align: center; }   /* a long line wraps on a phone (2026-12-27) */
 .st-res-rows li.is-cards { align-items: flex-start; }
 .st-res-rows li em { font: 800 calc(13px * var(--fz))/1 var(--f-label); color: var(--green); }
 .st-res-lg { margin: 0; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--black); font-size: calc(15px * var(--fz)); font-weight: 700; line-height: 1.45; text-align: left; }
 .st-res-lg svg { flex: none; }
 .st-res-lg.is-up { background: var(--green); color: var(--black); }
 .st-res-lg.is-down { border: 1px solid var(--danger); }
-.st-res-now { margin: 0; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: calc(14px * var(--fz)); }
+.st-res-now { margin: 0; display: flex; align-items: center; justify-content: center; gap: 0 6px; flex-wrap: wrap; color: var(--muted); font-size: calc(14px * var(--fz)); }
 .st-res-now b { color: var(--paper); font-size: calc(17px * var(--fz)); }
 .st-res-now svg { color: var(--gold); }
 .st-res-acts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }

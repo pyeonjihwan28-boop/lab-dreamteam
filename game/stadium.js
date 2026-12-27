@@ -49,6 +49,7 @@ const TABS = [
 // "친선경기는 친구 창에서 요청" (2026-12-20).
 const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
 const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
+const LIST_REST_MS = 400;                       // back from a result: the second half of a double press chooses nothing on the screen that comes (ms)
 const REFRESH_GAP = 500;                        // 보상 갱신: a press this soon after one is a double click's second (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
 
@@ -189,6 +190,17 @@ function goHTML(s, hasTeam, save = null) {
   }
   if (!s.canPay) return `<button type="button" class="btn st-go" disabled><span>코인 부족</span><i aria-hidden="true">·</i>${fee}</button>`;
   return `<button type="button" class="btn btn-primary st-go" data-act="play" data-id="${esc(s.id)}"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
+}
+
+/** The whole result in the window, clear of what floats at its foot (scroll-margin in stadium.css); one that is taller than the window from its first word. */
+export function seeResult(box, root) {
+  if (!box || !box.scrollIntoView) return;
+  // (from the box that slides in, 6 px as it comes: measured from outside it, a result that fits was taken for too tall)
+  const at = (e) => e.getBoundingClientRect(), top = box.querySelector('.st-res') || box, whole = (e) => at(e).bottom - at(top).top + 72 <= root.clientHeight;
+  const big = box.querySelector('.btn-lg'), last = box.querySelector('.st-res-acts > :last-child');
+  // on the narrowest phones 로비로 reaches into the corner of 랩's button: there it stands clear of it too, if the result still fits
+  const see = last && at(last).right > root.clientWidth - 64 && whole(last) ? last : big, fits = !see || whole(see);
+  try { (fits && see ? see : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
 }
 
 /**
@@ -740,7 +752,13 @@ class Screen {
     if (!b || !this.root.contains(b) || b.disabled) return;
     const act = b.dataset.act || b.id;
     switch (act) {
-      case 'home': this.sfx('click'); this.app.go('lobby'); return;
+      case 'home': {
+        const host = this.res && (this.root.parentElement || this.root);   // (플레이 of the lobby comes up where 로비로 of a result was)
+        this.sfx('click');
+        this.app.go('lobby');
+        if (host && !this.app.fast) calmHands(host, LIST_REST_MS);
+        return;
+      }
       case 'tab':
         this.sfx('click');
         this.tab = b.dataset.tab;
@@ -774,22 +792,29 @@ class Screen {
       case 'pk': this.kick(Number(b.dataset.aim)); return;
       case 'st-skip': this.sfx('click'); this.finishReveal(); return;
       case 'st-list': {
-        this.sfx('click');
-        this.flush();
-        const last = this.res;
-        const away = this.res && this.res.away;
-        const wasFriendly = !!(this.res && this.res.friendly), wasDraftCup = !!(this.res && this.res.labcup && this.res.labcup.draft);
-        this.endFilm();
-        this.res = null;
-        if (away && away.from) { this.app.go(...awayBack(away.from, away.uid)); return; }   // a 한 판 goes back to where it was opened
-        if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
-        if (wasDraftCup) { this.app.go('draft'); return; }      // a 드래프트 대회 match came from the draft screen
-        this.draw();
-        this.backToList(last);
+        const host = this.root.parentElement || this.root;     // (the way back may lead to another screen, in the same frame)
+        this.toList();
+        if (!this.app.fast) calmHands(host, LIST_REST_MS);
         return;
       }
       default: break;
     }
+  }
+
+  /** The button under a result: to the list, or to the screen the match was opened from. */
+  toList() {
+    this.sfx('click');
+    this.flush();
+    const last = this.res;
+    const away = this.res && this.res.away;
+    const wasFriendly = !!(this.res && this.res.friendly), wasDraftCup = !!(this.res && this.res.labcup && this.res.labcup.draft);
+    this.endFilm();
+    this.res = null;
+    if (away && away.from) { this.app.go(...awayBack(away.from, away.uid)); return; }   // a 한 판 goes back to where it was opened
+    if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
+    if (wasDraftCup) { this.app.go('draft'); return; }      // a 드래프트 대회 match came from the draft screen
+    this.draw();
+    this.backToList(last);
   }
 
   /**
@@ -1319,7 +1344,8 @@ class Screen {
     const app = this.app;
     try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
     this.dirty = true;
-    if (!this.res) this.spot = { tab: this.tab, top: this.root.scrollTop || 0, id: res.def ? res.def.id : '' };   // (the next round starts on the result of the one before)
+    const next = !!this.res;
+    if (!next) this.spot = { tab: this.tab, top: this.root.scrollTop || 0, id: res.def ? res.def.id : '' };   // (the next round starts on the result of the one before)
     this.res = res;
     this.revealed = false;
     this.played = false;
@@ -1328,6 +1354,8 @@ class Screen {
     // a league and a 토너먼트 match show their 주요 장면 (the user's "일반 리그는 직접하기 전처럼", "토너먼트도 직접플레이하지마", 2026-12-23); 자동 경기
     // in a 친선 경기 gives the result at once, and so does a match that was given up: nobody played its 0:3
     if (!film || res.friendly || app.reducedMotion || app.fast === true) { this.finishReveal(); return; }
+    // the button for the next round stood where 결과 바로 보기 comes up: a double press would skip the whole match
+    if (next) calmHands(this.root, LIST_REST_MS);
     this.sfx('spin');
     this.film();
   }
@@ -1443,6 +1471,8 @@ class Screen {
   finishReveal() {
     if (!this.res) return;
     this.clearTimers();
+    // the second half of a double press on 건너뛰기 leaves no result unseen and takes no kick of a shootout
+    if (!this.revealed && !this.played && !this.app.fast) calmHands(this.root, LIST_REST_MS);
     this.revealed = true;
     this.endFilm();
     const r = this.res;
@@ -1472,15 +1502,7 @@ class Screen {
     if (this.played && !this.app.fast) calmHands(this.root);
     const first = this.played ? box : this.$('#st-result .btn');
     if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
-    this.seeResult(box);
-  }
-
-  /** The whole result in the window, clear of what floats at its foot (scroll-margin in stadium.css); one that is taller than the window from its first word. */
-  seeResult(box) {
-    if (!box || !box.scrollIntoView) return;
-    const big = box.querySelector('.btn-lg'), see = big ? big.getBoundingClientRect().bottom - box.getBoundingClientRect().top : 0;
-    const fits = see + 72 <= this.root.clientHeight;
-    try { (fits && big ? big : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
+    seeResult(box, this.root);
   }
 
   /* ----- 승부차기 ----- */

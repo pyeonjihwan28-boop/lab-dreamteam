@@ -19,7 +19,8 @@
 //   tradeCommit(save) trade-net's commit: throws unless the step is really on this device's disk
 //   otherTabSave()    the newer save another tab wrote since this tab last read or wrote it (adopt it first)
 
-import { migrate, newSave, storedSave } from './logic.js';
+import { markNoticesSeen, migrate, newSave, storedSave } from './logic.js';
+import { NOTICES } from './notices.js';
 
 /** The localStorage key of the save (app.js listens for exactly this one in the other tabs). */
 export const SAVE_KEY = 'lab-dreamteam-save-v1';
@@ -76,6 +77,13 @@ function snapshot(save) {
 
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
+/** A save that begins now. The 공지 there are were written before it: they stand in the 우편함 as read, not counted as news over a letter (2026-12-27). */
+export function beginSave(now) {
+  const s = newSave(now);
+  markNoticesSeen(s, NOTICES.map((n) => n.id));
+  return s;
+}
+
 /**
  * createStore({ key }) -> { load, save, connect, status, flush, cloud, tradeLock, tradeCommit, otherTabSave,
  * adoptOtherTab, onNewer, unreadable, backup, startOver }. version = the game's version, noted beside the backup.
@@ -125,7 +133,7 @@ export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID
     } catch { /* no room for a copy: the game goes on without one */ }
   }
 
-  /** sync: localStorage -> migrate -> else newSave() (unreadable() then says whether a save was there) */
+  /** sync: localStorage -> migrate -> else beginSave() (unreadable() then says whether a save was there) */
   function load() {
     let save = null;
     let text = null;
@@ -157,7 +165,7 @@ export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID
       }
     }
     unread = typeof text === 'string' && !!text && !save;
-    if (!save) save = newSave();
+    if (!save) save = beginSave();
     local = save;
     maxRev = Math.max(maxRev, num(save.rev));
     return save;
