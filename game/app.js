@@ -24,7 +24,7 @@ import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { watchFaces } from './avatar.js';
 import { startUpdates } from './update.js';
 import * as TK from './tickets.js';
-import { dayText, ticketFan, withTickets } from './ticket-view.js';
+import { ticketMessage, withTickets } from './ticket-view.js';
 import { VERSION } from './version.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
@@ -278,19 +278,19 @@ function raiseToasts() {
   }
 }
 
-function toast(text, { kind = 'info', icon: iconName } = {}) {
+function toast(text, { kind = 'info', icon: iconName, cls = '', more = '' } = {}) {   // more = HTML under the text (ticket-view.js)
   const el = $('#toasts');
   if (!el) return;
   const k = kind === 'good' || kind === 'bad' ? kind : 'info';
   const t = document.createElement('div');
-  t.className = `toast toast-${k}`;
+  t.className = `toast toast-${k}${cls ? ` ${cls}` : ''}`;
   const raw = iconName ? String(iconName).trim() : '';
   const glyph = raw ? (raw.startsWith('<') ? raw : ic(raw, 20)) : '';
-  t.innerHTML = `${glyph ? `<span class="toast-ic" aria-hidden="true">${glyph}</span>` : ''}<span class="toast-tx">${esc(text)}</span>`;
+  t.innerHTML = `${glyph ? `<span class="toast-ic" aria-hidden="true">${glyph}</span>` : ''}<span class="toast-tx">${esc(text)}${more}</span>`;
   raiseToasts();
   el.appendChild(t);
   while (el.children.length > 3) el.firstElementChild.remove();
-  const ttl = Math.min(5200, 2400 + String(text ?? '').length * 45);
+  const ttl = Math.min(5200, 2400 + String(text ?? '').length * 45 + (more ? 1200 : 0));
   setTimeout(() => {
     t.classList.add('is-out');
     setTimeout(() => {
@@ -743,9 +743,9 @@ function dayTickets() {
   try {
     const fresh = !toldTickets && TK.isFirst(save);
     toldTickets = true;
-    if (fresh) toast('이제 하루 50경기 제한이 없어요 · 티켓을 넣어 두었어요', { kind: 'good', icon: ticketFan({ e: 1, n: 1, h: 1, d: 1 }) });
+    if (fresh) ticketMessage(app, '이제 하루 50경기 제한이 없어요 · 티켓을 넣어 두었어요', save.tk);
     const got = TK.daily(save, app.now());
-    if (got) toast(dayText(got), { kind: 'good', icon: ticketFan(got) });
+    if (got) ticketMessage(app, '오늘의 티켓', got);
     return !!TK.again(save) || !!got || fresh;
   } catch (err) { console.error('[shell] tickets', err); return false; }
 }

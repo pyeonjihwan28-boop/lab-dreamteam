@@ -21,10 +21,10 @@ export function ticketIcon(k, size = 16) {
   const c = LOOK[k];
   return `<svg class="tk-pic" width="${Math.round(size * 1.55)}" height="${size}" viewBox="-1 -1 36 24" aria-hidden="true"><path d="${shape(34, 22, 3, 9, 2.4)}" fill="${c.bg}" stroke="${c.ink}" stroke-width="1.6" paint-order="stroke"/><path d="M9 5V18" stroke="${c.ink}" stroke-width="1.4" stroke-dasharray="2 2" opacity=".6"/>${k === 'd' ? card(c, 17.4, 11.6, 8, 11, -12) + card(c, 25, 11, 9, 13, 6, true) : slashes(c, 12.2, 4.6, 12.8, 3.8, 5.2)}</svg>`;
 }
-/** The same ticket large, as it is won; `w` px wide. */
+/** The same ticket large, as it is won; `w` px wide. Under 120 px its small lines could not be read: the name alone. */
 export function ticketPic(k, w = 132) {
-  const c = LOOK[k], W = 240, H = 112, X = 168, r = 10, long = SHORT[k].length > 3;
-  return `<svg class="tk-big" width="${w}" height="${Math.round((w * H) / W)}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${shape(W, H, r, X, 9)}" fill="${c.bg}"/><path d="M${r} 0H96L58 ${H}H${r}A${r} ${r} 0 0 1 0 ${H - r}V${r}A${r} ${r} 0 0 1 ${r} 0Z" fill="${c.hi}"/><path d="M${X} 9A9 9 0 0 0 ${X + 9} 0H${W - r}A${r} ${r} 0 0 1 ${W} ${r}V${H - r}A${r} ${r} 0 0 1 ${W - r} ${H}H${X + 9}A9 9 0 0 0 ${X} ${H - 9}Z" fill="${c.hi}"/><path d="M${X} 17V${H - 14}" stroke="${c.ink}" stroke-width="2.5" stroke-dasharray="5 6" opacity=".55"/><g fill="${c.ink}"><text x="16" y="27" class="tk-t-en" font-size="18">${c.en}</text><text x="15" y="${long ? 70 : 72}" class="tk-t-ko" font-size="${long ? 38 : 46}">${SHORT[k]}</text><text x="16" y="97" class="tk-t-what" font-size="16">${c.what}</text></g>${k === 'd' ? card(c, 189, 59, 24, 34, -16) + card(c, 219, 59, 24, 34, 16) + card(c, 204, 55, 27, 39, 0, true) : slashes(c, 180, 33, 46, 9, 14)}</svg>`;
+  const c = LOOK[k], W = 240, H = 112, X = 168, r = 10, long = SHORT[k].length > 3, tiny = w < 120;
+  return `<svg class="tk-big" width="${w}" height="${Math.round((w * H) / W)}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${shape(W, H, r, X, 9)}" fill="${c.bg}"/><path d="M${r} 0H96L58 ${H}H${r}A${r} ${r} 0 0 1 0 ${H - r}V${r}A${r} ${r} 0 0 1 ${r} 0Z" fill="${c.hi}"/><path d="M${X} 9A9 9 0 0 0 ${X + 9} 0H${W - r}A${r} ${r} 0 0 1 ${W} ${r}V${H - r}A${r} ${r} 0 0 1 ${W - r} ${H}H${X + 9}A9 9 0 0 0 ${X} ${H - 9}Z" fill="${c.hi}"/><path d="M${X} 17V${H - 14}" stroke="${c.ink}" stroke-width="2.5" stroke-dasharray="5 6" opacity=".55"/><g fill="${c.ink}">${tiny ? `<text x="${long ? 10 : 16}" y="${long ? 71 : 75}" class="tk-t-ko" font-size="${long ? 39 : SHORT[k].length > 2 ? 48 : 62}">${SHORT[k]}</text>` : `<text x="16" y="27" class="tk-t-en" font-size="18">${c.en}</text><text x="15" y="${long ? 70 : 72}" class="tk-t-ko" font-size="${long ? 38 : 46}">${SHORT[k]}</text><text x="16" y="97" class="tk-t-what" font-size="16">${c.what}</text>`}</g>${k === 'd' ? card(c, 189, 59, 24, 34, -16) + card(c, 219, 59, 24, 34, 16) + card(c, 204, 55, 27, 39, 0, true) : slashes(c, 180, 33, 46, 9, 14)}</svg>`;
 }
 const has = (what) => TK.KINDS.filter((k) => what && what[k] > 0);
 
@@ -51,12 +51,12 @@ export function ticketChances(table) {
 export const ticketRewardHTML = (what) => has(what).map((k) => `<span class="mt-rw is-tk">${ticketIcon(k, 18)}<span>${TK.NAME[k]} <b>${what[k]}</b>장</span></span>`).join('');
 /** One day of 출석 (a narrow cell), the winner's row of a tournament: the ticket and how many. */
 export const ticketCellHTML = (what) => has(what).map((k) => `<small class="mt-day-tk" title="${TK.NAME[k]}">${ticketIcon(k, 19)}<span aria-hidden="true">×${what[k]}</span><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></small>`).join('');
-/** "오늘의 티켓 · 쉬움 50 · 보통 2 · 어려움 1 · 드래프트 3" */
-export const dayText = (what) => `오늘의 티켓 · ${has(what).map((k) => `${SHORT[k]} ${what[k]}`).join(' · ')}`;
-/** The pictures of a message that tells of tickets: one large, or the kinds laid over each other. */
-export const ticketFan = (what) => { const ks = has(what); return `<span class="tk-fan">${ks.map((k, i) => `<i style="--i:${i}">${ticketPic(k, ks.length > 1 ? 58 : 76)}</i>`).join('')}</span>`; };
+/** A message of tickets: what it is about and the kinds side by side with their numbers. It stands at the top, away from the 플레이 button. */
+export function ticketMessage(app, title, what) {
+  const row = has(what).map((k, i) => `<span class="tk-say" style="--i:${i}">${ticketIcon(k, 24)}<b class="num" aria-hidden="true">${TK.shown(what[k])}</b><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></span>`).join('');
+  app.toast(title, { kind: 'good', cls: 'is-tickets', more: `<span class="tk-says">${row}</span>` });
+}
 /** Says what came: one short message, nothing for nothing. */
 export function ticketToast(app, what) {
-  const text = TK.words(what);
-  if (text) app.toast(`${text}을 받았어요`, { kind: 'good', icon: ticketFan(what) });
+  if (has(what).length) ticketMessage(app, '티켓을 받았어요', what);
 }
