@@ -6569,6 +6569,7 @@ body[data-view="day"]:has(.tv) :is(.lab-fab, .bgm-now) { display: none; }
 .st-g-ball { display: inline-grid; opacity: .8; }
 #st-result { width: 100%; max-width: 640px; scroll-margin: 8px 0 68px; }
 #st-result .btn-lg { scroll-margin-bottom: 14px; }
+#st-result .st-res-acts > :last-child:not(.btn-lg) { scroll-margin-bottom: 68px; }
 /* upright phones have the song's name and the 랩 button at their foot */
 @media (max-width: 560px) { #st-result .btn-lg { scroll-margin-bottom: 68px; } }
 body:not(.has-tagbar) #st-result .btn-lg { scroll-margin-bottom: 68px; }   /* the song's tag is at the foot */
@@ -10297,7 +10298,7 @@ function loadLocal() {
     const s = store.load();
     if (s && typeof s === 'object') return s;
   } catch (err) { console.error('[shell] store.load', err); }
-  return L.newSave(new Date());
+  return S.beginSave(new Date());
 }
 function ensureSettings() {
   if (!save.settings || typeof save.settings !== 'object') save.settings = { sound: true, fast: false, formation: '321' };
@@ -11613,7 +11614,7 @@ async function askUnreadable() {
     if (v === 'new') {
       if (!await confirmDialog({ title: '새로 시작할까요?', text: '코인, 카드, 트로피 없이 처음부터', ok: '새로 시작하기', danger: true })) continue;
       if (!store.unreadable()) break;
-      save = store.startOver(L.newSave(new Date()));
+      save = store.startOver(S.beginSave(new Date()));
     } else if (v === 'backup' && old) save = store.startOver(old.save);
     else { save = loadLocal(); again = true; }
   }
@@ -19481,7 +19482,8 @@ __def("./store.js", function () {
 //   tradeCommit(save) trade-net's commit: throws unless the step is really on this device's disk
 //   otherTabSave()    the newer save another tab wrote since this tab last read or wrote it (adopt it first)
 
-const { migrate, newSave, storedSave } = __req("./logic.js");
+const { markNoticesSeen, migrate, newSave, storedSave } = __req("./logic.js");
+const { NOTICES } = __req("./notices.js");
 
 /** The localStorage key of the save (app.js listens for exactly this one in the other tabs). */
 const SAVE_KEY = 'lab-dreamteam-save-v1';
@@ -19538,6 +19540,13 @@ function snapshot(save) {
 
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
+/** A save that begins now. The 공지 there are were written before it: they stand in the 우편함 as read, not counted as news over a letter (2026-12-27). */
+function beginSave(now) {
+  const s = newSave(now);
+  markNoticesSeen(s, NOTICES.map((n) => n.id));
+  return s;
+}
+
 /**
  * createStore({ key }) -> { load, save, connect, status, flush, cloud, tradeLock, tradeCommit, otherTabSave,
  * adoptOtherTab, onNewer, unreadable, backup, startOver }. version = the game's version, noted beside the backup.
@@ -19587,7 +19596,7 @@ function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID, debou
     } catch { /* no room for a copy: the game goes on without one */ }
   }
 
-  /** sync: localStorage -> migrate -> else newSave() (unreadable() then says whether a save was there) */
+  /** sync: localStorage -> migrate -> else beginSave() (unreadable() then says whether a save was there) */
   function load() {
     let save = null;
     let text = null;
@@ -19619,7 +19628,7 @@ function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID, debou
       }
     }
     unread = typeof text === 'string' && !!text && !save;
-    if (!save) save = newSave();
+    if (!save) save = beginSave();
     local = save;
     maxRev = Math.max(maxRev, num(save.rev));
     return save;
@@ -20066,7 +20075,56 @@ function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID, debou
   return { load, save, connect, status, flush, cloud, tradeLock, tradeCommit, otherTabSave, adoptOtherTab, onNewer, unreadable, backup, startOver };
 }
 
-return { SAVE_KEY, BACKUP_ID, LOCK_REASONS, createStore };
+return { SAVE_KEY, BACKUP_ID, LOCK_REASONS, beginSave, createStore };
+});
+
+// ---- ./notices.js ----
+__def("./notices.js", function () {
+'use strict';
+// notices.js - 공지: what the game's owner tells every player (the user's "공지등을 ... 전달되게", 2026-12-20).
+// They arrive in everyone's 우편함 with the game itself: add an entry here (newest first) and ship it; an open
+// game picks it up with its next automatic update (update.js). id: lower-case letters, digits and "-", never
+// reused; t: when it was posted (ms); title and text: plain words, shown escaped. act: 'tutorial' puts a
+// "튜토리얼 보기" button under the notice; act: 'lab' puts "랩에게 물어보기" there (lab.js); (the user's "메일에서 기존 플레이어도 튜토리얼 다시보게", 2026-12-20).
+
+const NOTICES = Object.freeze([
+  Object.freeze({
+    id: 'n-20261223-trophy',
+    t: Date.UTC(2026, 11, 23, 2, 0, 0),
+    title: '트로피 단위 변경',
+    text: '트로피를 200분의 1 단위로 표시 · 얻고 잃는 양, 리그 기준, 시즌 등급, 가진 트로피 모두 같은 비율 · 내 리그는 그대로 · 레전드 리그 기준은 850,000으로 조금 낮아져 더 가까워짐 · 코인은 그대로',
+    act: 'lab',
+  }),
+  Object.freeze({
+    id: 'n-20261222-curve',
+    t: Date.UTC(2026, 11, 22, 12, 0, 0),
+    title: '리그 기준 변경, 레전드 시즌 시작',
+    text: '에이스, 스타, 레전드 리그의 기준 트로피 인상 · 내 리그와 진행도, 카드, 별, 코인은 그대로 · 상대 전력은 경기마다 5까지 달라지고, 추천 오버롤보다 강한 팀은 더 강한 상대를 만남 · 같은 토너먼트에 하루 여러 번 나가면 상대 전력 +3씩 · 강화 비용은 ★3부터 인상 · 레전드 리그는 매달 1일 새 시즌',
+    act: 'lab',
+  }),
+  Object.freeze({
+    id: 'n-20261221-lab',
+    t: Date.UTC(2026, 11, 21, 0, 30, 0),
+    title: '도우미 랩 추가',
+    text: '화면 오른쪽 아래 랩 버튼으로 질문 · 게임 방법, 조작, 강화, 리그, 플레이스타일, 선수 이름 답변 · 직접 조작 경기 화면 확대 · 다른 탭으로 바꿔도 음악 유지',
+    act: 'lab',
+  }),
+  Object.freeze({
+    id: 'n-20261220-tutorial',
+    t: Date.UTC(2026, 11, 20, 3, 40, 0),
+    title: '튜토리얼 추가',
+    text: '게임 방법 10장면 · 여기서 언제든 다시 보기 · 실제 화면에서 직접 눌러 보며 배우기',
+    act: 'tutorial',
+  }),
+  Object.freeze({
+    id: 'n-20261220-mailbox',
+    t: Date.UTC(2026, 11, 20, 3, 0, 0),
+    title: '우편함과 친구 채팅 추가',
+    text: '친구 요청, 채팅 알림, 공지는 우편함으로 · 로비 왼쪽 위 계정 표시에서 이름 변경 · 순위표나 거래소에서 계정을 눌러 친구 요청',
+  }),
+]);
+
+return { NOTICES };
 });
 
 // ---- ./art.js ----
@@ -25439,7 +25497,7 @@ const { leagueBadgeSVG } = __req("./art.js");
 const { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState, FRIEND_LOOK_MS } = __req("./profile.js");
 const { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } = __req("./inbox.js");
 const { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } = __req("./hub.js");
-const { hiddenAccounts, hideAccount } = __req("./world.js");
+const { dayText, hiddenAccounts, hideAccount } = __req("./world.js");
 const { awayCount, awayDoor, awayMailHTML, mailAway, openMail, playAway, sawMail } = __req("./away.js");
 const { avatarHTML, accountHTML, myHTML } = __req("./avatar.js");
 const { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } = __req("./cloud-firebase.js");
@@ -26173,7 +26231,8 @@ const M = { root: null, app: null, off: null, fresh: new Set(), awTop: false, aw
 /** What is unread in the 우편함: the number on its button. */
 const mailCount = (app) => hubState(app.save).unread.total + safe(() => awayCount(app), 0);
 const timeText = (t) => { try { return new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }); } catch (err) { return ''; } };
-const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); } catch (err) { return ''; } };
+/** The end of a chat's row: the hour of a message of today, the day of an older one. */
+const whenText = (t, now) => (dayText(t) === dayText(now) ? timeText(t) : dayText(t));
 
 function mailHTML(app) {
   const st = hubState(app.save);
@@ -26191,7 +26250,7 @@ function mailHTML(app) {
     ? `<ul class="so-list">${st.threads.map((t) => `<li class="so-li"><button type="button" class="so-row" data-act="chat" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과 채팅${t.unread ? `, 새 메시지 ${t.unread}개` : ''}`)}">
         ${accountHTML(t.peer, t.name, { friend: true })}
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
-        <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
+        <span class="so-row-end"><small>${esc(whenText(t.last.t, Date.now()))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
       </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
     : st.ok ? '<p class="so-none">메시지 없음 · 친구 화면에서 채팅 시작</p>' : wait;
   const notices = st.notices.length
@@ -35751,6 +35810,8 @@ function hideAccount(uid, on = true) {
   if (!writeHidden(localStore(), set)) W.hidden = set;
 }
 
+/** '12월 22일': the day over the lines of a talk (전체 채팅 here, the friends' chats and the 우편함 in social.js). */
+const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); } catch { return ''; } };
 function timeText(t) {
   try { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; } catch { return ''; }
 }
@@ -35781,7 +35842,8 @@ function paint(root) {
   let html = note;
   if (asking) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
   else if (!okNow) html += '<p class="lob-chat-note is-off">연결 안 됨 · 연결되면 바로 열려요</p>';
-  html += lines.map((l) => `<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}">${accountHTML(l.uid, l.name, { size: 'sm' })}<b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`).join('');
+  let day = '';
+  html += lines.map((l) => { const d = dayText(l.t), head = d !== day ? `<p class="so-chat-day">${esc(d)}</p>` : ''; day = d; return `${head}<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}">${accountHTML(l.uid, l.name, { size: 'sm' })}<b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`; }).join('');
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   if (log.__html !== html) { log.innerHTML = html; log.__html = html; if (atEnd || !log.__seen) { try { log.scrollTop = log.scrollHeight; } catch { /* no layout */ } } log.__seen = true; }
 }
@@ -35891,7 +35953,7 @@ function mountWorld(app, root) {
 /** For tests: forget the page's talk. */
 function resetWorld() { if (W.stop) { try { W.stop(); } catch { /* ignore */ } } W.world = null; W.open = false; W.state = null; W.hidden = null; W.stop = null; W.app = null; }
 
-return { WORLD_COLLECTION, WORLD_TEXT_MAX, WORLD_LINES, WORLD_SPEAKERS, WORLD_BAR, WORLD_DOCS, WORLD_KEEP_MS, WORLD_AHEAD_MS, WORLD_SHOWN, WORLD_GAP_MS, WORLD_HIDE_MAX, WORLD_RETRY_QUICK_MS, WORLD_QUICK_TRIES, WORLD_RETRY_MS, cleanLine, buildDoc, readDoc, mergeLines, doubtful, readHidden, writeHidden, createWorld, worldHTML, HIDDEN_TEXT, hiddenAccounts, hideAccount, mountWorld, resetWorld };
+return { WORLD_COLLECTION, WORLD_TEXT_MAX, WORLD_LINES, WORLD_SPEAKERS, WORLD_BAR, WORLD_DOCS, WORLD_KEEP_MS, WORLD_AHEAD_MS, WORLD_SHOWN, WORLD_GAP_MS, WORLD_HIDE_MAX, WORLD_RETRY_QUICK_MS, WORLD_QUICK_TRIES, WORLD_RETRY_MS, cleanLine, buildDoc, readDoc, mergeLines, doubtful, readHidden, writeHidden, createWorld, worldHTML, HIDDEN_TEXT, hiddenAccounts, hideAccount, dayText, mountWorld, resetWorld };
 });
 
 // ---- ./avatar.js ----
@@ -38046,55 +38108,6 @@ class Mien {
 }
 
 return { EFFORT, SHOUT, REGRET, BLINK, JOY, KINDS, STEP, Mien };
-});
-
-// ---- ./notices.js ----
-__def("./notices.js", function () {
-'use strict';
-// notices.js - 공지: what the game's owner tells every player (the user's "공지등을 ... 전달되게", 2026-12-20).
-// They arrive in everyone's 우편함 with the game itself: add an entry here (newest first) and ship it; an open
-// game picks it up with its next automatic update (update.js). id: lower-case letters, digits and "-", never
-// reused; t: when it was posted (ms); title and text: plain words, shown escaped. act: 'tutorial' puts a
-// "튜토리얼 보기" button under the notice; act: 'lab' puts "랩에게 물어보기" there (lab.js); (the user's "메일에서 기존 플레이어도 튜토리얼 다시보게", 2026-12-20).
-
-const NOTICES = Object.freeze([
-  Object.freeze({
-    id: 'n-20261223-trophy',
-    t: Date.UTC(2026, 11, 23, 2, 0, 0),
-    title: '트로피 단위 변경',
-    text: '트로피를 200분의 1 단위로 표시 · 얻고 잃는 양, 리그 기준, 시즌 등급, 가진 트로피 모두 같은 비율 · 내 리그는 그대로 · 레전드 리그 기준은 850,000으로 조금 낮아져 더 가까워짐 · 코인은 그대로',
-    act: 'lab',
-  }),
-  Object.freeze({
-    id: 'n-20261222-curve',
-    t: Date.UTC(2026, 11, 22, 12, 0, 0),
-    title: '리그 기준 변경, 레전드 시즌 시작',
-    text: '에이스, 스타, 레전드 리그의 기준 트로피 인상 · 내 리그와 진행도, 카드, 별, 코인은 그대로 · 상대 전력은 경기마다 5까지 달라지고, 추천 오버롤보다 강한 팀은 더 강한 상대를 만남 · 같은 토너먼트에 하루 여러 번 나가면 상대 전력 +3씩 · 강화 비용은 ★3부터 인상 · 레전드 리그는 매달 1일 새 시즌',
-    act: 'lab',
-  }),
-  Object.freeze({
-    id: 'n-20261221-lab',
-    t: Date.UTC(2026, 11, 21, 0, 30, 0),
-    title: '도우미 랩 추가',
-    text: '화면 오른쪽 아래 랩 버튼으로 질문 · 게임 방법, 조작, 강화, 리그, 플레이스타일, 선수 이름 답변 · 직접 조작 경기 화면 확대 · 다른 탭으로 바꿔도 음악 유지',
-    act: 'lab',
-  }),
-  Object.freeze({
-    id: 'n-20261220-tutorial',
-    t: Date.UTC(2026, 11, 20, 3, 40, 0),
-    title: '튜토리얼 추가',
-    text: '게임 방법 10장면 · 여기서 언제든 다시 보기 · 실제 화면에서 직접 눌러 보며 배우기',
-    act: 'tutorial',
-  }),
-  Object.freeze({
-    id: 'n-20261220-mailbox',
-    t: Date.UTC(2026, 11, 20, 3, 0, 0),
-    title: '우편함과 친구 채팅 추가',
-    text: '친구 요청, 채팅 알림, 공지는 우편함으로 · 로비 왼쪽 위 계정 표시에서 이름 변경 · 순위표나 거래소에서 계정을 눌러 친구 요청',
-  }),
-]);
-
-return { NOTICES };
 });
 
 // ---- ./away.js ----
@@ -53308,7 +53321,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'f883bf04a5c9';
+const VERSION = '7e2913dbbf6b';
 
 return { VERSION };
 });
@@ -54772,7 +54785,7 @@ function html(app) {
 function draw() {
   if (!A.root) return;
   const keep = A.reel && A.reel.el ? A.reel.el : null;
-  A.root.innerHTML = html(A.app);
+  A.root.innerHTML = `<div class="wrap mt-wrap">${html(A.app)}</div>`;
   if (keep) { const box = A.root.querySelector('#ar-hl'); if (box) { box.hidden = false; box.append(keep); } }
 }
 
@@ -64350,6 +64363,7 @@ const TABS = [
 // "친선경기는 친구 창에서 요청" (2026-12-20).
 const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
 const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
+const LIST_REST_MS = 400;                       // back from a result: the second half of a double press chooses nothing on the screen that comes (ms)
 const REFRESH_GAP = 500;                        // 보상 갱신: a press this soon after one is a double click's second (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
 
@@ -65075,22 +65089,29 @@ class Screen {
       case 'pk': this.kick(Number(b.dataset.aim)); return;
       case 'st-skip': this.sfx('click'); this.finishReveal(); return;
       case 'st-list': {
-        this.sfx('click');
-        this.flush();
-        const last = this.res;
-        const away = this.res && this.res.away;
-        const wasFriendly = !!(this.res && this.res.friendly), wasDraftCup = !!(this.res && this.res.labcup && this.res.labcup.draft);
-        this.endFilm();
-        this.res = null;
-        if (away && away.from) { this.app.go(...awayBack(away.from, away.uid)); return; }   // a 한 판 goes back to where it was opened
-        if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
-        if (wasDraftCup) { this.app.go('draft'); return; }      // a 드래프트 대회 match came from the draft screen
-        this.draw();
-        this.backToList(last);
+        const host = this.root.parentElement || this.root;     // (the way back may lead to another screen, in the same frame)
+        this.toList();
+        if (!this.app.fast) calmHands(host, LIST_REST_MS);
         return;
       }
       default: break;
     }
+  }
+
+  /** The button under a result: to the list, or to the screen the match was opened from. */
+  toList() {
+    this.sfx('click');
+    this.flush();
+    const last = this.res;
+    const away = this.res && this.res.away;
+    const wasFriendly = !!(this.res && this.res.friendly), wasDraftCup = !!(this.res && this.res.labcup && this.res.labcup.draft);
+    this.endFilm();
+    this.res = null;
+    if (away && away.from) { this.app.go(...awayBack(away.from, away.uid)); return; }   // a 한 판 goes back to where it was opened
+    if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
+    if (wasDraftCup) { this.app.go('draft'); return; }      // a 드래프트 대회 match came from the draft screen
+    this.draw();
+    this.backToList(last);
   }
 
   /**
@@ -65744,6 +65765,8 @@ class Screen {
   finishReveal() {
     if (!this.res) return;
     this.clearTimers();
+    // the second half of a double press on 건너뛰기 leaves no result unseen and takes no kick of a shootout
+    if (!this.revealed && !this.played && !this.app.fast) calmHands(this.root, LIST_REST_MS);
     this.revealed = true;
     this.endFilm();
     const r = this.res;
@@ -65779,9 +65802,11 @@ class Screen {
   /** The whole result in the window, clear of what floats at its foot (scroll-margin in stadium.css); one that is taller than the window from its first word. */
   seeResult(box) {
     if (!box || !box.scrollIntoView) return;
-    const big = box.querySelector('.btn-lg'), see = big ? big.getBoundingClientRect().bottom - box.getBoundingClientRect().top : 0;
-    const fits = see + 72 <= this.root.clientHeight;
-    try { (fits && big ? big : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
+    const at = (e) => e.getBoundingClientRect(), whole = (e) => at(e).bottom - at(box).top + 72 <= this.root.clientHeight;
+    const big = box.querySelector('.btn-lg'), last = box.querySelector('.st-res-acts > :last-child');
+    // on the narrowest phones 로비로 reaches into the corner of 랩's button: there it stands clear of it too, if the result still fits
+    const see = last && at(last).right > this.root.clientWidth - 64 && whole(last) ? last : big, fits = !see || whole(see);
+    try { (fits && see ? see : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
   }
 
   /* ----- 승부차기 ----- */
@@ -69042,7 +69067,7 @@ function tableHTML() {
         <ol class="td-rows${blank ? ' is-wait' : ''}">${blank ? rows.map(() => '<li class="td-blank"></li>').join('') : listHTML(b, rows, me, lines, T.all)}</ol>
         ${!blank && some ? `<button type="button" class="btn btn-ghost btn-sm" data-act="all">${rows.length}팀 모두 보기</button>` : ''}
         ${tail ? `<p class="td-sub td-tail">${tail}</p>` : ''}
-        ${today && !again ? `<p class="td-rule"><span>내일의 조건</span> <b>${esc(next.text)}</b></p>` : ''}
+        ${today && !again ? `<p class="td-rule">${next.id === 'free' ? '<b>내일은 조건 없이 자유롭게 골라요</b>' : `<span>내일의 조건</span> <b>${esc(next.text)}</b>`}</p>` : ''}
         <p class="td-btns">${again ? `<button type="button" class="btn btn-primary" data-act="start" data-d="${st.d}">${st.state === 'run' ? `오늘 것 이어서 ${st.at} / ${R.ROUNDS}` : '오늘 것 하기'}</button>` : '<button type="button" class="btn btn-primary" data-act="home">로비로</button>'}
           <button type="button" class="btn btn-ghost" data-act="open">지난 7일</button></p>
       </section>
