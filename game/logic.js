@@ -31,6 +31,7 @@ import { VOLUMES, VOLUME_MID } from './snd/volumes.js'; // how loud: the four vo
 import { newLeague, normalizeLeague, storedLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
 import { newDay, normalizeDay } from './day-data.js'; // 오늘의 드래프트: save.day
+import { newAway, normalizeAway } from './away-data.js'; // 한 판 against the seven of somebody who is not there: save.away
 import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, joinGoals, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
 
 export const SAVE_VERSION = 1;
@@ -237,6 +238,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     social: newSocial(),  // 계정: { name, friends: [{ id, name, at }] }, see "계정" below
     goals: newGoals(),    // 감독 수첩 and 이번 주 도전 (goal-data.js): wins per lab and formation, stamps, matches by hand, the week's set
     day: newDay(),        // 오늘의 드래프트 (day-data.js): the draft under way, the last finished days
+    away: newAway(),      // 한 판 (away-data.js): my matches against the seven of those who were not there, what I have read of theirs
   };
 }
 
@@ -3448,6 +3450,7 @@ export function migrate(raw) {
     });
 
     attempt(() => { s.day = normalizeDay(get(raw, 'day')); });
+    attempt(() => { s.away = normalizeAway(get(raw, 'away')); });
 
     attempt(() => { writeNote(s); });
 

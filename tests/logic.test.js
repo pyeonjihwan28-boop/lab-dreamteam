@@ -225,10 +225,11 @@ test('newSave is the SPEC starting save', () => {
     },
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list
     goals: { lab: {}, fm: {}, gr: {}, cup: {}, hand: { w: {}, last: '', done: 0 }, week: null }, // 감독 수첩, 이번 주 도전 (2026-12-23; tests/goals.test.js)
-    day: { v: 1, run: null, got: [], n: 0, top: 0, seen: 0, met: 0 }, // 오늘의 드래프트 (2026-12-26; tests/day-rules.test.js), the last key
+    day: { v: 1, run: null, got: [], n: 0, top: 0, seen: 0, met: 0 }, // 오늘의 드래프트 (2026-12-26; tests/day-rules.test.js)
+    away: { v: 1, out: [], run: null, seen: {}, fin: [] }, // 한 판 against somebody who is not there (2026-12-27; tests/away.test.js), the last key
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
-    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals', 'day'], 'key order (byte-identical round trips)');
+    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals', 'day', 'away'], 'key order (byte-identical round trips)');
   assert.deepEqual(Object.keys(s.inv), ['reroll', 'charm', 'mom', 'pick']);
   assert.equal('vault' in s, false, 'the 영구 소유 vault is gone: the 도감 is the permanent collection');
   assert.equal(L.newSave().settings.formation, D.DEFAULT_FORMATION);
@@ -4084,6 +4085,7 @@ test('migrate: garbage and partial saves', () => {
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정: a save without it starts with no name and no friends
     goals: L.newSave().goals, // 감독 수첩: a save without it starts counting now
     day: L.newSave().day, // 오늘의 드래프트: an old save begins with none
+    away: L.newSave().away, // 한 판: the same
   });
   byteSame(L.migrate(clone(m)), m, 'a migrated save migrates to itself, byte for byte');
   assert.deepEqual(Object.keys(m), Object.keys(L.newSave()), 'the same key order as newSave');
