@@ -13,6 +13,7 @@ import { PLAYSTYLES, BY_PERSON, stylesOf } from './playstyle.js';
 import { LEAGUES, PACK_SLOTS, PACK_WAIT_MIN, DUEL, SEASON, CUP_DAY_STEP, OPP_FORM, trophyText } from './league-data.js';
 import { buildDB, POS_NAME, OVR_MAX, TIERS, FORMATION_IDS, LAB } from './data.js';
 import * as L from './logic.js';
+import * as TK from './tickets.js';
 import * as G from './league.js';
 
 export const LAB_NAME = '랩';
@@ -80,11 +81,15 @@ export const LAB_TOPICS = Object.freeze([
     a: (save) => `얻는 곳: 드래프트 보상, 경기장 상금, 거래소 판매, 새 카드 보너스 · 쓰는 곳: 상점, 경기장 입장료 · 지금 ${num(save && save.coins)} 코인` },
   { id: 'stadium', q: '경기장은 어떻게 나가요?',
     keys: ['경기장', '출전', '입장료', '상금', '리그전'],
-    a: '경기장은 베스트 VII로 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 하루 50경기',
+    a: '경기장은 베스트 VII로 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 한 경기에 고른 난이도의 티켓 1장',
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
-    a: `추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전 · 추천 오버롤보다 강하면 상대도 조금 강해짐 · 상대 전력은 경기마다 ${OPP_FORM}까지 달라짐` },
+    a: `추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전 · 난이도를 올리면 추천 오버롤도 올라감 (보통 = 다음 경기장, 어려움 = 그다음 경기장) · 추천 오버롤보다 강하면 상대도 조금 강해짐 · 상대 전력은 경기마다 ${OPP_FORM}까지 달라짐` },
+  { id: 'ticket', q: '티켓은 어디서 나와요?',
+    keys: ['티켓은', '경기장티켓', '쉬움티켓', '보통티켓', '어려움티켓', '드래프트티켓', '횟수제한', '몇판', '몇번'],
+    a: (save) => `경기장 한 경기 = 고른 난이도의 티켓 1장 · 매일 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${TK.T.day[k]}장`).join(', ')} · 팩, 드래프트, 출석, 미션, 이번 주 도전, 토너먼트 우승에서도 · 쉬움 티켓이 ${TK.T.low.e}장보다 적으면 드래프트할 때마다 ${TK.T.draft.e}장 · 드래프트 티켓이 ${TK.T.low.d}장보다 적으면 경기할 때마다 1장 · 지금 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${num(TK.count(save, k))}장`).join(', ')}`,
+    go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'league', q: '리그는 어떻게 올라가요?', chip: true,
     keys: ['리그', '트로피', '승격', '강등', '티어올'],
     a: (save) => `트로피를 모으면 리그 상승 · ${LEAGUES.filter((l) => l.min > 0).map((l) => `${l.name} ${trophyText(l.min)}`).join(', ')}부터 · ${leagueLine(save)}` },
@@ -104,7 +109,7 @@ export const LAB_TOPICS = Object.freeze([
     go: { label: '도감 열기', view: 'album' } },
   { id: 'bestxi', q: '베스트 VII가 뭐예요?',
     keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
-    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전은 하루 50경기 · 온라인 대전은 횟수 제한 없음 · ${bestLine(save)}`,
+    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전은 한 경기에 난이도 티켓 1장 · 온라인 대전은 횟수 제한 없음 · ${bestLine(save)}`,
     go: { label: '베스트 VII 열기', view: 'bestxi' } },
   { id: 'tier', q: '카드 등급은 어떻게 나뉘어요?',
     keys: ['등급', '확률', '레어', '희귀'],
@@ -356,9 +361,7 @@ export function pickSay(save, rng = Math.random) {
       const coins = Number(save.coins) || 0;
       const pack = L.SHOP_ITEMS.filter((i) => i.pack && i.price <= coins).pop();
       if (pack) own.push({ t: `코인 ${num(coins)} · ${pack.name}을 살 수 있어요`, q: '상점' });
-      const day = G.bestXIDay(save, new Date());
-      if (Number.isFinite(day.max) && day.left > 0 && day.used > 0) own.push({ t: `오늘 베스트 VII 경기장 출전 ${day.left}번 남음`, q: '경기장 입장료' });
-      if (Number.isFinite(day.max) && day.left <= 0) own.push({ t: '오늘 경기장 출전은 끝 · 온라인 대전은 계속 가능', q: '온라인 대전' });
+      if (TK.ON && save.bestXI) own.push(TK.canPlay(save, 2) ? { t: `어려움 티켓 ${TK.shown(TK.count(save, 'h'))}장 · 강한 상대에 도전`, q: '경기장 티켓' } : { t: `쉬움 티켓 ${TK.shown(TK.count(save, 'e'))}장 있어요`, q: '경기장 티켓' });
     }
   } catch { /* the tips will do */ }
   const r = Math.max(0, Math.min(0.999999, Number(rng()) || 0));

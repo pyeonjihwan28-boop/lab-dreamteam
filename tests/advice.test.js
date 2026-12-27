@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { FORMATIONS, FORMATION_IDS, POS_NAME, buildDB } from '../game/data.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
+import * as TK from '../game/tickets.js';
 import { CUPS, LEAGUES, SPECIALS } from '../game/league-data.js';
 import { goalValue, stampsOf, weekGoal, weekNo } from '../game/goal-data.js';
 import { afterMatch, dayDone, formationTip, groundTip, groundsFor, nextStep, specialDays, tomorrow } from '../game/advice.js';
@@ -82,7 +83,7 @@ test('a guided player: whoever only does what the step says, for 24 days: every 
     const s = L.newSave(), r = rngOf(seed);
     for (let d = 1; d <= 24; d++) {
       let now = at(d, 9), just = '', res = null, drafts = 0, last = '';
-      for (let k = 0; k < 260; k++) {   // (90 until 2026-12-26: the 베스트 VII has fifty matches a day now, not fifteen)
+      for (let k = 0; k < 260; k++) {   // (90 until 2026-12-26; the first tickets are 100)
         now = new Date(now.getTime() + 60000);
         L.syncBestXI(s);
         const before = JSON.stringify(s.league) + JSON.stringify(s.copies), x = nextStep(s, now, { just, res }), was = res;
@@ -91,7 +92,7 @@ test('a guided player: whoever only does what the step says, for 24 days: every 
         assert.ok(WAITING.includes(x.id) || ![].concat(just).some((j) => j === x.id || j === x.key), `named again: ${x.key}`);
         seen.add(x.id);
         res = null; just = x.id;
-        if (x.id === 'rest') { assert.equal(x.title === '오늘 할 일 끝', dayDone(s, now)); assert.ok(x.later.length && G.bestXIDay(s, now).left === 0); break; }
+        if (x.id === 'rest') { assert.equal(x.title === '오늘 할 일 끝', dayDone(s, now)); assert.ok(x.later.length && s.tk.e === 0); break; }
         if (x.ground) {
           const def = x.action.params.tab === 'special' ? G.specialNow(s, now, x.at === G.BESTXI_AT) : G.stadiumList(s).find((g) => g.id === x.ground), t = G.entryTeams(s).find((y) => y.at === x.at), same = `${x.at} ${x.ground}`;
           assert.ok(!was || same !== last, `the same match again: ${x.title}`);
@@ -134,7 +135,8 @@ test('a guided player: whoever only does what the step says, for 24 days: every 
     assert.ok(s.league.lv >= 3 && goalValue(s.goals, 'ground') >= 10 && s.goals.week.n >= 2, 'and gets somewhere');
   }
   assert.ok(byHand[1].size === 1 && byHand[2].size >= 2 && [...byHand[2]].every((n) => [15, 35, 55].includes(n)), 'asked once when it is played, three times at most when it never is');
-  for (const id of ['first', 'draft', 'team', 'xi', 'reward', 'pack', 'card', 'cup', 'run', 'goal', 'formation', 'shop', 'rest']) assert.ok(seen.has(id), `never: ${id}`);
+  for (const id of ['first', 'draft', 'team', 'xi', 'reward', 'pack', 'card', 'cup', 'run', 'goal', 'formation', 'shop']) assert.ok(seen.has(id), `never: ${id}`);
+  assert.ok(!seen.has('rest'), 'and is never told to stop: a draft always brings 쉬움 티켓 (2026-12-27; before, the day ended with the fiftieth match)');
 });
 
 /** After a defeat: a tip about the 베스트 VII says the chance that it then really has. */
@@ -204,11 +206,10 @@ test('the end of a day: rest only when it is over, and what it promises for tomo
   const s = player(4), now = at(5);
   L.claimDaily(s, now);
   assert.equal(dayDone(s, now), false);
-  s.league.bxd = { d: L.todayKey(now), n: 50 };
-  assert.equal(G.bestXIDay(s, now).left, 0);
+  s.tk.e = 0;   // (since 2026-12-27 no fifty a day: the 쉬움 티켓 have run out)
   const m = L.missionsToday(s, now);
   const open = nextStep(s, now, { just: ['draft', 'goal', 'reward'] });
-  assert.deepEqual([open.id, open.title], ['rest', '오늘 경기 끝'], 'the matches are over, the 미션 are not');
+  assert.deepEqual([open.id, open.title], ['rest', '쉬움 티켓 없음'], 'the matches are over, the 미션 are not');
   s.missions.claimed = m.map((x) => x.id); s.missions.prog = Object.fromEntries(m.map((x) => [x.id, x.target]));
   assert.equal(dayDone(s, now), true);
   const x = nextStep(s, now);
@@ -217,11 +218,11 @@ test('the end of a day: rest only when it is over, and what it promises for tomo
   for (let d = 1; d <= 40; d++) {
     const t = clone(s), day = at(d, 20), next = at(d + 1, 9);
     if (L.dailyStatus(t, day).canClaim) L.claimDaily(t, day);
-    t.league.bxd = { d: L.todayKey(day), n: 50 };
+    t.tk.e = 0; t.tk.day = TK.dayNo(day); t.tk.o = 0;
     for (const y of tomorrow(t, day)) {
       if (y.id === 'daily') assert.equal(y.text, `출석 ${L.claimDaily(clone(t), next).reward.toLocaleString('ko-KR')}코인`);
       if (y.id === 'special') { assert.equal(y.text, G.currentSpecial(next).def.name); assert.notEqual(G.currentSpecial(day).def.id, G.currentSpecial(next).def.id); }
-      if (y.id === 'bestxi') assert.equal(G.bestXIDay(t, next).left, 50);
+      if (y.id === 'bestxi') { const w = clone(t); assert.equal(TK.daily(w, next).e, 50); assert.equal(y.text, '쉬움 티켓 50장'); }
       if (y.id === 'week') { const w = clone(t), mon = Array.from({ length: 8 }, (_, i) => at(d + 1 + i, 9)).find((z) => z.getDay() === 1); assert.equal(L.weekSet(w, mon).end, null); assert.equal(y.when, next.getDay() === 1 ? '내일' : '월요일'); }
     }
   }
@@ -232,8 +233,9 @@ test('the end of a day: rest only when it is over, and what it promises for tomo
   assert.ok(tomorrow(s, now).some((y) => y.id === 'week'), 'the next set to look forward to');
 });
 
-test('the result screen in one call: the facts, the news, the step, and tomorrow after the last match of the day', () => {
+test('the result screen in one call: the facts, the news, the step, and tomorrow after the last 쉬움 티켓', () => {
   const s = player(3), now = at(3), r = rngOf(12);
+  s.tk.e = 50;
   for (let i = 1; i <= 50; i++) {
     const res = G.playStadium(s, -1, 's5', r, now), was = JSON.stringify(res), x = afterMatch(s, res, now);
     assert.ok(res.ok);

@@ -96,6 +96,17 @@ test('a newer version later: it waits while the player is busy and reloads from 
   assert.equal(await u.check(), 'off', 'stopped');
 });
 
+test('the server\'s clock comes with its answer (2026-12-27, for the 티켓 of the day): the date plus the time a relay kept it; nothing without one', async () => {
+  const ans = (head) => async () => ({ ok: true, json: async () => ({ v: 'aaaaaaaaaaaa', files: [] }), headers: { get: (k) => head[k] ?? null } });
+  const t = Date.UTC(2026, 11, 27, 3, 4, 5), date = new Date(t).toUTCString();
+  assert.equal((await U.latestVersion(ans({ date }))).at, t);
+  assert.equal((await U.latestVersion(ans({ date, age: '90' }))).at, t + 90000);
+  for (const head of [{}, { date: 'x' }, { age: '9' }]) assert.equal((await U.latestVersion(ans(head))).at, 0);
+  const x = world({ server: { v: 'aaaaaaaaaaaa', files: [] } }), got = [];
+  const u = start(x, { fetchFn: ans({ date }), onTime: (ms) => got.push(ms) });
+  await u.check(); assert.deepEqual(got, [t]); u.stop();
+});
+
 test('what the player opens while the files are coming is not torn down (F59): it waits, and does not fetch them again', async () => {
   // a pack opened in the lobby during the few seconds of the fetch
   const x = world({ server: { v: 'cccccccccccc', files: ['app.js', 'logic.js'] } });

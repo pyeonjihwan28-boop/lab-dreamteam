@@ -25,14 +25,15 @@
 // 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
 // an older save's `exch` key is dropped by migrate.
 
+import * as TK from './tickets.js'; // 쉬움 / 보통 / 어려움 / 드래프트 티켓 (no DOM, no imports)
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LABS, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
 import { VOLUMES, VOLUME_MID } from './snd/volumes.js'; // how loud: the four volumes (no DOM, no imports)
-import { newLeague, normalizeLeague, storedLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
-import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
+import { newLeague, normalizeLeague, storedLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS, STADIUMS, SPECIALS, CUPS, LEVEL_NAMES } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
+import { LEVELS, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
 import { newDay, normalizeDay } from './day-data.js'; // 오늘의 드래프트: save.day
 import { newAway, normalizeAway } from './away-data.js'; // 한 판 against the seven of somebody who is not there: save.away
-import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, joinGoals, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
+import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, joinGoals, lastByHand, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
 
 export const SAVE_VERSION = 1;
 
@@ -239,6 +240,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     goals: newGoals(),    // 감독 수첩 and 이번 주 도전 (goal-data.js): wins per lab and formation, stamps, matches by hand, the week's set
     day: newDay(),        // 오늘의 드래프트 (day-data.js): the draft under way, the last finished days
     away: newAway(),      // 한 판 (away-data.js): my matches against the seven of those who were not there, what I have read of theirs
+    tk: TK.fresh(TK.T.start, now), // 티켓 (tickets.js)
   };
 }
 
@@ -340,6 +342,7 @@ function readNote(raw) {
   }
   return null;
 }
+const isTickets = (t) => isObj(t) && Number.isFinite(t.day);
 /** Writes the note when it says something else than before (after everything that moves the 트로피, after every claim, and on loading). */
 export function writeNote(save) {
   if (RANK_BASIS < 22) return; // the first tables of the rule tests
@@ -348,8 +351,8 @@ export function writeNote(save) {
   const best = int(get(get(g, 'sn'), 'best'), 0, 0, SEASON.ranks.length);
   const bits = NOTE_GOALS.reduce((n, id, i) => n + (claimed.includes(id) ? 1 << i : 0), 0);
   const note = peak > 1 || int(get(g, 'tr'), 0, 0, MAX) > 0 || best || bits ? `ln22-l${lv}-p${peak}-s${best}-g${bits}` : '';
-  const want = [note, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak'))].filter(Boolean);
-  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || isGoalNote(id);
+  const want = [note, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak')), isTickets(save.tk) ? TK.noteOf(save) : ''].filter(Boolean);
+  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || isGoalNote(id) || TK.isNote(id);
   if (so.noticeSeen.filter(mine).join() !== want.join()) so.noticeSeen = [...so.noticeSeen.filter((id) => !mine(id)), ...want].slice(-NOTICES_SEEN_MAX);
 }
 
@@ -1564,9 +1567,33 @@ export function clearNewIds(save, cardId) {
   save.newIds = cardId === undefined || cardId === null ? [] : save.newIds.filter((id) => id !== cardId);
 }
 
-/** The plan my team begins a 직접 조작 경기 with (a code of live-tactics.js), and how strong the computer plays in 연습 (a LEVELS id). */
+/** The plan my team begins a 직접 조작 경기 with (a code of live-tactics.js). */
 export const settingPlan = (save) => (save && isObj(save.settings) && isPlan(save.settings.plan) ? save.settings.plan : PLAN_EVEN);
-export const settingLevel = (save) => (save && isObj(save.settings) && isLevel(save.settings.level) ? save.settings.level : LEVEL_EVEN);
+/** After so many matches of the league the computer of a 연습 or a 한 판 is no newcomer's any more. */
+const NEWCOMER = 10;
+/**
+ * How strong the computer plays by hand (연습, 친선 경기, 한 판; a LEVELS id): what was chosen last. Nothing chosen yet: that of the last match by hand, as if it had been
+ * chosen (연습, else 한 판); without one 쉬움 for a newcomer, and 보통, which the computer was for everybody until 2026-12-27, for whoever has matches behind him.
+ */
+export function settingLevel(save) {
+  if (save && isObj(save.settings) && isLevel(save.settings.level)) return save.settings.level;
+  const last = save ? lastByHand(save.goals)[0] : null, away = save && isObj(save.away) && Array.isArray(save.away.out) ? save.away.out[0] : null;
+  if (last) return last.level;
+  if (away) return LEVELS[isObj(away) && LEVELS[away.l] ? away.l : 1].id;
+  const lg = save && isObj(save.league) && isObj(save.league.stat) ? Number(save.league.stat.p) : 0;
+  return LEVELS[lg >= NEWCOMER ? 1 : 0].id;
+}
+/** 난이도 of an automatic match, by ground or cup: the number chosen there last (league-data.js LEVEL_NAMES), 쉬움 at the beginning. */
+const LEVEL_PLACES = [...STADIUMS, ...SPECIALS, ...CUPS].map((d) => d.id);
+const isGroundLevel = (v) => Number.isInteger(v) && v >= 0 && v < LEVEL_NAMES.length;
+export const groundLevel = (save, id) => { const v = save && isObj(save.settings) && isObj(save.settings.lv) ? save.settings.lv[id] : 0; return LEVEL_PLACES.includes(id) && isGroundLevel(v) ? v : 0; };
+export function setGroundLevel(save, id, v) {
+  if (!save || !isObj(save.settings) || !LEVEL_PLACES.includes(id) || !isGroundLevel(v)) return false;
+  const lv = {};
+  for (const p of LEVEL_PLACES) { const x = p === id ? v : groundLevel(save, p); if (x) lv[p] = x; }   // (쉬움 is not written: a save without a choice keeps its shape)
+  if (Object.keys(lv).length) save.settings.lv = lv; else delete save.settings.lv;
+  return true;
+}
 const isPlan = (v) => Number.isInteger(v) && v >= 0 && v < PLAN_CODES;
 /** How loud the songs, the crowd, the match and the screens are (snd/volumes.js): 0..100, 50 = as the game is meant. */
 export const settingVolume = (save, key) => (save && isObj(save.settings) && isObj(save.settings.vol) && isVolume(key, save.settings.vol[key]) ? save.settings.vol[key] : VOLUME_MID);
@@ -1580,11 +1607,12 @@ export function setSetting(save, key, value) {
     if (value) delete save.settings.shake; else save.settings.shake = false;
     return true;
   }
-  // ... and so are the plan and the 연습 level (2026-12-23): only while they are not the usual ones
-  if ((key === 'plan' && isPlan(value)) || (key === 'level' && isLevel(value))) {
-    if (value === (key === 'plan' ? PLAN_EVEN : LEVEL_EVEN)) delete save.settings[key]; else save.settings[key] = value;
+  // ... and so is the plan (2026-12-23): only while it is not the usual one. The 연습 level is kept from the first choice on (settingLevel)
+  if (key === 'plan' && isPlan(value)) {
+    if (value === PLAN_EVEN) delete save.settings.plan; else save.settings.plan = value;
     return true;
   }
+  if (key === 'level' && isLevel(value)) { save.settings.level = value; return true; }
   // ... and the volumes (2026-12-23), each only while its slider does not stand in the middle
   if (key === 'vol' && isObj(value) && Object.keys(value).length && Object.keys(value).every((k) => isVolume(k, value[k]))) {
     const vol = {};
@@ -1825,7 +1853,7 @@ export function spinCost(save) {
  * a MOM-ticket spin too (plus its ticket); what it paid goes to current.spinSpent and
  * metrics.spinCoins. Only a spin that shows cards pays: a refused spin (no draft, cards already
  * showing, a complete team, no MOM ticket, fewer coins than SPIN_COST - never free, the user's rule
- * of 2026-12-19) changes nothing. The charge never touches the draw (same rng calls, same odds).
+ * of 2026-12-19; the first spin of a draft without a 드래프트 티켓, 2026-12-27) changes nothing. The charge never touches the draw (same rng calls, same odds).
  */
 export function spin(save, opts = {}, rng = Math.random) {
   const cur = save && save.current;
@@ -1833,9 +1861,14 @@ export function spin(save, opts = {}, rng = Math.random) {
   const mom = !!(opts && opts.mom);
   if (mom && !((save.inv.mom | 0) > 0)) return null;
   const price = spinCost(save); // decided on the coins before this spin
+  const first = !(cur.spins | 0), free = first ? TK.freeDraft(save) : '';
+  if (first && !free && !TK.canDraft(save)) return null; // no 드래프트 티켓: nothing begins (tickets.js)
   if (price.short) return null;  // not enough coins: no spin (never a free one)
   const roll = doSpin(save, mom ? 'mom' : cur.charm ? 'charm' : 'normal', rng);
   if (!roll) return null;
+  // a draft costs one 드래프트 티켓 at its first spin, once: before it nobody has seen a card and leaving costs nothing
+  if (first) TK.begin(save, free);
+  if (free === 'cup') cur.cup = true;
   const paid = price.cost;
   save.coins -= paid;
   bump(save, 'spinCoins', paid); // playtest data
@@ -1976,7 +2009,7 @@ function statsOf(formationId, slotIds, ovrOf, cap) {
  * result.spinSpent = the coins this draft's spins cost (current.spinSpent), for the result screen;
  * coins / total stay the reward alone (the penalty bonus and stats.coinsEarned are computed from it).
  */
-export function finishDraft(save, now) {
+export function finishDraft(save, now, rng = Math.random) {
   const cur = save && save.current;
   if (!usable(cur) || !cur.slots.every((id) => cardOf(id))) return null;
   const at = toDate(now).getTime();
@@ -2047,15 +2080,19 @@ export function finishDraft(save, now) {
   if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
   if (typeof cur.fav === 'string' && LAB[cur.fav]) result.fav = cur.fav;   // the 선호 연구실 of the draft (league.js startDraftCup)
+  if (cur.cup === true) result.cup = true;   // (a new 드래프트 대회 with this team has no free drafts: league.js startDraftCup)
+  const tickets = cur.cup === true ? null : TK.drafted(save, rng);   // (the further drafts of a 드래프트 대회 cost none and bring none)
+  if (tickets) result.tickets = tickets;
   save.lastResult = result;
   save.current = null;
   return result;
 }
 
-/** Drops the draft in progress (no rewards). */
+/** Drops the draft in progress (no rewards; its 티켓 stays spent once it has spun). Whoever has nothing left to go on with gets two 쉬움 티켓. */
 export function abandonDraft(save) {
   const had = !!(save && save.current);
   if (save) save.current = null;
+  if (had) TK.again(save);
   return had;
 }
 
@@ -2351,7 +2388,8 @@ export function buy(save, itemId, rng = Math.random, now) {
     track(save, 'sp', 1, now);
     notePack(save, item.pack); // playtest data (H6, H5)
     noteDay(save, now);
-    return { ok: true, pack, grade: item.pack };
+    const tickets = TK.roll(save, TK.T.shop, rng);   // (after the cards: their chances are what they were)
+    return { ok: true, pack, grade: item.pack, ...(tickets ? { tickets } : {}) };
   }
   return { ok: true };
 }
@@ -2446,8 +2484,9 @@ export function claimDaily(save, now) {
   if (!st.canClaim) return { ok: false, reward: 0, day: st.day, reason: '오늘은 이미 받았어요' };
   save.daily = { last: todayKey(now), streak: st.streak };
   earn(save, st.reward);
+  const tickets = TK.claimed(save, TK.T.attend[st.day], 'a', now);
   writeNote(save);
-  return { ok: true, reward: st.reward, day: st.day };
+  return { ok: true, reward: st.reward, day: st.day, ...(tickets ? { tickets } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2512,7 +2551,8 @@ export function claimMission(save, id, now) {
   if (!item.done) return { ok: false, reward: 0, reason: '아직 완료하지 않았어요' };
   m.claimed.push(id);
   earn(save, item.reward);
-  return { ok: true, reward: item.reward };
+  const tickets = TK.claimed(save, TK.T.mission, 'm', now);
+  return { ok: true, reward: item.reward, ...(tickets ? { tickets } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2874,7 +2914,7 @@ function noteGoals(save, ev, now) {
       countWin(g, ev);
       if (stamps().length > before.length) tell('stamp', ev.id, ev.champion && ev.kind === 'c' ? `${LAB[ev.lab].mark} 연구실로 우승` : `${FORMATIONS[ev.formation].name}로 첫 승`);
     }
-    if (ev.k === 'hand' && ev.level) for (const t of countHand(g, ev.level, ev)) tell('task', t.id, t.text);
+    if (ev.k === 'hand' && ev.level) for (const t of countHand(g, ev.level, ev)) tell('task', t.id, `연습 과제 · ${t.text}`);   // (its 보통 and 어려움 are those of 연습, not of a stadium)
     COUNT_ROWS.forEach((r, i) => { const s = stepOf(r, goalValue(g, r.id)); if (s > was[i]) tell('step', r.id, `${r.name} ${fmtKo(r.steps[s - 1])}${r.unit}`); });
     for (const t of titlesOf(save)) if (!had.includes(t)) tell('title', t, `칭호 ${t}`);
     writeNote(save);
@@ -2908,8 +2948,9 @@ export function claimWeek(save, now) {
   w.got = true;
   w.n += 1;
   for (const [key, n] of Object.entries(WEEK_REWARD)) invAdd(save, key, n);
+  const tickets = TK.claimed(save, TK.T.week, 'w', now);
   writeNote(save);
-  return { ok: true, ...rewardOf({ rewardItems: WEEK_REWARD, rewardTitle: titlesOf(save).find((t) => !had.includes(t)) }), n: w.n };
+  return { ok: true, ...rewardOf({ rewardItems: WEEK_REWARD, rewardTitle: titlesOf(save).find((t) => !had.includes(t)) }), n: w.n, ...(tickets ? { tickets } : {}) };
 }
 
 /** Things to claim now: { daily (0|1), missions, achievements, week (0|1), total }. */
@@ -3279,6 +3320,7 @@ export function migrate(raw) {
         if (get(st, 'shake') === false) s.settings.shake = false;
         setSetting(s, 'plan', get(st, 'plan'));
         setSetting(s, 'level', get(st, 'level'));
+        for (const id of LEVEL_PLACES) setGroundLevel(s, id, get(get(st, 'lv'), id));
         const vol = get(st, 'vol');
         for (const { key } of VOLUMES) setSetting(s, 'vol', { [key]: get(vol, key) });
       }
@@ -3452,6 +3494,7 @@ export function migrate(raw) {
     attempt(() => { s.day = normalizeDay(get(raw, 'day')); });
     attempt(() => { s.away = normalizeAway(get(raw, 'away')); });
 
+    attempt(() => { s.tk = TK.readTickets(get(raw, 'tk'), s.social.noticeSeen, s.stats.drafts + s.history.length); });
     attempt(() => { writeNote(s); });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
@@ -3486,6 +3529,7 @@ function migrateCurrent(rc) {
     spins: int(get(rc, 'spins'), 0, 0, MAX),
   };
   { let fav = null; try { fav = get(rc, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) cur.fav = fav; }
+  if (get(rc, 'cup') === true) cur.cup = true;
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).
@@ -3584,6 +3628,9 @@ function migrateResult(lr) {
   const spent = toNum(get(lr, 'spinSpent'));
   if (spent >= 0) out.spinSpent = Math.min(SPIN_SPENT_MAX, Math.floor(spent)) || 0;
   { let fav = null; try { fav = get(lr, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) out.fav = fav; }
+  const tk = get(lr, 'tickets'), had = isObj(tk) ? TK.sum(Object.fromEntries(TK.KINDS.map((k) => [k, int(get(tk, k), 0, 0, 99)])), null) : null;
+  if (had) out.tickets = had; // what the draft brought (tickets.js)
+  if (get(lr, 'cup') === true) out.cup = true;
   return out;
 }
 

@@ -2,13 +2,15 @@
 // it. No import, no clock, no DOM: logic.js (the save), profile.js (the shared lines), live.js (the match) and the screens (away.js) all stand on it.
 //
 // save.away = { v: 1, out, run, seen, fin }
-//   out   [{ u, d, w: [won, drawn, lost], s: [mine, theirs], m, p: [mine, theirs], c }], the newest opponent first, one line an opponent, AWAY_KEEP at most.
+//   out   [{ u, d, w: [won, drawn, lost], s: [mine, theirs], m, p: [mine, theirs], c, l? }], the newest opponent first, one line an opponent, AWAY_KEEP at most.
 //         u = their account, d = the day (day-data.js kstDay) of the last match, w = all my matches against them, s = the score of the last one, m = its minute
-//         if I left it while behind (0 = played to its end), p = the strength of the two teams, c = 'card.goals' of THEIR card that scored most in it, or ''
-//   run   the match being played: { id, u, d, s, m, p, c }, or null
+//         if I left it while behind (0 = played to its end), p = the strength of the two teams, c = 'card.goals' of THEIR card that scored most in it, or '',
+//         l = the 난이도 I played the last one on, 0 쉬움 or 2 어려움 (a place in live-tactics.js LEVELS); 보통 is not written, and what is missing is 보통
+//   run   the match being played: { id, u, d, s, m, p, c, l? }, or null
 //   seen  { account: [won, drawn, lost, day] }: what I have read already of what they did against my seven
 //   fin   the ids of the last matches that were settled: none is counted twice, whichever window comes last
-// A profile carries vs = [account, ...] (whom I played: what they ask the store for) and vm = ['account|day|w.d.l|mine.theirs|minute|power.power|card.goals', ...].
+// A profile carries vs = [account, ...] (whom I played: what they ask the store for) and vm = ['account|day|w.d.l|mine.theirs|minute|power.power|card.goals', ...],
+// and vl = [0 | 1 | 2, ...], the 난이도 of each line of vm, only where one of them is not 보통 (a list of its own: a page that does not know it reads the lines as before).
 // It gives no coins, no trophies and no cards, and touches no other field of the save.
 
 export const AWAY_KEEP = 20;
@@ -33,14 +35,16 @@ function top(c, goals) {
   return m && n >= 1 && n <= goals ? `${m[1]}.${n}` : '';
 }
 
+/** A 난이도 as it is written: { l } of 쉬움 and 어려움, nothing of 보통 and of whatever else stands there. */
+const EVEN = 1, lv = (l) => (l === 0 || l === 2 ? { l } : {});
 function matchOf(x) {
   if (!isObj(x) || !isUid(x.u) || !isDay(x.d)) return null;
   const s = nums(x.s, 2, 0, 30), p = nums(x.p, 2, 1, 150);
-  return s && p ? { u: x.u, d: x.d, s, m: whole(x.m, 0, 90), p, c: top(x.c, s[1]) } : null;
+  return s && p ? { u: x.u, d: x.d, s, m: whole(x.m, 0, 90), p, c: top(x.c, s[1]), ...lv(x.l) } : null;
 }
 function outRow(x) {
   const r = matchOf(x), w = r && nums(x.w, 3, 0, 999);
-  return w && w[0] + w[1] + w[2] > 0 ? { u: r.u, d: r.d, w, s: r.s, m: r.m, p: r.p, c: r.c } : null;
+  return w && w[0] + w[1] + w[2] > 0 ? { u: r.u, d: r.d, w, s: r.s, m: r.m, p: r.p, c: r.c, ...lv(r.l) } : null;
 }
 
 /** save.away as it must be, from whatever was stored: a broken line is left out, the rest stays. Never throws. */
@@ -63,9 +67,9 @@ const of = (save) => { if (!isObj(save.away) || !Array.isArray(save.away.out) ||
 
 /* ---------- my match ---------- */
 
-/** A match begins (at its kick-off). One that was left over is settled first. Returns the run, to be handed back with every note. */
-export function beginAway(save, { id, uid, day, power }) {
-  const run = matchOf({ u: uid, d: day, s: [0, 0], m: 0, p: power, c: '' });
+/** A match begins (at its kick-off), on that 난이도 (0, 1, 2). One that was left over is settled first. Returns the run, to be handed back with every note. */
+export function beginAway(save, { id, uid, day, power, level = EVEN }) {
+  const run = matchOf({ u: uid, d: day, s: [0, 0], m: 0, p: power, c: '', l: level });
   if (!run || typeof id !== 'string' || !RUN_RE.test(id)) return null;
   leaveAway(save, day);
   of(save).run = { id, ...run };
@@ -85,7 +89,7 @@ function close(save, run, day, m) {
   const a = of(save), s = run.s, k = s[0] > s[1] ? 0 : s[0] < s[1] ? 2 : 1, was = a.out.find((r) => r.u === run.u);
   const w = was ? [...was.w] : [0, 0, 0];
   w[k] = Math.min(999, w[k] + 1);
-  a.out = [{ u: run.u, d: isDay(day) ? day : run.d, w, s: [...s], m, p: [...run.p], c: run.c }, ...a.out.filter((r) => r.u !== run.u)].slice(0, AWAY_KEEP);
+  a.out = [{ u: run.u, d: isDay(day) ? day : run.d, w, s: [...s], m, p: [...run.p], c: run.c, ...lv(run.l) }, ...a.out.filter((r) => r.u !== run.u)].slice(0, AWAY_KEEP);
 }
 function shut(a, id) { if (a.run && a.run.id === id) a.run = null; a.fin = [...a.fin.filter((x) => x !== id), id].slice(-FIN_KEEP); }
 /** The match was played to its end: counted once. Returns whether it was counted now. */
@@ -120,17 +124,18 @@ export function topScorer(ids) {
 /* ---------- what others can read ---------- */
 
 const fresh = (d, today) => isDay(d) && d <= today && d > today - AWAY_DAYS;
-/** What my profile says: { vs, vm }, the last AWAY_DAYS days, no day still to come (a clock that ran ahead), AWAY_SHARED opponents at most. */
+/** What my profile says: { vs, vm, vl? }, the last AWAY_DAYS days, no day still to come (a clock that ran ahead), AWAY_SHARED opponents at most. */
 export function sharedAway(save, today) {
   const rows = normalizeAway(save && save.away).out.filter((r) => fresh(r.d, today)).slice(0, AWAY_SHARED);
-  return { vs: rows.map((r) => r.u), vm: rows.map((r) => [r.u, r.d, r.w.join('.'), r.s.join('.'), r.m, r.p.join('.'), r.c].join('|')) };
+  return { vs: rows.map((r) => r.u), vm: rows.map((r) => [r.u, r.d, r.w.join('.'), r.s.join('.'), r.m, r.p.join('.'), r.c].join('|')), ...(rows.some((r) => 'l' in r) ? { vl: rows.map((r) => r.l ?? EVEN) } : {}) };
 }
 /**
- * The line of another profile about me, seen from MY side: { d, w: [my seven won, drawn, lost], s: [mine, theirs], m, p: [mine, theirs], card, goals }, or null. Everything is
+ * The line of another profile about me, seen from MY side: { d, w: [my seven won, drawn, lost], s: [mine, theirs], m, p: [mine, theirs], card, goals, l? (the 난이도 they
+ * played on, as in `out`) }, or null. levels = their vl; one that is missing or invented is 보통. Everything is
  * looked at: anybody can write anything into his own profile. byId = the cards there are.
  */
-export function readAway(raw, me, today, byId) {
-  for (const x of Array.isArray(raw) ? raw.slice(0, AWAY_READ) : []) {
+export function readAway(raw, me, today, byId, levels) {
+  for (const [i, x] of (Array.isArray(raw) ? raw.slice(0, AWAY_READ) : []).entries()) {
     const m = typeof x === 'string' && x.length <= 300 ? LINE_RE.exec(x) : null;
     if (!m || m[1] !== me) continue;
     const [d, w, l0, l, gf, ga, min, pa, pb] = m.slice(2, 11).map(Number);
@@ -139,7 +144,7 @@ export function readAway(raw, me, today, byId) {
     if (min ? gf >= ga : false) return null;
     if (!(gf > ga ? w : gf < ga ? l : l0)) return null;
     const t = TOP_RE.exec(m[11] || ''), ok = t && byId && Object.hasOwn(byId, t[1]) && Number(t[2]) >= 1 && Number(t[2]) <= ga;
-    return { d, w: [l, l0, w], s: [ga, gf], m: min, p: [pb, pa], card: ok ? t[1] : '', goals: ok ? Number(t[2]) : 0 };
+    return { d, w: [l, l0, w], s: [ga, gf], m: min, p: [pb, pa], card: ok ? t[1] : '', goals: ok ? Number(t[2]) : 0, ...lv(Array.isArray(levels) ? levels[i] : EVEN) };
   }
   return null;
 }
@@ -175,15 +180,17 @@ export const scoreRo = (a, b) => `${a} : ${b}${[0, 3, 6].includes(b % 10) ? '으
 export const recordText = ([w, d, l]) => [w ? `${w}승` : '', d ? `${d}무` : '', l ? `${l}패` : ''].filter(Boolean).join(' ');
 /** From three goals on nobody is shown the score: who won is enough. */
 const WIDE = 3;
-/** What they did against my seven while I was away, in one line. who = "하준 님", card = the name of my card that scored most. */
+/** Their 난이도 as the line says it: what is special, 쉬움 and 어려움. 보통 has no word, the line stays short. */
+const ON = { 0: '쉬움', 2: '어려움' };
+/** What they did against my seven while I was away, in one line, with the 난이도 they had chosen ("나래 님이 쉬움에서 2 : 1로 이겼어요"; of several matches the last one's). who = "하준 님", card = the name of my card that scored most. */
 export function newsText(line, more, who, card = '') {
-  const n = more[0] + more[1] + more[2], [a, b] = line.s;
-  if (n > 1) return `${who}과 ${n}판 · 내 팀 ${recordText(more)}`;
-  if (line.m) return `내 팀이 ${line.m}분까지 앞섰어요`;
-  if (a === b) return `${who}과 ${scoreRo(a, b)} 비겼어요`;
+  const n = more[0] + more[1] + more[2], [a, b] = line.s, on = ON[line.l] || '', at = on ? `${on}에서 ` : '';
+  if (n > 1) return `${who}과 ${n}판 · 내 팀 ${recordText(more)}${on ? ` · 마지막은 ${on}` : ''}`;
+  if (line.m) return `내 팀이 ${at}${line.m}분까지 앞섰어요`;
+  if (a === b) return `${who}과 ${at}${scoreRo(a, b)} 비겼어요`;
   const wide = Math.abs(a - b) >= WIDE;
-  if (a < b) return wide ? `${who}이 이겼어요` : `${who}이 ${scoreRo(b, a)} 이겼어요`;
-  return `내 팀이 ${wide ? '' : `${scoreRo(a, b)} `}이겼어요${card && !wide ? ` · ${card} ${line.goals}골` : ''}`;
+  if (a < b) return wide ? `${who}이 ${at}이겼어요` : `${who}이 ${at}${scoreRo(b, a)} 이겼어요`;
+  return `내 팀이 ${at}${wide ? '' : `${scoreRo(a, b)} `}이겼어요${card && !wide ? ` · ${card} ${line.goals}골` : ''}`;
 }
 /** Did my seven lose the last one: then the button says 되갚기. */
 export const lostLast = (line) => !!line && line.s[0] < line.s[1];

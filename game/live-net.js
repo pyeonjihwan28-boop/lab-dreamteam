@@ -39,6 +39,7 @@
 
 import { createMatch, step, frameOf, snapOf, readSnap, readInput, liveTeam, cleanLabel, statsOf, packStats, readStats, N, TICK_HZ, MATCH_SECONDS } from './live-sim.js';
 import { Ticker } from './live-loop.js';
+import { LEVELS } from './live-tactics.js';
 import { bodyOf, readBody } from './live-move.js';
 import { cleanCup, isCupId } from './cup4-net.js';
 
@@ -919,6 +920,8 @@ export function createPractice(o = {}) {
     pump() { if (loop && !over) tick(); },
     ready() { okMine = true; },
     get waiting() { return hold; },
+    /** Another 난이도 (live-tactics.js LEVELS), as long as the match waits for the 확인. Returns whether it was taken. */
+    level(id) { const k = LEVELS.findIndex((l) => l.id === id); if (!hold || okMine || k < 0) return false; st.lv = k; return true; },
     pause(on) {
       if (over || hold || st.phase === 'over' || pz === !!on) return;
       pz = !!on;

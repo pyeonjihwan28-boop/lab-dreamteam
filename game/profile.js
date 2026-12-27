@@ -2,7 +2,7 @@
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s, fc, dn, dd, vs, vm, vd }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s, fc, dn, dd, vs, vm, vl?, vd }
 // fc = the card whose player stands in the account's round picture (logic.faceCard, '' without one); a profile without it shows the
 // strongest card of its 베스트 VII, which is what its owner sees too until they choose another (2026-12-23, avatar.js).
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
@@ -20,7 +20,7 @@
 // - On claude.ai the page's db rules let everyone read `profiles` and each account write only its own document;
 //   on the GitHub Pages copy the Firestore Rules say the same (docs/02-systems/firebase.md).
 // - dn, dd = the 오늘의 드래프트 finished in time (day-data.js sharedDay): out of the save, so every write carries them.
-// - vs, vm = the 한 판 this account played by hand against the seven of somebody who was not there (away-data.js sharedAway): whom, and how it ended. Out of
+// - vs, vm, vl = the 한 판 this account played by hand against the seven of somebody who was not there (away-data.js sharedAway): whom, how it ended, on which 난이도. Out of
 //   the save too. The other one asks for them (rivals): nothing is written into anybody else's document.
 // - vd = the days this account was here, the newest first, VISITS_MAX at most: what the count of people a day asks for (visitDays). A day is
 //   here when the game was opened or touched on it, by the store's clock; a window that was only left open over midnight is not. They
@@ -564,7 +564,7 @@ export function createProfiles(o = {}) {
         const raw = d.data(), p = readProfile(raw, uid, cards);
         if (!p || leftByTests(p)) continue;
         cache.set(uid, { p, at: now() });
-        lines.set(uid, readAway(raw.vm, c.uid, today, cards.byId || {}));
+        lines.set(uid, readAway(raw.vm, c.uid, today, cards.byId || {}, raw.vl));
         list.push(p);
       }
       list = once(list, c.uid);

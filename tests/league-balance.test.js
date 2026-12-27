@@ -126,7 +126,7 @@ test('상대 전력 on a card: every opponent that comes stands in the range sho
   assert.deepEqual(G.oppRange(s, T.STADIUMS[8]), { lo: 107, hi: 117, up: false }, 'without a team: 5 to each side of the listed strength');
   for (const id of ['s2', 's5', 's7', 's9']) {
     const def = T.STADIUMS.find((d) => d.id === id), said = G.oppRange(s, def, G.bestXITeam(s)), seen = new Set();
-    for (let i = 0; i < 2500; i++) { delete s.league.bxd; s.league.tr = 3e8; s.league.lv = 5; s.coins = 1e8; seen.add(G.playStadium(s, G.BESTXI_AT, id, rnd, now).opp.power); }
+    for (let i = 0; i < 2500; i++) { s.tk.e = 9; s.league.tr = 3e8; s.league.lv = 5; s.coins = 1e8; seen.add(G.playStadium(s, G.BESTXI_AT, id, rnd, now).opp.power); }
     assert.ok(Math.min(...seen) >= said.lo && Math.max(...seen) <= said.hi, `${id}: ${said.lo}~${said.hi}, came ${Math.min(...seen)}~${Math.max(...seen)}`);
     assert.ok(Math.min(...seen) <= said.lo + 1 && Math.max(...seen) >= said.hi - 1, `${id}: the range is not wider than what comes`);
     assert.ok(said.hi - said.lo <= 2 * T.OPP_FORM + 1, 'up to 5 to each side (the owner\'s "조금씩 달라지게")');
@@ -359,7 +359,7 @@ test('a save of 2026-12-21 with teams, a tournament, a shootout and packs waitin
   for (const k of ['coins', 'copies', 'owned', 'enh', 'titles', 'ach', 'history', 'inv', 'bestXI']) assert.deepEqual(m[k], s[k], k);
   for (const k of ['lv', 'peak', 'used', 'cups', 'packs', 'run', 'pk', 'stat', 'bxd']) assert.deepEqual(m.league[k], s.league[k], `league.${k}`);
   assert.equal(m.league.tr, 852500);
-  assert.deepEqual([G.openTeamCount(m), G.cupRun(m).round, G.shootout(m).score, G.bestXIDay(m, now).left], [1, 2, [1, 1], 0]);
+  assert.deepEqual([G.openTeamCount(m), G.cupRun(m).round, G.shootout(m).score], [1, 2, [1, 1]]);
   assert.equal(G.playStadium(m, m.history[0].at, 's9', Math.random, now).reason, '승부차기를 먼저 끝내 주세요');
   const tr = m.league.tr;
   let seed = 5;
@@ -415,7 +415,7 @@ test('a tab that still runs an older build cannot lift a league, lose a rank or 
   assert.ok(L.titlesOf(back).includes('별 도감 박사'));
   // the note is no 공지: a new player's save has none, and it never grows
   assert.deepEqual(L.newSave().social.noticeSeen, []);
-  assert.equal(back.social.noticeSeen.length, 1);
+  assert.equal(back.social.noticeSeen.filter((x) => !/^gt1-/.test(x)).length, 1);   // (gt1-: the tickets, tests/tickets.test.js)
   L.markNoticesSeen(back, ['n-1']);
   assert.deepEqual([L.isNoticeSeen(back, 'n-1'), L.migrate(clone(back)).social.noticeSeen.filter((x) => /^ln22/.test(x)).length], [true, 1]);
   // a save of 2026-12-21 has no note: it is moved, whatever it holds
@@ -557,8 +557,7 @@ test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scal
   assert.deepEqual(off.prizes, [{ coins: 100000, trophies: 250 }, { coins: 200000, trophies: 500 }, { coins: 400000, trophies: 1000 }]);
 });
 
-test('베스트 VII: fifty stadium matches a day, counted with the day; a drafted team is not counted', () => {
-  assert.equal(T.BESTXI_DAY_MAX, 50);
+test('베스트 VII: no limit a day any more, every match one 쉬움 티켓 (tests/tickets.test.js); the runs at a tournament by the date', () => {
   const day1 = new Date(2026, 11, 21, 12, 0, 0);
   const day2 = new Date(2026, 11, 22, 0, 5, 0);
   // a save with a 베스트 VII: one finished draft
@@ -574,35 +573,13 @@ test('베스트 VII: fifty stadium matches a day, counted with the day; a drafte
   const bx = G.bestXITeam(s);
   assert.ok(bx && bx.bestxi, 'the save has a 베스트 VII');
   s.coins = 1e7;
-  assert.deepEqual(G.bestXIDay(s, day1), { max: 50, used: 0, left: 50 });
-  const first = T.STADIUMS[0].id;
-  let played = 0;
-  for (let k = 0; k < 50; k++) {
-    let r = G.playStadium(s, G.BESTXI_AT, first, Math.random, day1);
-    assert.equal(r.ok, true, `match ${k + 1}: ${r.reason || ''}`);
-    while (G.pendingMatch(s) && G.pendingMatch(s).pending) G.autoShootout(s, Math.random, day1);
-    played += 1;
-  }
-  assert.deepEqual(G.bestXIDay(s, day1), { max: 50, used: 50, left: 0 });
-  const coins = s.coins;
-  const no = G.playStadium(s, G.BESTXI_AT, first, Math.random, day1);
-  assert.deepEqual(no, { ok: false, reason: G.BESTXI_DAY_MSG });
-  assert.equal(s.coins, coins, 'a refused match costs nothing');
-  // the count is kept with the save, and the next day starts again
+  const first = T.STADIUMS[0].id, all = s.tk.e, match = (x, now) => { const r = G.playStadium(x, G.BESTXI_AT, first, Math.random, now); while (G.pendingMatch(x)) G.autoShootout(x, Math.random, now); return r; };
+  for (let k = 0; k < all; k++) assert.equal(match(s, day1).ok, true, `match ${k + 1}`);
+  const coins = s.coins, no = match(s, day1);
+  assert.deepEqual([no.ok, no.reason, no.ticket, s.coins, s.tk.e], [false, '쉬움 티켓이 없어요', 'e', coins, 0], 'a refused match costs nothing');
   const back = L.migrate(JSON.parse(JSON.stringify(s)));
-  assert.deepEqual(G.bestXIDay(back, day1), { max: 50, used: 50, left: 0 });
-  assert.deepEqual(G.bestXIDay(back, day2), { max: 50, used: 0, left: 50 });
-  assert.equal(G.playStadium(back, G.BESTXI_AT, first, Math.random, day2).ok, true);
-  assert.equal(G.bestXIDay(back, day2).used, 1);
-  // a device whose date is moved to and fro: every date has its fifty once, and nobody is locked out on another one
+  assert.equal(back.tk.e, 0);
   const day3 = new Date(2026, 11, 30, 9);
-  let more = 0;
-  for (let k = 0; k < 6; k++) for (const now of [day1, day2]) for (let i = 0; i < 20; i++) if (G.playStadium(back, G.BESTXI_AT, first, Math.random, now).ok) more += 1;
-  assert.equal(more, 49, 'what was left of the second day');
-  assert.deepEqual([day1, day2, day3].map((d) => G.bestXIDay(L.migrate(JSON.parse(JSON.stringify(back))), d).left), [0, 0, 50]);
-  for (let k = 0; k < 60; k++) assert.equal(G.playStadium(back, G.BESTXI_AT, first, Math.random, new Date(2027, 0, 1 + k, 12)).ok, true);
-  assert.equal(Object.keys(back.league.bxd.h).length, T.DAYS_KEPT, 'the book stays short');
-  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(back))).league.bxd, back.league.bxd);
   // the runs at a tournament are counted by the date in the same way
   const c = L.migrate(JSON.parse(JSON.stringify(s)));
   Object.assign(c.league, { lv: 3, peak: 3, tr: 2000000 });

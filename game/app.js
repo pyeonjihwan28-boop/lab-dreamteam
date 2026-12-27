@@ -23,6 +23,8 @@ import { startPresence } from './presence.js';
 import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { watchFaces } from './avatar.js';
 import { startUpdates } from './update.js';
+import * as TK from './tickets.js';
+import { ticketMessage, withTickets } from './ticket-view.js';
 import { VERSION } from './version.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
@@ -242,7 +244,7 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
 async function confirmDialog({ title = '확인', text = '', ok = '확인', cancel = '취소', danger = false } = {}) {
   const v = await dialog({
     title,
-    body: `<p class="dlg-text">${esc(text)}</p>`,
+    body: `<p class="dlg-text">${withTickets(text)}</p>`,
     actions: [
       { label: cancel, kind: 'ghost', value: false },
       { label: ok, kind: danger ? 'danger' : 'primary', value: true },
@@ -276,19 +278,19 @@ function raiseToasts() {
   }
 }
 
-function toast(text, { kind = 'info', icon: iconName } = {}) {
+function toast(text, { kind = 'info', icon: iconName, cls = '', more = '' } = {}) {   // more = HTML under the text (ticket-view.js)
   const el = $('#toasts');
   if (!el) return;
   const k = kind === 'good' || kind === 'bad' ? kind : 'info';
   const t = document.createElement('div');
-  t.className = `toast toast-${k}`;
+  t.className = `toast toast-${k}${cls ? ` ${cls}` : ''}`;
   const raw = iconName ? String(iconName).trim() : '';
   const glyph = raw ? (raw.startsWith('<') ? raw : ic(raw, 20)) : '';
-  t.innerHTML = `${glyph ? `<span class="toast-ic" aria-hidden="true">${glyph}</span>` : ''}<span class="toast-tx">${esc(text)}</span>`;
+  t.innerHTML = `${glyph ? `<span class="toast-ic" aria-hidden="true">${glyph}</span>` : ''}<span class="toast-tx">${esc(text)}${more}</span>`;
   raiseToasts();
   el.appendChild(t);
   while (el.children.length > 3) el.firstElementChild.remove();
-  const ttl = Math.min(5200, 2400 + String(text ?? '').length * 45);
+  const ttl = Math.min(5200, 2400 + String(text ?? '').length * 45 + (more ? 1200 : 0));
   setTimeout(() => {
     t.classList.add('is-out');
     setTimeout(() => {
@@ -734,10 +736,25 @@ function closeSeason() {
   } catch (err) { console.error('[shell] syncSeason', err); return false; }
 }
 
+// 티켓 (tickets.js, 2026-12-27): those of the day are given when the game opens, when the server has said which day it is, and before every commit (a game that is
+// open over midnight). A save from before the tickets is told once what has changed. true = the save changed.
+let toldTickets = false;
+function dayTickets() {
+  try {
+    const fresh = !toldTickets && TK.isFirst(save);
+    toldTickets = true;
+    if (fresh) ticketMessage(app, '이제 하루 50경기 제한이 없어요 · 티켓을 넣어 두었어요', save.tk);
+    const got = TK.daily(save, app.now());
+    if (got) ticketMessage(app, '오늘의 티켓', got);
+    return !!TK.again(save) || !!got || fresh;
+  } catch (err) { console.error('[shell] tickets', err); return false; }
+}
+
 function commit() {
   if (adopting) { refreshHeader(); return; } // only drawing what another tab stored: that writes nothing
   syncBestXI();
   closeSeason();
+  dayTickets();
   let fresh = [];
   try { fresh = takeNewCompletions(); } catch (err) { console.error('[shell] missions', err); }
   const mine = save;
@@ -1070,6 +1087,7 @@ function ctaState() {
 // '' with a pending result (no spins left) or a logic.js without a spin price.
 function ctaSubText() {
   if (save.lastResult || typeof L.spinCost !== 'function') return '';
+  if (!save.current && !TK.canDraft(save)) return '경기장에서 1경기 하면 드래프트 티켓 1장';
   const p = safe(() => L.spinCost(save), null);
   const cost = Math.round(Number(p && p.cost));
   if (!(cost > 0)) return '';
@@ -1423,6 +1441,7 @@ async function boot(d) {
   // then a draft in progress or a waiting result opened first). The 플레이 button says 이어하기 or 결과 보기 and
   // leads back: nothing of the draft is lost.
   go('lobby');
+  if (dayTickets()) commit();
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
@@ -1437,6 +1456,7 @@ async function boot(d) {
       win: window,
       canReload,
       onNotice: (text) => toast(text, { kind: 'info', icon: 'info' }),
+      onTime: (ms) => { TK.setTruth(ms); if (dayTickets()) commit(); },
     });
     updates.check({ boot: true }).catch(() => {});
   } catch (err) {

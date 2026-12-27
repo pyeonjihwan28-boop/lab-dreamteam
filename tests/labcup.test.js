@@ -48,7 +48,7 @@ test('a run: three group matches against three other labs, then play-offs until 
       v = G.labCup(s);
       assert.equal(v.done, r.labcup.done);
     }
-    assert.ok(played >= 3 && played <= 6, `${played} matches`); assert.equal(G.bestXIDay(s, NOW).used, played); assert.equal(v.won, won);
+    assert.ok(played >= 3 && played <= 6, `${played} matches`); assert.equal(v.won, won);
     assert.ok(v.place >= 1 && v.place <= 4); places[v.place] += 1; if (v.place === 1) champs += 1;
     // the place fits the table: who was first after the group plays only the final
     assert.equal(v.table.reduce((a, t) => a + t.p, 0), 12);
@@ -58,13 +58,15 @@ test('a run: three group matches against three other labs, then play-offs until 
   assert.ok(champs >= 4 && champs <= 30, `${champs} of 40 runs won: ${places}`);
 });
 
-test('the fifty a day hold here too', () => {
+test('a run costs one 쉬움 티켓 as it begins, its matches none; without one it does not begin (2026-12-27: before, every match was one of the fifty a day)', () => {
   const s = player(), rng = rngOf(7);
+  s.tk = { ...s.tk, e: 1, n: 5, h: 5, d: 9 };
+  assert.equal(G.labCupOffer(s, NOW).ticket, true);
   assert.equal(G.startLabCup(s, rng, NOW).ok, true);
-  const day = G.bestXIDay(s, NOW);
-  s.league.bxd = { d: L.todayKey(NOW), n: day.max };
-  if (G.bestXIDay(s, NOW).left === 0) { assert.equal(G.playLabCup(s, rng, NOW).ok, false); assert.equal(G.labCup(s).next.stage, 'group'); }
-  else assert.fail('the day count is not kept in league.bxd');
+  assert.deepEqual([s.tk.e, s.tk.n, s.tk.h], [0, 5, 5]);
+  while (!G.labCup(s).done) assert.equal(G.playLabCup(s, rng, NOW).ok, true);
+  const coins = s.coins, no = G.startLabCup(s, rng, NOW);
+  assert.deepEqual([no.ok, no.reason, no.ticket, s.coins, G.labCupOffer(s, NOW).ticket], [false, '쉬움 티켓이 없어요', 'e', coins, false]);
 });
 
 console.log(`\nlabcup.test: ${n - bad}/${n} passed`);

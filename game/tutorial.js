@@ -38,7 +38,7 @@ export const TUTORIAL_STEPS = Object.freeze([
       '승리: 상금 코인, 트로피, 승리 팩 · 무승부: 입장료 반환',
       '트로피가 쌓이면 더 높은 리그, 경기장, 토너먼트 개방',
     ]),
-    tip: '패배: 입장료와 트로피 손실 · 경기장별 추천 오버롤을 보고 선택',
+    tip: '패배: 입장료와 트로피 손실 · 추천 오버롤을 보고 경기장과 난이도 선택',
   }),
   Object.freeze({
     id: 'album', title: '도감과 강화', en: 'ALBUM', scene: 'enhance',
@@ -52,7 +52,7 @@ export const TUTORIAL_STEPS = Object.freeze([
     id: 'bestxi', title: '베스트 VII 자동 편성', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
       '도감에서 가장 강한 카드로 자동 편성',
-      '경기장 출전은 하루 50경기 · 온라인 대전은 횟수 제한 없음',
+      '경기장 출전은 난이도 티켓 1장 · 온라인 대전은 티켓 없이',
     ]),
     tip: '선수를 눌러 직접 교체 · 자동 편성으로 복귀 가능',
   }),

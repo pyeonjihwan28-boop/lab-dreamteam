@@ -4,7 +4,7 @@
 // until then they believe what they saw last: the ball at that man's foot, or on the way it was on. So nobody answers a key.
 
 import { DT, FIELD, N, T, sgnOf } from './live-base.js';
-import { MINDS } from './live-tactics.js';
+import { MATES, MINDS } from './live-tactics.js';
 
 /** So many turns of the ball are remembered (more than fall into one reaction). */
 const TURNS = 6;
@@ -35,8 +35,8 @@ export function watch(st) {
   if (l.length > TURNS) l.shift();
 }
 
-/** How a side thinks: the computer's by its level, the team-mates of somebody who plays by hand as well as anybody can. */
-export const mindOf = (st, side) => MINDS[st.ai[side] ? st.lv : MINDS.length - 1];
+/** How a side thinks: the computer's by its level, the team-mates of somebody who plays by hand always the same (MATES). */
+export const mindOf = (st, side) => (st.ai[side] ? MINDS[st.lv] : MATES);
 
 /** In how many ticks a side notices turn e of the ball: what its own man did a little sooner than what an opponent did. */
 function lagOf(st, side, e) {

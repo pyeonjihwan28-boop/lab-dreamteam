@@ -3,6 +3,8 @@
 
 import { TIERS, LAB } from './data.js';
 import * as logic from './logic.js';
+import * as TK from './tickets.js';
+import { gotTicketsHTML, ticketChances } from './ticket-view.js';
 import * as art from './art.js';
 import * as ui from './components.js';
 import * as league from './league.js';
@@ -272,7 +274,7 @@ const FLOURISH = { star: '스타!', leg: '레전드!' };
  * there the "×N" sticker (its copies after this pack) once it is face up. open = the id of a card that had its entrance just now
  * (walkout.js): it lies face up from the start, and nothing is celebrated a second time.
  */
-function revealDialog(app, { title, en, items, summary, actions, open = null }) {
+function revealDialog(app, { title, en, items, summary, actions, open = null, tickets = null }) {
   const db = app.db;
   const fast = isFast(app);
   const cards = items.map((it) => db.byId[it.id]).filter(Boolean);
@@ -296,7 +298,7 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
         <p class="mt-reveal-note ${it.isNew ? 'is-new' : 'is-dup'}">${esc(it.note)}</p>
       </div>`;
   }).join('')}</div>
-    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>`;
+    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>${tickets ? `<p class="mt-reveal-sum tk-row is-mid">${gotTicketsHTML(tickets, 132)}</p>` : ''}`;
 
   const slots = [...node.querySelectorAll('.mt-reveal-slot')];
   const flipOf = (slot) => slot.querySelector('.flip') || slot.firstElementChild;
@@ -378,6 +380,7 @@ function packReveal(app, res, itemId) {
       return { id: p.id, isNew: !!p.isNew, copies, note: p.stars ? `★${p.stars} 강화 카드 · ${base}` : base };
     }),
     summary,
+    tickets: res.tickets,
     actions,
     open: came,
   });
@@ -400,7 +403,7 @@ function winPackModal(app, res) {
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
-    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
+    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>${res.tickets ? `<p class="dlg-text tk-row is-mid">${gotTicketsHTML(res.tickets, 132)}</p>` : ''}`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();
@@ -465,6 +468,12 @@ function codesModal(app) {
 }
 
 /** "강화 카드: ★1 3% · ..." under a pack's odds (pillar P3: no hidden odds); '' where packs give none. */
+/** The 티켓 that come on top of the cards, with their chances (tickets.js). */
+function packTicketsLine(grade) {
+  const own = ticketChances(TK.T.shop), won = ticketChances(TK.T.pack[grade]);
+  return own ? `<p class="mt-odds-desc mt-pkstars" id="mt-pktickets"><b>상점 팩</b> · ${own}<br><b>승리 팩, 토너먼트 팩</b> · ${won}</p>` : '';
+}
+
 function packStarsLine() {
   const odds = Array.isArray(logic.PACK_STAR_ODDS) ? logic.PACK_STAR_ODDS : [];
   if (!odds.length) return '';
@@ -495,6 +504,7 @@ function oddsModal(app, mode = 'base') {
     <p class="mt-odds-desc" id="mt-odds-desc"></p>
     <ul class="mt-odds-bars" id="mt-odds-bars" aria-live="polite"></ul>
     <div class="mt-odds-lg" id="mt-odds-lg" hidden></div>
+    ${TK.ON ? `<p class="mt-odds-desc" id="mt-odds-tk">${ticketChances(TK.T.find)} · 드래프트를 끝낼\u00a0때</p>` : ''}
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];
@@ -622,7 +632,7 @@ function packOddsModal(app, grade = 1) {
       : '<b class="mt-pkodds-p is-zero" aria-hidden="true">–</b><span class="mt-sr">0%</span>');
     body.innerHTML = `
       <p class="mt-odds-desc mt-pkodds-desc"><b>${esc(it.name)}</b> · ${coin(it.price)}<br>${esc(it.desc)}</p>
-      ${packStarsLine()}
+      ${packStarsLine()}${packTicketsLine(cur)}
       <table class="mt-pkodds-t">
         <caption class="mt-sr">${esc(it.name)} 등급별 확률</caption>
         <thead><tr><th scope="col">등급</th><th scope="col">확정 1장</th><th scope="col">나머지 2장</th></tr></thead>

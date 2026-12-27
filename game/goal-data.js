@@ -104,7 +104,7 @@ export const WEEK_DEFS = freeze([
   { id: 'gnd', kind: 'other', say: () => '도장 없는 경기장에서 1승', n: 1, unit: '승', go: 'stadium', hit: won((ev) => ev.first), fits: (w) => w.size > 0 && w.newGround },
   { id: 'hd1', kind: 'other', say: () => '직접 조작 연습 1경기', n: 1, unit: '경기', go: 'practice', hit: hand(always), fits: (w) => w.hand === 0 },
   { id: 'hw2', kind: 'other', say: () => '보통 이상 연습 2승', n: 2, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 1), fits: (w) => w.hand >= 1 && w.handWins >= 1 && w.hardWins < 1 },
-  { id: 'hh1', kind: 'other', say: () => '어려움 연습 1승', n: 1, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 2), fits: (w) => w.midWins >= 2 || w.hardWins >= 1 },
+  { id: 'hh1', kind: 'other', say: () => '어려움 연습 1승', n: 1, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 2), fits: (w) => w.hardWins >= 1 },   // (어려움 is far from 보통 since 2026-12-27: only for who has won there)
 ]);
 export const WEEK_KINDS = freeze([{ id: 'match', name: '경기' }, { id: 'team', name: '팀' }, { id: 'other', name: '색다르게' }]);
 const WEEK_BY_ID = Object.fromEntries(WEEK_DEFS.map((d) => [d.id, d]));

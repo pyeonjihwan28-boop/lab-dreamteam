@@ -9,8 +9,8 @@ function test(name, fn) { try { fn(); n += 1; console.log(`ok   ${name}`); } cat
 const T = 20814, byId = buildDB().byId, clone = (x) => JSON.parse(JSON.stringify(x));
 let ids = 0;
 /** A match of `save` against `uid`: the scores as they come, then the end ('full') or not. */
-function play(save, uid, [a, b], { minute = 90, end = 'full', day = T, card = '', power = [103, 108] } = {}) {
-  const run = A.beginAway(save, { id: `run${1000 + (ids += 1)}`, uid, day, power });
+function play(save, uid, [a, b], { minute = 90, end = 'full', day = T, card = '', power = [103, 108], level } = {}) {
+  const run = A.beginAway(save, { id: `run${1000 + (ids += 1)}`, uid, day, power, level });
   A.noteAway(save, run, { score: [a, b], minute, card });
   return end === 'full' ? A.finishAway(save, run, { score: [a, b], card }, day) : A.leaveAway(save, day);
 }
@@ -119,6 +119,21 @@ test('the words: no mocking, no score from three goals on, the particle after th
   assert.equal(say([0, 1], { minute: 63, end: 'leave' }), '내 팀이 63분까지 앞섰어요');
   assert.equal(say([1, 0], {}, [2, 0, 1]), '하준 님과 3판 · 내 팀 2승 1패');
   assert.equal(A.scoreRo(3, 3), '3 : 3으로'); assert.equal(A.scoreRo(2, 10), '2 : 10으로'); assert.equal(A.scoreRo(0, 6), '0 : 6으로'); assert.equal(A.scoreRo(5, 4), '5 : 4로');
+});
+
+test('난이도: it goes with the result and is said there; 보통 has no word; what is missing or invented is 보통', () => {
+  const he = L.newSave(); play(he, 'me', [2, 1], { level: 0 }); play(he, 'other', [1, 0]);
+  const sh = A.sharedAway(he, T); assert.deepEqual([sh.vs, sh.vl], [['other', 'me'], [1, 0]]); assert.ok(sh.vm.every((x) => x.split('|').length === 7), 'the lines are those of before');
+  const read = (vl) => A.readAway(sh.vm, 'me', T, byId, vl).l;
+  assert.equal(read(sh.vl), 0); assert.equal(read([1, 2]), 2);
+  for (const x of [undefined, null, 'x', {}, [], [0], [1, 1], [1, 3], [1, -1], [1, '0'], [1, null], [1, '<b>']]) assert.equal(read(x), undefined, JSON.stringify(x));
+  assert.deepEqual(A.normalizeAway(clone(he.away)), he.away, 'a stored one comes back the same');
+  for (const l of [1, 3, '0', null, 'easy']) assert.ok(!('l' in A.normalizeAway({ out: [{ ...he.away.out[1], l }] }).out[0]));
+  const say = (score, level, o = {}, more = null) => { const s = L.newSave(); play(s, 'me', score, { ...o, level }); const x = A.sharedAway(s, T), l = A.readAway(x.vm, 'me', T, byId, x.vl); return A.newsText(l, more || l.w, '나래 님', l.card ? byId[l.card].name : ''); };
+  assert.equal(say([2, 1], 0), '나래 님이 쉬움에서 2 : 1로 이겼어요'); assert.equal(say([4, 1], 0), '나래 님이 쉬움에서 이겼어요'); assert.equal(say([1, 1], 0), '나래 님과 쉬움에서 1 : 1로 비겼어요');
+  assert.equal(say([1, 2], 2), '내 팀이 어려움에서 2 : 1로 이겼어요'); assert.equal(say([0, 1], 0, { minute: 63, end: 'leave' }), '내 팀이 쉬움에서 63분까지 앞섰어요');
+  assert.equal(say([1, 0], 2, {}, [2, 0, 1]), '나래 님과 3판 · 내 팀 2승 1패 · 마지막은 어려움'); assert.equal(say([2, 1], 1), '나래 님이 2 : 1로 이겼어요');
+  play(he, 'me', [0, 0]); assert.equal(he.away.out[0].l, undefined, 'the line speaks of the last match');
 });
 
 test('the card that scored most', () => {

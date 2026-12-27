@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import './coin-legacy.js'; // before the game's modules: this file's amounts of coins are the first ones (COIN_SCALE 1)
 import { readFileSync } from 'node:fs';
 import * as D from '../game/data.js';
+import * as TK from '../game/tickets.js';
 import * as L from '../game/logic.js';
 import * as S from '../game/sim.js'; // the cup's save-level functions (sim.js imports logic.js, never the reverse)
 import { createStore } from '../game/store.js';
@@ -197,6 +198,8 @@ const NEW_METRICS = {
   enhTries: 0, enhWins: 0,
 };
 
+const TICKET_DAY = Math.floor(Date.UTC(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate()) / 86400000);
+
 test('newSave is the SPEC starting save', () => {
   assert.equal(L.SAVE_VERSION, 1);
   const s = L.newSave(TODAY);
@@ -226,10 +229,11 @@ test('newSave is the SPEC starting save', () => {
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list
     goals: { lab: {}, fm: {}, gr: {}, cup: {}, hand: { w: {}, last: '', done: 0 }, week: null }, // 감독 수첩, 이번 주 도전 (2026-12-23; tests/goals.test.js)
     day: { v: 1, run: null, got: [], n: 0, top: 0, seen: 0, met: 0 }, // 오늘의 드래프트 (2026-12-26; tests/day-rules.test.js)
-    away: { v: 1, out: [], run: null, seen: {}, fin: [] }, // 한 판 against somebody who is not there (2026-12-27; tests/away.test.js), the last key
+    away: { v: 1, out: [], run: null, seen: {}, fin: [] }, // 한 판 against somebody who is not there (2026-12-27; tests/away.test.js)
+    tk: { e: 70, n: 4, h: 2, d: 8, day: TICKET_DAY, o: 1, a: 0, m: 0, w: 0, c: 0, b: 0 }, // 티켓 (2026-12-27; tests/tickets.test.js), the last key
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
-    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals', 'day', 'away'], 'key order (byte-identical round trips)');
+    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals', 'day', 'away', 'tk'], 'key order (byte-identical round trips)');
   assert.deepEqual(Object.keys(s.inv), ['reroll', 'charm', 'mom', 'pick']);
   assert.equal('vault' in s, false, 'the 영구 소유 vault is gone: the 도감 is the permanent collection');
   assert.equal(L.newSave().settings.formation, D.DEFAULT_FORMATION);
@@ -753,6 +757,7 @@ test('3,000 bot drafts over all formations and modes: valid rolls, no soft-lock,
         if (got[0]) SIM.repeats.offeredCard += 1;
         if (got[1]) SIM.repeats.offeredPerson += 1;
       };
+      TK.give(save, { d: 1 });   // (a draft costs a 드래프트 티켓 since 2026-12-27: tests/tickets.test.js; what is tested here are the rolls)
       for (let r = 0; r < 7; r++) {
         const useMom = r === momRound;
         const tickets = save.inv.mom;
@@ -1245,7 +1250,7 @@ test('free spins over a whole draft: a draft from 0 coins finishes, nothing is s
   assert.equal(z.coins, r.total, 'the reward is paid in full');
   assert.equal(z.stats.coinsEarned, earned + r.total);
   assert.equal(z.metrics.spinCoins, 0);
-  assert.equal(Object.keys(r).at(-1), 'spinSpent', 'the key stays last');
+  assert.equal(Object.keys(r).filter((k) => k !== 'tickets').at(-1), 'spinSpent', 'the key stays last (but for the 티켓 a draft may bring)');
   byteSame(L.migrate(clone(z)), z, 'a reload with the result');
   byteSame(L.importCode(L.exportCode(z)), z, 'a backup code with the result');
   const pk = L.penalty(z, 1, seq(0), TODAY); // the keeper dives left, the shot goes down the middle
@@ -1896,7 +1901,7 @@ test('카드 팩 5종 (루키 팩 ~ 레전드 팩): 3 different cards, the guara
     for (let k = 0; k < N; k++) {
       const before = { coins: s.coins, total: L.totalCopies(s), owned: L.ownedCount(s), copies: copiesMap(s) };
       const r = L.buy(s, id, rng, TODAY);
-      assert.deepEqual(Object.keys(r), ['ok', 'pack', 'grade'], 'no refund field any more');
+      assert.deepEqual(Object.keys(r).filter((k) => k !== 'tickets'), ['ok', 'pack', 'grade'], 'no refund field any more');   // (tickets: now and then one on top, tests/tickets.test.js)
       assert.deepEqual([r.ok, r.grade, r.pack.length], [true, g, 3]);
       const ids = r.pack.map((p) => p.id);
       assert.equal(new Set(ids).size, 3, 'a pack never holds the same card twice');
@@ -4082,10 +4087,11 @@ test('migrate: garbage and partial saves', () => {
     metrics: NEW_METRICS,
     trade: { v: 1, entries: [] },
     league: L.newSave().league, // 경기장 리그: a save without it starts a fresh league
-    social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정: a save without it starts with no name and no friends
+    social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [m.social.noticeSeen[0]] }, // 계정: a save without it starts with no name and no friends (the one id: its tickets, noted)
     goals: L.newSave().goals, // 감독 수첩: a save without it starts counting now
     day: L.newSave().day, // 오늘의 드래프트: an old save begins with none
     away: L.newSave().away, // 한 판: the same
+    tk: { ...L.newSave().tk, e: 100, n: 7, h: 3, d: 23 }, // 티켓: what a save from before them begins with
   });
   byteSame(L.migrate(clone(m)), m, 'a migrated save migrates to itself, byte for byte');
   assert.deepEqual(Object.keys(m), Object.keys(L.newSave()), 'the same key order as newSave');
@@ -6275,12 +6281,13 @@ if (failed) process.exitCode = 1;
   assert.ok(!('shake' in L.migrate({ settings: { shake: 'false' } }).settings), 'only a real false is kept');
 }
 
-// 전술과 연습 난이도 (2026-12-23): kept only while they are not the usual ones, so a save of before stays letter by letter as it was
+// 전술과 연습 난이도 (2026-12-23): the plan is kept only while it is not the usual one, so a save of before stays letter by letter as it was; the level
+// from its first choice on (2026-12-27: 연습 begins on 쉬움 now, so 보통 is a choice like the others)
 {
   const s = L.newSave(1);
   assert.ok(!('plan' in s.settings) && !('level' in s.settings), 'a new save says nothing of them');
-  assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [121, 'normal'], 'an even plan against an ordinary computer');
-  for (const x of [undefined, null, {}, { settings: null }]) assert.deepEqual([L.settingPlan(x), L.settingLevel(x)], [121, 'normal']);
+  assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [121, 'easy'], 'an even plan against the easy computer');
+  for (const x of [undefined, null, {}, { settings: null }]) assert.deepEqual([L.settingPlan(x), L.settingLevel(x)], [121, 'easy']);
   const old = JSON.stringify(L.migrate(JSON.parse(JSON.stringify(s))));
   assert.ok(L.setSetting(s, 'plan', 190) && L.setSetting(s, 'level', 'hard'));
   const back = L.migrate(JSON.parse(JSON.stringify(s)));
@@ -6288,6 +6295,7 @@ if (failed) process.exitCode = 1;
   for (const [k, v] of [['plan', -1], ['plan', 243], ['plan', 1.5], ['plan', '7'], ['plan', true], ['level', 'x'], ['level', 1], ['level', '__proto__']]) assert.equal(L.setSetting(s, k, v), false, `${k} ${v}`);
   assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [190, 'hard']);
   assert.ok(L.setSetting(s, 'plan', 121) && L.setSetting(s, 'level', 'normal'));
+  assert.equal(L.migrate(JSON.parse(JSON.stringify(s))).settings.level, 'normal'); delete s.settings.level;
   assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(s)))), old, 'back to the usual ones: nothing is left of them');
   for (const bad of [{ plan: '190', level: 'boss' }, { plan: 999, level: {} }, { plan: null, level: null }]) { const m = L.migrate({ settings: bad }); assert.ok(!('plan' in m.settings) && !('level' in m.settings)); }
 }

@@ -67,7 +67,7 @@ test('이번 주 도전: every goal has its id for good, a kind, words that fit,
   // three different kinds, whoever it is and whichever week; for each goal there is somebody who gets it
   const seen = new Set(), with_ = (s, f) => { f(s); return s; };
   const people = [L.newSave(), player(1), player(2), player(3), player(4), player(5), with_(player(5), (s) => { s.league.stat.w = 900; s.goals.hand.w = { easy: 1 }; s.goals.hand.last = 'ek'; s.settings.formation = s.bestXI.formation = '231'; }),
-    with_(player(4), (s) => { s.goals.hand.w = { normal: 3 }; s.goals.hand.last = 'nk'; s.settings.formation = s.bestXI.formation = '222'; for (const l of LABS) s.goals.lab[l.code] = 9; delete s.goals.lab.PP; }),
+    with_(player(4), (s) => { s.goals.hand.w = { normal: 3, hard: 1 }; s.goals.hand.last = 'nk'; s.settings.formation = s.bestXI.formation = '222'; for (const l of LABS) s.goals.lab[l.code] = 9; delete s.goals.lab.PP; }),
     with_(player(3), (s) => { for (const c of DB.cards.slice(0, 5)) s.copies[c.id] = 9; }), ...['231', '222'].map((f) => with_(player(3), (s) => { for (const o of FORMATION_IDS) if (o !== f) s.goals.fm[o] = 5; })),
     ...[82, 84, 86, 88].map((rating) => with_(player(3), (s) => { s.history = [{ rating }, { rating }]; })), ...LABS.map((l) => with_(player(3), (s) => { for (const o of LABS) s.goals.lab[o.code] = o === l ? 0 : 5; for (const f of FORMATION_IDS) s.goals.fm[f] = f === '312' ? 0 : 5; }))];
   for (const p of people) for (let k = 0; k < 120; k++) {
@@ -345,7 +345,7 @@ test('연습: a match that was played to its end counts, one that was left does 
   const s = player();
   for (const reason of ['quit', 'left', 'lost', '']) assert.deepEqual([R.noteHand(s, end('easy', 5, 0, { reason }), WED).counted, s.goals.hand], [false, { w: {}, last: '', done: 0 }]);
   const r = R.noteHand(s, end('easy', 2, 1), WED);
-  assert.deepEqual([r.counted, s.goals.hand.w, s.goals.hand.last, r.news.map((n) => n.text)], [true, { easy: 1 }, 'ek', ['연습 과제 2개', '연습 경기 승리', '도움 받은 골로 승리']]);
+  assert.deepEqual([r.counted, s.goals.hand.w, s.goals.hand.last, r.news.map((n) => n.text)], [true, { easy: 1 }, 'ek', ['연습 과제 2개', '연습 과제 · 연습 경기 승리', '연습 과제 · 도움 받은 골로 승리']]);
   assert.deepEqual(r.task, { id: 'mid', text: '보통 승리', no: 3, of: 12, done: 2 });
   assert.ok(r.facts.length >= 1 && r.facts[0].good && r.tip === null, 'with what went well');
   // the same result handed in again (a screen that is drawn twice) books nothing

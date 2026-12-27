@@ -20,11 +20,14 @@
 import { LAB, FORMATIONS, hashStr } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
-import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD, CUP_DAY_STEP, trophyText, trophyChange } from './league-data.js';
+import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD, CUP_DAY_STEP, LEVEL_NAMES, trophyText, trophyChange } from './league-data.js';
+import { LEVELS } from './live-tactics.js';
 import { friendLabel } from './hub.js';
 import { accountHTML, avatarHTML } from './avatar.js';
 import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
+import * as TK from './tickets.js';
+import { ticketsHTML, gotTicketsHTML, ticketCellHTML, ticketIcon, withTickets } from './ticket-view.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes } from './highlight.js';
 import { createReel } from './view/reel.js';
@@ -103,11 +106,10 @@ function leagueHTML(info, ssn = null) {
 }
 
 /** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). cup = on the 토너먼트 tab. */
-function teamHTML(teams, at, run, bxDay = null, cup = false) {
-  // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 15경기", or no limit
-  // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the fifteen are played
-  const bxDayText = () => (bxDay && Number.isFinite(bxDay.max)
-    ? `<span class="st-bxday${bxDay.left <= 0 ? ' is-out' : ''}" id="st-bxday">오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기</span>`
+function teamHTML(teams, at, run, save = null, cup = false) {
+  // where its matches cost 티켓 (tickets.js; `save` is given there): how many of each kind there are, in the place of the count of a day that ended with them
+  const bxDayText = () => (save
+    ? `<span class="st-tk" id="st-tk">${ticketsHTML(save)}</span>`
     : `출전 무제한${cup && CUP_DAY_STEP ? ` · 같은 날 다시 참가하면 상대 전력 +${CUP_DAY_STEP}` : ''}`);
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
@@ -126,7 +128,7 @@ function teamHTML(teams, at, run, bxDay = null, cup = false) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label).replace(/ · 평점 .*$/, '<span class="st-team-rt">$&</span>')}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b><i class="st-dot"> · </i>${bxDayText()}${G.BESTXI_HALVES ? ` · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}` : ''}</span>
+        <span id="st-team-note"><span class="st-pw">경기력 <b class="num">${esc(cur.power)}</b></span><i class="st-dot"> · </i>${bxDayText()}${G.BESTXI_HALVES ? ` · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}` : ''}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -164,13 +166,27 @@ function recHTML(def, power, odds = null) {
 function oppHTML({ lo, hi, up }) {
   return `<div class="st-opp${up ? ' is-up' : ''}"><dt>상대 전력</dt><dd><b class="num">${esc(lo === hi ? lo : `${lo}~${hi}`)}</b>${up ? '<small>내 팀에 맞춰 상승</small>' : ''}</dd></div>`;
 }
+/**
+ * 난이도 (2026-12-27, the owner's "쉬움, 보통, 어려움 있게 … 각 경기장별로 다 있게"): a row of three in the shape of the game's other choices. The one chosen there
+ * last is on (logic.js groundLevel), with `save` the number of its 티켓 stands beside it; another one changes the numbers of the card at once, 출전 stays one press. `rows` = [{ v, name }].
+ */
+const levelsHTML = (rows, on, act, id = '', save = null) => `<div class="seg st-lv" role="group" aria-label="난이도">${rows.map((x) => `<button type="button" data-act="${act}"${id ? ` data-id="${esc(id)}"` : ''} data-v="${esc(x.v)}" aria-pressed="${x.v === on}">${esc(x.name)}${save ? ticketNo(save, x.v) : ''}</button>`).join('')}</div>`;
+/** The tickets of a 난이도 on its button, where a match costs one. */
+const ticketNo = (save, v) => { const n = TK.count(save, TK.kindOf(v)); return `${ticketIcon(TK.kindOf(v), 14)}<small class="num${n ? '' : ' is-out'}"><span class="sr-only">티켓 </span>${TK.shown(n)}</small>`; };
+const GROUND_ROWS = LEVEL_NAMES.map((name, v) => ({ v, name }));
+const HAND_ROWS = LEVELS.map((l) => ({ v: l.id, name: l.name }));
 /** Over a button that nobody can press without a team: why, and the way out of it. */
 const NO_TEAM = '<button type="button" class="st-lock st-noteam" data-act="draft"><span>팀이 없어요 · <u>드래프트하러 가기</u></span></button>';
 /** The 출전 button of a stadium / special, or why it cannot be pressed. */
-function goHTML(s, hasTeam) {
+function goHTML(s, hasTeam, save = null) {
   if (!s.open) return `<p class="st-lock">${ic('lock', 18)}<span>${esc(s.lockText)}</span></p>`;
   const fee = s.free ? '무료' : coinHTML(s.fee);
   if (!hasTeam) return `${NO_TEAM}<button type="button" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
+  if (save && !TK.canPlay(save, s.level || 0)) {   // none of this 난이도: where they come from, and what can be played now
+    const k = TK.kindOf(s.level), why = s.level ? `<p class="st-notk">${ticketIcon(k, 16)}<span><span class="sr-only">${esc(TK.NAME[k])} </span>없음 · ${esc(TK.sources(k))}</span></p>` : '';
+    return why + (s.level && TK.canPlay(save, 0) ? `<button type="button" class="btn btn-primary st-go" data-act="lv" data-id="${esc(s.id)}" data-v="0"><span>쉬움으로 하기</span></button>`
+      : `<button type="button" class="btn btn-primary st-go" data-act="draft"><span>${withTickets(`드래프트하고 쉬움 티켓 ${TK.T.draft.e}장 받기`, 17)}</span></button>`);
+  }
   if (!s.canPay) return `<button type="button" class="btn st-go" disabled><span>코인 부족</span><i aria-hidden="true">·</i>${fee}</button>`;
   return `<button type="button" class="btn btn-primary st-go" data-act="play" data-id="${esc(s.id)}"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
 }
@@ -184,11 +200,13 @@ export function listOrder(list) {
   return list.map((s, i) => ({ s, i })).sort((a, b) => kind(a.s) - kind(b.s) || (a.s.open ? b.s.lv - a.s.lv : a.s.lv - b.s.lv) || a.i - b.i).map((x) => x.s);
 }
 
+/** Under 20 % the question before a match says so once. */
+const HARD = (win) => (win < 20 ? '. 지금 팀으로는 이기기 어려워요' : '');
 /** 입장료 as a line of its own: only where the 출전 button does not say it (a locked one, a free entry). */
 const feeRow = (s) => (s.open && !s.free ? '' : `<div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>`);
 
 /** mine = { power, odds, opp } of the chosen team there (Screen.draw). */
-function stadiumCardHTML(s, hasTeam, half, mine) {
+function stadiumCardHTML(s, hasTeam, half, mine, save = null) {
   const lg = LEAGUES[s.lv - 1];
   return `<article class="st-card" data-id="${esc(s.id)}" aria-label="${esc(`${s.name}, ${lg.name}`)}">
     <div class="st-card-art" aria-hidden="true">${stadiumArtSVG(s.art)}<span class="st-card-lv">${leagueBadgeSVG(s.lv, { size: 34 })}</span></div>
@@ -201,7 +219,8 @@ function stadiumCardHTML(s, hasTeam, half, mine) {
         ${oppHTML(mine.opp)}
         ${recHTML(s, mine.power, mine.odds)}
       </dl>
-      ${goHTML(s, hasTeam)}
+      ${levelsHTML(GROUND_ROWS, s.level || 0, 'lv', s.id, save)}
+      ${goHTML(s, hasTeam, save)}
     </div>
   </article>`;
 }
@@ -222,7 +241,7 @@ function lockedCardHTML(s, half, mine) {
   </article>`;
 }
 
-function specialHTML(sp, hasTeam, half, mine) {
+function specialHTML(sp, hasTeam, half, mine, save = null) {
   const lg = LEAGUES[sp.lv - 1];
   return `<article class="st-card st-sp${sp.open ? '' : ' is-locked'}" data-id="${esc(sp.id)}" aria-label="${esc(`스페셜 경기장 ${sp.name}`)}">
     <div class="st-card-art" aria-hidden="true">${stadiumArtSVG(sp.art)}<span class="st-card-lv">${leagueBadgeSVG(sp.lv, { size: 34 })}</span></div>
@@ -237,7 +256,8 @@ function specialHTML(sp, hasTeam, half, mine) {
         ${oppHTML(mine.opp)}
         ${recHTML(sp, mine.power, mine.odds)}
       </dl>
-      ${goHTML(sp, hasTeam)}
+      ${sp.open ? levelsHTML(GROUND_ROWS, sp.level || 0, 'lv', sp.id, save) : ''}
+      ${goHTML(sp, hasTeam, save)}
     </div>
   </article>
   <p class="st-sp-next">다음 스페셜: <b>${esc(sp.next.name)}</b> (${esc(sp.next.twistName)} · ${esc(LEAGUES[sp.next.lv - 1].name)}부터)</p>`;
@@ -263,12 +283,12 @@ function offerPicHTML(o, byId) {
 }
 
 /** A cup's three rewards in round order; the 트로피 are what winning that round adds (o.gain), as its result says. */
-function offersHTML(offers, won = -1, byId = null) {
+function offersHTML(offers, won = -1, byId = null, cupId = '', had = false) {
   return `<ol class="st-offers">${offers.map((o, i) => `<li class="${i < won ? 'is-won' : ''}">
       <span class="st-of-rd">${esc(CUP_ROUNDS[i])} 승리</span>
       ${offerPicHTML(o, byId)}
       <span class="st-of-tx">${esc(o.text)}</span>
-      <span class="st-of-mile">${trophyHTML(o.gain, '+')}</span>
+      <span class="st-of-mile">${trophyHTML(o.gain, '+')}${i === CUP_ROUNDS.length - 1 && TK.ON && TK.T.cup[cupId] ? ticketCellHTML(TK.T.cup[cupId], had) : ''}</span>
     </li>`).join('')}</ol>`;
 }
 
@@ -290,17 +310,18 @@ function cupCardHTML(c, hasTeam, anyRun, byId, power = null, win = null) {
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
     <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span>${win === null ? '' : ` · <span class="st-odds-in">내 팀 우승 확률 <b class="num">${esc(win)}%</b></span>`}${cupAgain(c) ? ` · <span class="st-cup-up">${esc(cupAgain(c))}</span>` : ''}</p>
-    ${offersHTML(c.offers, -1, byId)}
+    ${offersHTML(c.offers, -1, byId, c.id, c.had)}
+    ${c.open && !c.running ? levelsHTML(GROUND_ROWS, c.level || 0, 'lv', c.id) : ''}
     ${go}
   </article>`;
 }
 
-function runHTML(run, byId) {
+function runHTML(run, byId, had = false) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   return `<section class="st-run" aria-label="진행 중인 토너먼트">
-    <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
+    <div class="sec-head"><h2>${esc(G.placeName(run.def))}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
-    ${offersHTML(run.offers, run.won, byId)}
+    ${offersHTML(run.offers, run.won, byId, run.def.id, had)}
     <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
@@ -313,24 +334,24 @@ const LC_PLACE = ['', '우승', '준우승', '3위', '4위'];
 function labCupHTML(run, offer) {
   const prizes = `<ul class="st-lc-prizes"><li><span>예선 승리</span>${coinHTML(offer.prizes.group)}</li><li><span>예선 무승부</span>${coinHTML(offer.prizes.draw)}</li>
     <li><span>3·4위전 승리</span>${coinHTML(offer.prizes.po[0])}</li><li><span>2·3위전 승리</span>${coinHTML(offer.prizes.po[1])}</li><li><span>결승 승리</span>${coinHTML(offer.prizes.po[2])}</li></ul>`;
-  const rules = '<p class="st-hint">연구실 세 팀과 예선 세 경기 · 순위에 따라 4위와 3위가 3·4위전, 이긴 팀이 2위와 2·3위전, 이긴 팀이 1위와 결승 · 크게 이기면 상금이 조금 더 많아요 · 경기마다 베스트 VII 하루 50경기에서 한 경기씩 써요</p>';
+  const rules = '<p class="st-hint">연구실 세 팀과 예선 세 경기 · 순위에 따라 4위와 3위가 3·4위전, 이긴 팀이 2위와 2·3위전, 이긴 팀이 1위와 결승 · 크게 이기면 상금이 조금 더 많아요 · ' + withTickets('쉬움 티켓 1장으로 결승까지 가요') + '</p>';
   if (!run || run.done) {
     const last = run && run.done ? `<p class="st-lc-last">지난 대회 <b>${esc(LC_PLACE[run.place] || '')}</b> · 받은 상금 ${coinHTML(run.won)}</p>` : '';
-    const why = !offer.team ? '베스트 VII가 아직 없어요. 카드를 7장 모아 주세요' : offer.day.left <= 0 ? '오늘 베스트 VII 경기를 모두 썼어요' : !offer.canPay ? '코인이 부족해요' : '';
+    const why = !offer.team ? '베스트 VII가 아직 없어요. 카드를 7장 모아 주세요' : !offer.ticket ? `쉬움 티켓이 없어요. 드래프트하면 ${TK.T.draft.e}장 받아요` : !offer.canPay ? '코인이 부족해요' : '';
     return `<section class="st-lc" aria-label="연구실 대회">
       <div class="sec-head"><h2>연구실 대회</h2><span class="en" aria-hidden="true">LAB CUP</span></div>
       ${last}
       <p class="st-lc-fee">참가비 ${coinHTML(offer.fee)}${offer.team ? ` · 베스트 VII 경기력 <b class="num">${esc(offer.team.power)}</b>` : ''}</p>
       ${prizes}${rules}
       <button type="button" id="st-lc-start" class="btn btn-primary btn-lg btn-block" data-act="lc-start"${why ? ' disabled' : ''}>${ic('play', 20)}<span>대회 참가</span></button>
-      ${why ? `<p class="st-hint" id="st-lc-why">${esc(why)}</p>` : ''}
+      ${why ? `<p class="st-hint" id="st-lc-why">${withTickets(why)}</p>` : ''}
     </section>`;
   }
   const table = `<table class="st-lc-table"><thead><tr><th>순위</th><th>팀</th><th>경기</th><th>승</th><th>무</th><th>패</th><th>득실</th><th>승점</th></tr></thead><tbody>${run.table.map((t, i) => `<tr class="${t.id === -1 ? 'is-me' : ''}"><td class="num">${i + 1}</td><td>${esc(t.name)}</td><td class="num">${t.p}</td><td class="num">${t.w}</td><td class="num">${t.d}</td><td class="num">${t.l}</td><td class="num">${t.gf - t.ga > 0 ? '+' : ''}${t.gf - t.ga}</td><td class="num"><b>${t.pts}</b></td></tr>`).join('')}</tbody></table>`;
   const sc = (a, b) => (Number.isFinite(a) ? `<b class="num">${a} : ${b}</b>` : '<i>예정</i>');
   const days = run.days.map((d) => `<li><span class="st-lc-no">예선 ${d.no}차전</span><span class="is-me">드림팀 ${sc(d.mine.gf, d.mine.ga)} ${esc(d.mine.opp)}</span><span>${esc(d.other.a)} ${sc(d.other.ga, d.other.gb)} ${esc(d.other.b)}</span></li>`).join('');
   const steps = run.steps.map((p) => `<li><span class="st-lc-no">${esc(p.name)}</span><span class="${p.mine ? 'is-me' : ''}">${esc(p.a)} ${sc(p.ga, p.gb)} ${esc(p.b)}${p.pk ? ` <small>(승부차기 ${p.pk[0]}:${p.pk[1]})</small>` : ''}</span><span>${esc(p.w)} 승리</span></li>`).join('');
-  const next = run.next ? `<button type="button" id="st-lc-next" class="btn btn-primary btn-lg btn-block" data-act="lc-play"${offer.day.left <= 0 ? ' disabled' : ''}>${ic('play', 20)}<span>${esc(run.next.name)} · ${esc(run.next.opp.short)} (전력 ${esc(run.next.opp.power)}) 경기 시작</span></button>${offer.day.left <= 0 ? '<p class="st-hint">오늘 베스트 VII 경기를 모두 썼어요. 내일 이어서 할 수 있어요</p>' : ''}` : '';
+  const next = run.next ? `<button type="button" id="st-lc-next" class="btn btn-primary btn-lg btn-block" data-act="lc-play">${ic('play', 20)}<span>${esc(run.next.name)} · ${esc(run.next.opp.short)} (전력 ${esc(run.next.opp.power)}) 경기 시작</span></button>` : '';
   return `<section class="st-lc" aria-label="진행 중인 연구실 대회">
     <div class="sec-head"><h2>연구실 대회</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <p class="st-lc-fee">지금까지 받은 상금 ${coinHTML(run.won)}</p>
@@ -354,7 +375,7 @@ function onPrizesHTML(prizes, won = -1) {
 const RIVALS_SHOWN = 12;
 
 /** 온라인 대전: one match against another account's 베스트 VII. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
-function duelHTML(offer, hasTeam, half, loading, canPractice) {
+function duelHTML(offer, hasTeam, half, loading, canPractice, level) {
   let go;
   if (loading) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled><span>상대를 찾는 중</span></button>';
   else if (!hasTeam) go = `${NO_TEAM}<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>상대 찾기</span></button>`;
@@ -368,7 +389,8 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
       <div><dt>트로피</dt><dd>변동 없음</dd></div>
     </dl>
     ${go}
-    <button type="button" id="st-practice" class="btn btn-ghost st-go"${canPractice ? ' data-act="practice"' : ' disabled'}><span>컴퓨터와 연습</span></button>
+    <div class="st-prac">${levelsHTML(HAND_ROWS, level, 'plv')}
+      <button type="button" id="st-practice" class="btn btn-ghost st-go"${canPractice ? ' data-act="practice"' : ' disabled'}><span>컴퓨터와 연습</span></button></div>
   </article>`;
 }
 
@@ -447,7 +469,7 @@ function onlineRunHTML(save, run) {
 function handHTML(h, elsewhere) {
   const g = h.place.goals, mine = g.filter((x) => x.side === 0).length, min = Math.min(90, Math.floor((h.place.clock / MATCH_SECONDS) * 90) + 1);
   return `<section class="st-run" id="st-hand" aria-label="끝나지 않은 경기">
-    <div class="sec-head"><h2>${esc(h.def.name)}${h.roundName ? ` · ${esc(h.roundName)}` : ''}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
+    <div class="sec-head"><h2>${esc(G.placeName(h.def))}${h.roundName ? ` · ${esc(h.roundName)}` : ''}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <p class="st-hand-now"><b>${esc(h.opp.short)}</b> 상대 · <b class="num">${mine} : ${g.length - mine}</b> · ${h.place.et ? '연장전' : `<span class="num">${min}'</span>`}</p>
     <p class="st-hint">${elsewhere ? '다른 탭에서 진행 중인 경기 · 그 탭에서 계속하기' : '점수와 시간 그대로 한 번만 이어서 가능 · 또 나가면 0 : 3 패배'}</p>
     ${elsewhere ? '' : `<button type="button" id="st-hand-go" class="btn btn-primary btn-lg btn-block" data-act="hand">${ic('play', 20)}<span>이어서 하기</span></button>
@@ -480,7 +502,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}">${accountHTML(f.id, name, { friend: true })}<div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
+    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 티켓 없이. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -632,6 +654,18 @@ class Screen {
     return { teams, cur };
   }
 
+  /**
+   * The 난이도 a card stands on: the one chosen there last. Without a ticket for it the next one below that has some (never one above); the one just pressed
+   * stays to be looked at.
+   */
+  levelAt(id, half) {
+    const v = L.groundLevel(this.app.save, id);
+    if (!half || !TK.ON || /^t/.test(id) || (this.peek && this.peek.id === id && this.peek.v === v)) return v;
+    let k = v;
+    while (k > 0 && !TK.canPlay(this.app.save, k)) k -= 1;
+    return k;
+  }
+
   draw() {
     if (!this.res) {
       // a 승부차기 that waits comes first: its match is on screen again, straight at the shootout
@@ -653,29 +687,32 @@ class Screen {
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
     const onRun = G.onlineRun(save);
-    // what a card says of the chosen team there: its 경기력, its exact odds, and the opponents that may come
+    // the level chosen there last (난이도), and what a card says of the chosen team there: its 경기력, its exact odds, and the opponents that may come
+    const pays = half && TK.ON ? save : null;   // a match of the 베스트 VII at a stadium or a special costs a ticket: its cards show how many there are
+    const at = (def) => G.atLevel(def, def.running ? run.v : def.open ? this.levelAt(def.id, half) : 0);
     const mine = (def) => ({ power: cur ? cur.power : null, odds: cur ? G.teamOdds(save, def, cur) : null, opp: G.oppRange(save, def, cur) });
     let body;
     if (h) {
       body = handHTML(h, elsewhere);
     } else if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok, L.settingLevel(save))}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
         ${onRun ? onlineRunHTML(save, onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
     } else if (this.tab === 'special') {
-      const now1 = G.specialNow(save, app.now(), half);
-      body = `<div class="st-list st-list-sp">${specialHTML(now1, hasTeam, half, mine(now1))}</div>`;
+      const now1 = at(G.specialNow(save, app.now(), half));
+      body = `<div class="st-list st-list-sp">${specialHTML(now1, hasTeam, half, mine(now1), pays)}</div>`;
     } else if (this.tab === 'labcup') {
       body = labCupHTML(G.labCup(save), G.labCupOffer(save, app.now()));
     } else if (this.tab === 'cup') {
-      const cups = G.cupList(save, app.now(), half);
-      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null, cur ? G.teamCupOdds(save, c, cur) : null)).join('')}</div>`;
+      const had = (id) => TK.ON && !TK.waiting(save, TK.T.cup[id], id, app.now());   // its tickets come once a day
+      const cups = G.cupList(save, app.now(), half).map((c) => ({ ...at(c), had: had(c.id) }));
+      body = `${run ? runHTML(run, byId, had(run.def.id)) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null, cur ? G.teamCupOdds(save, c, cur) : null)).join('')}</div>`;
     } else {
-      const list = listOrder(G.stadiumList(save, half));
+      const list = listOrder(G.stadiumList(save, half)).map(at);
       const open = list.filter((s) => s.open), shut = list.filter((s) => !s.open);
-      body = `<div class="st-list">${open.map((s) => stadiumCardHTML(s, hasTeam, half, mine(s))).join('')}</div>${shut.length
+      body = `<div class="st-list">${open.map((s) => stadiumCardHTML(s, hasTeam, half, mine(s), pays)).join('')}</div>${shut.length
         ? `<div class="st-list st-list-low">${shut.map((s) => lockedCardHTML(s, half, mine(s))).join('')}</div>` : ''}`;
     }
     const sp = G.specialNow(save, app.now());
@@ -683,7 +720,7 @@ class Screen {
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       <div class="st-top">${leagueHTML(info, G.seasonInfo(save, app.now()))}
-      ${h ? '' : teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' || this.tab === 'labcup' ? G.bestXIDay(save, app.now()) : null, this.tab === 'cup')}</div>
+      ${h ? '' : teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' || this.tab === 'labcup' ? (TK.ON ? save : null) : null, this.tab === 'cup')}</div>
       ${h ? '' : `<div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>`}
       <div class="st-body"${h ? '' : ` role="tabpanel" aria-labelledby="st-tab-${this.tab}"`}>${body}</div>
     </div>`;
@@ -726,6 +763,8 @@ class Screen {
       case 'online': this.enterOnline(); return;
       case 'duel': this.duel(); return;
       case 'cup4': this.cup4(); return;
+      case 'lv': this.sfx('click'); L.setGroundLevel(this.app.save, b.dataset.id, Number(b.dataset.v)); this.peek = { id: b.dataset.id, v: Number(b.dataset.v) }; this.pressed(b); return;
+      case 'plv': this.sfx('click'); L.setSetting(this.app.save, 'level', b.dataset.v); this.pressed(b); return;
       case 'practice': this.practice(); return;
       case 'oround': this.onlineRound(); return;
       case 'friendly': this.friendly(b.dataset.id); return;
@@ -774,6 +813,16 @@ class Screen {
     card.focus({ preventScroll: true });
   }
 
+  /** A level was chosen (난이도): kept, and the card says its numbers; the list and the keyboard stay where they are. */
+  pressed(b) {
+    const { act, id, v } = b.dataset, top = this.root.scrollTop;
+    this.app.commit();
+    this.draw();
+    this.root.scrollTop = top;
+    const again = [...this.root.querySelectorAll(`[data-act="${act}"]`)].find((x) => x.dataset.id === id && x.dataset.v === v);
+    if (again) again.focus({ preventScroll: true });
+  }
+
   goDraft() {
     this.flush();
     const save = this.app.save;
@@ -786,7 +835,7 @@ class Screen {
     const app = this.app;
     const { cur } = this.team();
     const bx = !!(cur && cur.bestxi); // the 베스트 VII pays half the fee and wins half the prize
-    const s = [...G.stadiumList(app.save, bx), G.specialNow(app.save, app.now(), bx)].find((x) => x.id === id);
+    const level = this.levelAt(id, bx), s = G.atLevel([...G.stadiumList(app.save, bx), G.specialNow(app.save, app.now(), bx)].find((x) => x.id === id), level);
     if (!s || !cur) return;
     this.busy = true;
     try {
@@ -804,12 +853,14 @@ class Screen {
       const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${trophyText(pt)}` : `이기면 트로피 ${trophyText(pt)}`;
       const draw = s.twist === 'nodraw' ? '비기면 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
       const ok = await app.confirm({
-        title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 50경기') : '이 팀은 한 번만 출전'}${down}`,
+        title: `${G.placeName(s)}에 출전할까요?`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : `${TK.NAME[TK.kindOf(level)]} 1장 사용`) : '이 팀은 한 번만 출전'}${down}${HARD(G.teamOdds(app.save, s, cur).win)}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
-      const res = G.playStadium(app.save, cur.at, id, Math.random, app.now());
+      this.peek = null;
+      const res = G.playStadium(app.save, cur.at, id, Math.random, app.now(), level);
+      if (res.ok && level !== L.groundLevel(app.save, id)) L.setGroundLevel(app.save, id, level);   // (played on the one below: it stays there when tickets come)
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); this.draw(); return; }
       this.show(res);
     } finally {
@@ -817,10 +868,19 @@ class Screen {
     }
   }
 
-  /** 친선 경기: 직접 하기 or 자동 경기: 'hand' | 'auto' | null (not at all). (A league and a 토너먼트 match are always automatic: play(), round().) */
+  /** 친선 경기: 직접 하기 (on the level chosen here, L.settingLevel) or 자동 경기: 'hand' | 'auto' | null (not at all). (A league and a 토너먼트 match are always automatic: play(), round().) */
   how(title, text) {
-    return this.app.dialog({
-      title, body: `<p class="dlg-text">${esc(text)}</p>`,
+    const app = this.app;
+    return app.dialog({
+      title, body: `<p class="dlg-text">${esc(text)}</p><div class="st-how"><span>직접 하기 난이도</span>${levelsHTML(HAND_ROWS, L.settingLevel(app.save), 'plv')}</div>`,
+      onOpen: (d) => d.addEventListener('click', (e) => {
+        const b = e.target instanceof Element ? e.target.closest('[data-act="plv"]') : null;
+        if (!b) return;
+        this.sfx('click');
+        L.setSetting(app.save, 'level', b.dataset.v);
+        app.commit();
+        for (const x of b.parentElement.children) x.setAttribute('aria-pressed', String(x === b));
+      }),
       actions: [{ label: '취소', kind: 'ghost', value: null }, { label: '자동 경기', kind: 'ghost', value: 'auto' }, { label: '직접 하기', kind: 'primary', value: 'hand' }],
     });
   }
@@ -876,18 +936,18 @@ class Screen {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
-    const c = G.cupList(app.save, app.now(), !!(cur && cur.bestxi)).find((x) => x.id === id);
+    const level = L.groundLevel(app.save, id), c = G.atLevel(G.cupList(app.save, app.now(), !!(cur && cur.bestxi)).find((x) => x.id === id), level);
     if (!c || !cur) return;
     this.busy = true;
     try {
       this.sfx('click');
       const ok = await app.confirm({
-        title: `${c.name}에 참가할까요?`,
+        title: `${G.placeName(c)}에 참가할까요?`,
         text: `입장료 ${fmt(c.fee)}코인 · 같은 팀으로 8강, 4강, 결승. 이길 때마다 보상과 트로피, 지면 탈락. 입장료는 반환 없음.${cupAgain(c) ? ` ${cupAgain(c)}, 내일 다시 처음부터.` : ''}${cur.bestxi && G.BESTXI_HALVES ? ' 베스트 VII: 입장료·보상 개수·트로피 절반' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
-      const r = G.startCup(app.save, cur.at, id, Math.random, app.now());
+      const r = G.startCup(app.save, cur.at, id, Math.random, app.now(), level);
       if (!r.ok) { this.sfx('error'); app.toast(r.reason, { kind: 'bad' }); this.draw(); return; }
       this.sfx('buy');
       app.commit();
@@ -948,7 +1008,7 @@ class Screen {
     this.busy = true;
     try {
       this.sfx('click');
-      const ok = await app.confirm({ title: '연구실 대회에 참가할까요?', text: `참가비 ${fmt(offer.fee)}코인. 베스트 VII로 연구실 세 팀과 예선 세 경기를 하고 순위 결정전으로 우승팀을 정해요. 이길 때마다 상금을 받아요.`, ok: '참가', cancel: '취소' });
+      const ok = await app.confirm({ title: '연구실 대회에 참가할까요?', text: `${TK.ON ? '쉬움 티켓 1장과 ' : ''}참가비 ${fmt(offer.fee)}코인. 베스트 VII로 연구실 세 팀과 예선 세 경기를 하고 순위 결정전으로 우승팀을 정해요. 이길 때마다 상금을 받아요.`, ok: '참가', cancel: '취소' });
       if (!ok || !this.root.isConnected) return;
       const r = G.startLabCup(app.save, Math.random, app.now());
       if (!r.ok) { this.sfx('error'); app.toast(r.reason, { kind: 'bad' }); this.draw(); return; }
@@ -1239,7 +1299,7 @@ class Screen {
         if (playedElsewhere()) { this.sfx('error'); app.toast('다른 탭에서 진행 중인 경기', { kind: 'bad' }); return; }   // (two windows would book over each other)
         const h = G.handFriendly(app.save, cur.at, friend);
         if (!h.ok) { this.sfx('error'); app.toast(h.reason, { kind: 'bad' }); return; }
-        app.go('live', { hand: true, at: cur.at, friend });
+        app.go('live', { hand: true, at: cur.at, friend, level: L.settingLevel(app.save) });
         return;
       }
       const res = G.playFriendly(app.save, cur.at, friend, Math.random);
@@ -1327,7 +1387,7 @@ class Screen {
   drawMatch() {
     const r = this.res;
     const cup = this.isCup();
-    const where = cup ? `${r.def.name} · ${r.roundName}` : r.friendly || r.duel ? `${r.def.name} · ${r.opp.short}` : r.def.name;
+    const where = cup ? `${G.placeName(r.def)} · ${r.roundName}` : r.friendly || r.duel ? `${r.def.name} · ${r.opp.short}` : G.placeName(r.def);
     const twist = !cup && r.def.twistName ? `<span class="chip">${esc(r.def.twistName)}</span>` : '';
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>${r.online ? '온라인 토너먼트' : cup ? '토너먼트' : r.friendly ? '친선 경기' : r.duel ? '온라인 대전' : r.labcup ? (r.labcup.draft ? '드래프트 대회' : '연구실 대회') : r.kind === 'x' ? '스페셜 경기장' : '경기장 리그'}</h1><span class="en" aria-hidden="true">MATCH</span></header>
@@ -1614,6 +1674,7 @@ class Screen {
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
       else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>보관함이 꽉 차서 승리 팩 없음 · 로비에서 팩을 열어 비우세요</span></li>');
     }
+    if (r.tickets) rows.push(`<li><span>티켓</span><b class="tk-row">${gotTicketsHTML(r.tickets)}</b></li>`);
     let lg = '';
     if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b> 승격! ${esc(PROMO_SHIELD)}경기 동안 강등 없음</span></p>`;
     else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 강등 · 트로피 ${esc(trophyText(LEAGUES[r.before.lv - 1].min))}부터 다시 승격</span></p>`;

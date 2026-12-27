@@ -221,6 +221,19 @@ export const REC_WINS = freeze(LEGACY ? {} : { 1: 70, 2: 70, 3: 60, 4: 55, 5: 55
 export const RIVAL_FROM = LEGACY ? Infinity : 2;
 /** ... the opponent takes back this share of what a team stands above the 추천 오버롤. */
 export const RIVAL_FOLLOW = 0.8;
+/**
+ * 난이도 of the automatic matches (league.js atLevel; the owner, 2026-12-27): 쉬움 is the ground as it is, 보통 as hard as the next stadium, 어려움 as the one
+ * after it. LEVEL_STEP: what lies between two stadiums. LEVEL_KEEP: this share of it stays for a team the opponents follow (0 = nothing but the next
+ * stadium, where a strong team wins as often; 1 = the whole step, where nobody above the 추천 오버롤 wins much). LEVEL_TOP_STEP: above the last stadium,
+ * where no team is strong enough for steps of five.
+ */
+export const LEVEL_STEP = 5;
+export const LEVEL_KEEP = 0.4;
+export const LEVEL_TOP_STEP = 3;
+/** The levels by their number (the save keeps it as v; none = 쉬움). */
+export const LEVEL_NAMES = freeze(['쉬움', '보통', '어려움']);
+/** A level's number from the outside: 0, 1 or 2. */
+export const levelNo = (v) => (v === 1 || v === 2 ? v : 0);
 
 /**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19; the 트로피 in today's unit: tuneMatch,
@@ -324,15 +337,7 @@ export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * 
  * rule tests give the flat ones. The 베스트 VII plays for half, as everywhere.
  */
 const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last stadium's prize of leagues 1..5
-/**
- * 베스트 VII: this many stadium matches (경기장 and 스페셜) a day (2026-12-21; the user's "제한하기" when asked, after
- * the balance pass): a team 4 above a stadium's 추천 오버롤 wins every time, and the 베스트 VII could enter without end,
- * so coins and 트로피 had no limit. Tournaments and the online modes are not counted. The rule tests play on the
- * first tables without the limit.
- */
-// 15 since 2026-12-21 (the user's "베스트 XI 하루 10에서 15회 출전 가능으로"; 10 at first)
-// 50 since 2026-12-26 (the owner's "베스트 VII는 하루에 50회 까지 출전되게")
-export const BESTXI_DAY_MAX = LEGACY ? Infinity : 50;
+// (The 베스트 VII's matches a day - ten, fifteen, fifty - ended on 2026-12-27: tickets.js.)
 // The 베스트 VII played for half the fee and half the prizes until 2026-12-21 (the user, under the badge "입장료와
 // 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
 // first rules keep the half.
@@ -403,6 +408,9 @@ const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Dates a day book keeps beside its own (league.js turnDay). */
 export const DAYS_KEPT = 40;
 
+/** The 난이도 of a stored match or run: v 1 or 2, absent on 쉬움 and in everything from before 2026-12-27. */
+const putLevel = (out, raw) => { const v = levelNo(get(raw, 'v')); if (v) out.v = v; };
+
 /** `old`: the row's 트로피 are still in the unit of 2026-12-22. */
 function normLog(raw, old = false) {
   if (!isObj(raw)) return null;
@@ -425,6 +433,7 @@ function normLog(raw, old = false) {
   if (Array.isArray(pk) && pk.length === 2) out.pk = [int(pk[0], 0, 0, 99), int(pk[1], 0, 0, 99)];
   if (old && out.dt) out.dt = out.dt > 0 ? gainOf(out.dt) : -lossOf(-out.dt);
   if (k === 'c' || k === 'o') out.rd = int(get(raw, 'rd'), 1, 1, CUP_ROUNDS.length);
+  if (k !== 'o' && k !== 'd') putLevel(out, raw);
   return out;
 }
 
@@ -449,6 +458,7 @@ function normRun(raw, teamOk) {
   // how much stronger this run's opponents are (a further run on one day, CUP_DAY_STEP); absent for the first
   const up = int(get(raw, 'up'), 0, 0, CUP_UP_MAX);
   if (up > 0) out.up = up;
+  putLevel(out, raw);
   return out;
 }
 
@@ -545,6 +555,7 @@ function normPk(raw, teamOk, run, on) {
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), opp, gf, ga: gf, fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), my, op,
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  if (k === 's' || k === 'x') putLevel(out, raw);
   if (get(raw, 'fm') === 1) out.fm = 1;   // kicked off since the opponents have a form (league.js opponent)
   return out;
 }
@@ -567,10 +578,11 @@ function normHand(raw, teamOk, run) {
     g: (Array.isArray(g) ? g : []).filter(Array.isArray).slice(0, 60).map((x) => [x[0] === 1 ? 1 : 0, int(x[1], 0, -7, 6), int(x[2], 1, 1, 90)]),
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  if (k !== 'c') putLevel(out, raw);
   return out;
 }
 
-/** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js bestXIDay, cupDay) or null. */
+/** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js cupDay, arena) or null. */
 function normDays(raw, countOf) {
   const d = get(raw, 'd'), n = countOf(get(raw, 'n')), rest = get(raw, 'h');
   if (typeof d !== 'string' || !DATE_KEY_RE.test(d) || n === null) return null;
@@ -682,7 +694,8 @@ export function normalizeLeague(raw, teamOk, note = null) {
     try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
     const dl = get(raw, 'dl');
     if (isObj(dl) && Number.isFinite(Number(get(dl, 'at')))) out.dl = { t: int(get(dl, 't'), 0, 0, COUNT_MAX), at: Number(get(dl, 'at')) };
-    // what a league gets on the way, in the order it got it: bxd = the 베스트 VII's stadium matches of a day (n = how many),
+    // what a league gets on the way, in the order it got it: bxd = the 베스트 VII's stadium matches of a day (counted until
+    // 2026-12-27; an older page beside this one still counts them),
     // cd = the tournaments entered on it (n = { [cupId]: runs }), sn = the 레전드 시즌 (league.js syncSeason)
     const later = {
       bxd: (x) => normDays(x, (n) => int(n, 0, 0, 9999)),
@@ -708,6 +721,8 @@ export function normalizeLeague(raw, teamOk, note = null) {
         lc.enh = {};
         if (isObj(enh)) for (const id of Object.keys(enh).slice(0, 40)) { const n = int(enh[id], 0, 0, 5); if (n > 0 && /^[A-Za-z0-9_-]{1,24}$/.test(id)) lc.enh[id] = n; }
         lc.spent = int(get(x, 'spent'), 0, 0, 1e12);
+        const f = int(get(x, 'f'), 0, 0, 3);   // its further drafts that began without a 티켓
+        if (f) lc.f = f;
         return lc;
       },
       ar: (x) => (isObj(x) ? { k: int(get(x, 'k'), 0, 0, STADIUMS.length - 1), pot: int(get(x, 'pot'), 0, 0, 1e9), met: (Array.isArray(get(x, 'met')) ? get(x, 'met') : []).filter((u) => typeof u === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,128}$/.test(u)).slice(0, STADIUMS.length), ...(get(x, 'live') ? { live: 1 } : {}) } : null),

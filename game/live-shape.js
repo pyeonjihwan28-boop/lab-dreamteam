@@ -65,7 +65,7 @@ function off(qx, qy, ax, ay, bx, by) {
 }
 
 /** The orders of a side now: its plan, and what the score and the clock do to it. */
-export const ordersNow = (st, side) => ordersOf(st.plan[side], moodOf(st.score[side] - st.score[1 - side], (st.len - st.clock) * DT));
+export const ordersNow = (st, side) => ordersOf(st.plan[side], moodOf(st.score[side] - st.score[1 - side], (st.len - st.clock) * DT), mindOf(st, side).own);
 
 /* ------------------------------------------------------------------ a side thinks */
 
@@ -359,7 +359,7 @@ function place(st, side, slot) {
     case 'run': to(w.ax, w.ay, 1, 1); return;
     case 'lap': case 'under': to(w.ax, w.ay, 1, far(w.ax, w.ay) > 7 ? 1 : 0); return;
     case 'cover': {
-      const q = w.q, qx = q >= 0 ? v.X[q] + v.VX[q] * 0.7 : v.b.x, qy = q >= 0 ? v.Y[q] + v.VY[q] * 0.7 : v.b.y, l = hyp(qx, qy - MID_Y) || 1, r = Math.min(m.twice ? 4.2 : S.cover, l * 0.6);
+      const mc = mindOf(st, side).cover, q = w.q, qx = q >= 0 ? v.X[q] + v.VX[q] * 0.7 : v.b.x, qy = q >= 0 ? v.Y[q] + v.VY[q] * 0.7 : v.b.y, l = hyp(qx, qy - MID_Y) || 1, r = Math.min(m.twice ? 4.2 : (mc && qx < mc[0] ? mc[1] : S.cover), l * 0.6);
       const x = qx - (qx / l) * r, y = qy - ((qy - MID_Y) / l) * r;
       to(x, y, 1, v.X[i] > x + 2 && far(x, y) > 3 ? 1 : 0); return;
     }

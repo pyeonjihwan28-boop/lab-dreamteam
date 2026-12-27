@@ -876,6 +876,7 @@
 }
 .dr-hero-band span { white-space: nowrap; }
 .dr-hero-band span + span::before { content: '/'; margin: 0 9px; opacity: .65; }
+.dr-hero-tk { display: flex; flex-wrap: wrap; gap: 4px 12px; width: fit-content; margin-top: 8px; padding: 5px 12px 5px 6px; border-radius: 10px; background: var(--dr-black); }
 .dr-hero-r { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .dr-hero-k { font: 900 calc(15px * var(--fz))/1.1 var(--dr-fb); }
 .dr-rating {
@@ -989,6 +990,9 @@
 }
 .dr-ledger li b { color: var(--dr-paper); font: 800 calc(20px * var(--fz))/1 var(--dr-fn); }
 .dr-ledger li.is-zero b { color: #727272; }
+.dr-ledger li.is-tk { padding: 6px 0; }
+.dr-ledger li.is-tk > span { flex: none; white-space: nowrap; }
+.dr-ledger li.is-tk b { color: var(--dr-paper); font: 800 calc(15px * var(--fz))/1.3 var(--f-body); }
 .dr-ledger li.is-pen b { color: var(--dr-green); }
 .dr-ledger li.is-pen.is-lost b { color: #f3727f; }
 .dr-ledger li.is-total { min-height: 52px; padding-top: 4px; border-bottom: 0; }

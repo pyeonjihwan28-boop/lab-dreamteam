@@ -1,5 +1,5 @@
 {
- "v": "61a2da4c051e",
+ "v": "0813e437ac08",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -108,6 +108,8 @@
   "store.js",
   "tabler.js",
   "team-style.js",
+  "ticket-view.js",
+  "tickets.js",
   "trade-net.js",
   "trade.css",
   "trade.js",

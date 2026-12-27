@@ -40,6 +40,8 @@
 @media (max-width: 760px), (pointer: coarse), (hover: none) {
   .lv > .view-head { flex-wrap: wrap; }
   .lv > .view-head h1 { flex: 1 1 0; }
+  .lv-wide { display: none; }
+  .lv > .view-head h1:has(.lv-wide) { font-size: 19px; letter-spacing: -.02em; }
   .lv > .view-head > .lv-keys { display: none; }
   .lv > .view-head > .en { margin-left: auto; }
 }
@@ -423,6 +425,10 @@
 .lv-fxbtn { order: 2; }
 .lv-how .btn { min-height: 44px; min-width: 88px; }
 .lv-how .btn:disabled { opacity: .7; cursor: default; }
+.lv-how-lv { flex: 1 1 100%; display: flex; align-items: center; gap: 12px; }
+.lv-how-lv[hidden] { display: none; }
+.lv-how-lv > span { flex: none; color: #dedede; font: 700 14px/1.4 var(--f-body); }
+.lv-how-lv > .seg { flex: 1 1 auto; min-width: 0; margin: 0; }
 .lv-how-wait { flex: 1 1 240px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px; background: rgba(30, 215, 96, .14); border: 1px solid rgba(30, 215, 96, .55); }
 .lv-how-wait[hidden] { display: none; }
 .lv-how-wait b { font: 900 16px/1.3 var(--f-body); color: #fff; }

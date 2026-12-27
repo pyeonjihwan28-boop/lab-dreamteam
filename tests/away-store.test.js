@@ -36,7 +36,7 @@ function world(count, clock = at(1)) {
     me.write = async () => assert.equal(await ps.publish(me.save, { force: true }), 'ok');
     /** A match of mine against him that ended so. */
     me.plays = async (him, score, o = {}) => {
-      const day = Math.floor((pr.clock.t + 9 * 36e5) / 864e5), run = D.beginAway(me.save, { id: `run${1000 + (runs += 1)}`, uid: him.uid, day, power: [103, 108] });
+      const day = Math.floor((pr.clock.t + 9 * 36e5) / 864e5), run = D.beginAway(me.save, { id: `run${1000 + (runs += 1)}`, uid: him.uid, day, power: [103, 108], level: o.level });
       if (o.left) { D.noteAway(me.save, run, { score, minute: o.left }); D.leaveAway(me.save, day); } else assert.ok(D.finishAway(me.save, run, { score, card: o.card || '' }, day));
       pr.clock.t += 1000; if (o.write !== false) await me.write();
     };
@@ -64,6 +64,15 @@ await test('the round trip with three people: a result reaches him without a 오
   await a.plays(b, [1, 1]); v = await sees(b); assert.equal(v.rows[0].text, '하루 님과 1 : 1로 비겼어요'); assert.equal(v.rows[0].back, false);
   await a.plays(c, [0, 1], { left: 63 }); v = await sees(c); assert.equal(v.rows[0].text, '내 팀이 63분까지 앞섰어요');
   assert.equal(pr.refused.length, 0, 'the documented rules let everything through');
+});
+await test('난이도: what he chose is read in the row and in the 우편함; all 보통 writes nothing more than before', async () => {
+  const { pr, people: [a, b] } = world(2), mine = () => pr.docs.get(`profiles/${a.uid}`); await a.write(); await b.write(); await a.plays(b, [2, 1], { level: 0 });
+  assert.match(JSON.stringify(mine()), /"vl":\[0\]/);
+  let v = await sees(b); assert.equal(v.rows[0].text, '하루 님이 쉬움에서 2 : 1로 이겼어요'); assert.match(text(v.html), /하루 님이 쉬움에서 2 : 1로 이겼어요/); assert.match(text(A.awayMailHTML(v.app)), /하루 님이 쉬움에서 2 : 1로 이겼어요/);
+  A.sawRows(v.app); assert.match(text(A.awayMailHTML(v.app)), /하루 님이 쉬움에서 2 : 1로 이겼어요/, 'also when it was read');
+  await a.plays(b, [1, 0], { level: 2 }); v = await sees(b); assert.equal(v.rows[0].text, '하루 님이 어려움에서 1 : 0으로 이겼어요');
+  A.sawRows(v.app); await a.plays(b, [1, 0]); v = await sees(b); assert.equal(v.rows[0].text, '하루 님이 1 : 0으로 이겼어요'); assert.ok(!/"vl"/.test(JSON.stringify(mine())));
+  assert.equal(pr.refused.length, 0);
 });
 await test('nobody writes into anybody else: his own document is the only one that changed, and the rules refuse another', async () => {
   const { pr, people: [a, b] } = world(2); await a.write(); await b.write(); const his = JSON.stringify(pr.docs.get(`profiles/${b.uid}`)); await a.plays(b, [3, 0]);

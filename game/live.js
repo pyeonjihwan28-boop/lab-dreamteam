@@ -38,7 +38,7 @@ import { bestPlayer, ratingsOf } from './live-stats.js';
 import { FORMATIONS, LAB } from './data.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
 import { feltOf, padMenus, rumble } from './live-pad.js';
-import { PLANS, planSay } from './live-tactics.js';
+import { LEVELS, PLANS, isLevel, planSay } from './live-tactics.js';
 import { Film, GuestFilm } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
 import { cpuFaces } from './faces.js';
@@ -341,6 +341,7 @@ function howHTML() {
             <button type="button" class="lv-fxbtn" id="lv-fx" data-act="fx" aria-pressed="true">화면 흔들림과 번쩍임 켜짐</button>
           </div>
           <div class="lv-how-foot">
+            <div class="lv-how-lv" id="lv-how-lv" hidden></div>
             <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
             <button type="button" class="btn btn-primary btn-sm" data-act="how-close" id="lv-how-ok">확인</button>
           </div>
@@ -935,6 +936,7 @@ class LiveScreen {
     line.hidden = !this.hold;
     btn.disabled = this.hold && this.okMine;
     btn.textContent = this.hold && this.okMine ? '확인 완료' : this.hold ? '확인 · 준비 완료' : '확인';
+    this.drawLevel();
     if (!this.hold) return;
     const chip = (who, ok) => `<span class="lv-ok${ok ? ' is-on' : ''}">${who} ${ok ? '확인 완료' : '대기 중'}</span>`;
     line.innerHTML = this.practice
@@ -943,10 +945,34 @@ class LiveScreen {
     this.moreHow();
   }
 
+  /**
+   * A 한 판 says before the 확인 how strong the computer plays the other seven: the same three as 연습 and 친선 경기, and the same choice (settings.level). Here and
+   * nowhere else, because every way into the match comes past this card. No ticket: none is asked for one.
+   */
+  drawLevel() {
+    const el = this.$('#lv-how-lv');
+    if (!el) return;
+    el.hidden = !(this.away && this.hold) || this.okMine;
+    if (el.hidden) return;
+    if (!el.childElementCount) el.innerHTML = `<span id="lv-how-lvk">난이도</span><div class="seg st-lv" role="group" aria-labelledby="lv-how-lvk">${LEVELS.map((l) => `<button type="button" data-act="level" data-v="${l.id}" aria-pressed="${l.id === this.hand.level}">${esc(l.name)}</button>`).join('')}</div>`;
+    for (const b of el.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === this.hand.level));
+  }
+  setLevel(id) {
+    if (!this.away || !this.hold || this.okMine || !isLevel(id) || !this.session.level(id)) return;
+    this.sfx('click');
+    this.hand.level = id;
+    this.onNewest((save) => L.setSetting(save, 'level', id));
+    const t = this.$('#lv-title');
+    if (t) t.textContent = this.titleOf();
+    this.drawLevel();
+  }
+  /** What stands over a match by hand: the ground, the round, the 난이도. */
+  titleOf() { const h = this.hand; return `${h.def.name}${h.roundName ? ` · ${h.roundName}` : ''}${h.first ? '' : levelWord(h.level)}`; }
+
   /** Against the seven of somebody who is not there: both teams' true strength, and that the difference counts half (league.js AWAY_GAP). */
   gapHTML() {
     const { team, opp } = this.hand, less = team.power !== opp.power;
-    return `<span class="lv-how-vs">경기력 나 <b class="num">${esc(team.power)}</b> · ${esc(opp.short)} <b class="num">${esc(opp.power)}</b></span>${less ? '<span class="lv-how-vs">카드 차이는 반만 셈해요</span>' : ''}<small>결과는 ${esc(this.friend.name)} 님도 볼 수 있어요</small>`;
+    return `<span class="lv-how-vs">경기력 나 <b class="num">${esc(team.power)}</b> · ${esc(opp.short)} <b class="num">${esc(opp.power)}</b></span>${less ? '<span class="lv-how-vs">카드 차이는 반만 셈해요</span>' : ''}<small>결과와 난이도는 ${esc(this.friend.name)} 님도 볼 수 있어요</small>`;
   }
 
   /** live-net's word on the 확인 presses: { mine, theirs, go } (go = the match kicks off now). */
@@ -972,7 +998,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.hand ? esc(`${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''}`) : this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1 id="lv-title">${this.hand ? esc(this.titleOf()) : this.practice ? `<span class="lv-wide">컴퓨터와 </span>${esc(`연습${levelWord(L.settingLevel(this.app.save))}`)}` : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
         <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
@@ -1045,7 +1071,8 @@ class LiveScreen {
       sig: (kind, down) => this.keySig(kind, down),
       first: () => this.voiceKick(),
       // the card waits for my 확인: the kick key is that button too (not the press that has just brought the card up)
-      ok: () => { if (!this.hold) return false; if (this.clock() - shownAt > 500) this.$('#lv-how-ok').click(); return true; },
+      // (with the keyboard on one of the 난이도 it chooses that)
+      ok: () => { if (!this.hold) return false; const at = this.root.ownerDocument.activeElement, lv = at && at.closest && at.closest('#lv-how-lv [data-v]'); if (lv && isLevel(lv.dataset.v)) { this.setLevel(lv.dataset.v); return true; } if (this.clock() - shownAt > 500) this.$('#lv-how-ok').click(); return true; },
       pkOpen: () => this.pkOpen,
       pkChoose: (k) => this.pkChoose(k), pkSide: (g) => this.pkSide(g),
       pause: () => this.togglePause(),
@@ -1072,6 +1099,7 @@ class LiveScreen {
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
       if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } if (this.first && this.started && !this.ended) { this.readHow(this.$('#lv-how').hidden); return; } this.showHow(this.hold || this.$('#lv-how').hidden, 0); return; }
       if (b.dataset.act === 'fx') { this.setFx(!this.fxWanted()); return; }
+      if (b.dataset.act === 'level') { this.setLevel(b.dataset.v); try { b.blur(); } catch (err) { /* ignore */ } return; }   // (the kick key is the 확인 again)
       if (b.dataset.act === 'plan') { this.setPlan(Number(b.dataset.code)); return; }
       if (b.dataset.act === 'how-close') {
         if (this.first) { this.readHow(false); return; }
@@ -1240,7 +1268,7 @@ class LiveScreen {
     this.teams = teams;
     this.names = names;
     // (after the beat: another window settles a match nobody plays)
-    if (this.away) this.onNewest((save) => { this.away.run = beginAway(save, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, uid: this.friend.uid, day: kstDay(app.now()), power: [this.hand.team.power, this.hand.opp.power] }); });
+    if (this.away) this.onNewest((save) => { this.away.run = beginAway(save, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, uid: this.friend.uid, day: kstDay(app.now()), power: [this.hand.team.power, this.hand.opp.power], level: LEVELS.findIndex((l) => l.id === this.hand.level) }); });
     this.view.setTeams(teams);
     this.story.setTeams(teams, names);
     for (const side of [0, 1]) {
@@ -1733,6 +1761,9 @@ class LiveScreen {
 
 let screen = null;
 
+/** " · 어려움" behind the name of a match against the computer, '' for one without a 난이도. */
+function levelWord(id) { const l = LEVELS.find((x) => x.id === id); return l ? ` · ${l.name}` : ''; }
+
 export const liveView = {
   id: 'live',
   render(root, params, app) {
@@ -1746,6 +1777,7 @@ export const liveView = {
     if (params && params.hand) {
       // (always from the save: what was handed over may be an old one after a step back in the browser)
       const h = params.friend ? G.handFriendly(app.save, params.at, params.friend) : G.handMatch(app.save);
+      if (h && h.ok && params.friend) h.level = isLevel(params.level) ? params.level : L.settingLevel(app.save);   // (the choice in the question before it, stadium.js how, or the last one)
       if (!h || !h.ok || (!params.friend && !params.open)) { root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기장으로 이동</p></div>'; setTimeout(() => { if (root.isConnected) app.go('stadium'); }, 0); return; }
       params.open = false;
       screen = new LiveScreen(root, { ...params, hand: h, practice: true }, app);
