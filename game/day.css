@@ -7,6 +7,7 @@
 .td-sub { margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .td-sub b { color: var(--paper); font-size: calc(16px * var(--fz)); }
 .td-say { margin: 0; color: var(--green); font: 800 calc(15px * var(--fz))/1.4 var(--f-body); }
+.td-say span { display: inline-block; color: var(--ink); white-space: nowrap; }
 .td-word { margin: 0; color: var(--paper); font: 900 calc(26px * var(--fz))/1.2 var(--f-display); letter-spacing: -.01em; }
 
 /* ---------- open ---------- */
@@ -28,10 +29,23 @@
 .td-rule b { color: var(--green); font-weight: 800; }
 .td-how { display: grid; gap: 5px; margin: 0; padding: 0 0 0 18px; color: var(--ink); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .td-how li::marker { color: var(--green); font-weight: 900; }
+/* the four lab teams of the day and where each is weak */
+.td-foes { display: grid; gap: 7px; width: 100%; }
+.td-foes h3 { margin: 0; color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); }
+.td-foes h3 small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); }
+.td-foes ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.td-foes li { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 0 8px; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); }
+.td-foes li .td-em { grid-row: 1 / 3; }
+.td-foes li b { font: 900 calc(14px * var(--fz))/1.2 var(--f-display); }
+.td-foes li > span:last-child { color: var(--green); font: 800 calc(14px * var(--fz))/1.2 var(--f-body); }
 .td-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .td-day { display: grid; align-content: center; justify-items: center; gap: 3px; width: 100%; min-height: 64px; padding: 6px 4px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); cursor: pointer; }
 .td-day b { color: var(--paper); font-size: calc(19px * var(--fz)); line-height: 1.1; }
 .td-day span { font: 700 calc(13px * var(--fz))/1.2 var(--f-body); text-align: center; }
+/* 시작 is on the screen from the first moment on, also where the words are longer than the window */
+@media (max-width: 479px) and (min-height: 520px) { .td-today-tx { display: flex; flex-direction: column; align-items: stretch; } #td-start { position: sticky; z-index: 3; bottom: 0; box-shadow: 0 6px 0 10px var(--panel); }
+  #td-count { margin-top: 6px; }     /* (clear of that edge, which cut the tops of its letters) */
+  body[data-view="day"]:has(#td-start) #view > .view { padding-bottom: 12px; } }
 .td-day.is-done { background: var(--panel); box-shadow: none; }
 .td-day.is-done span { color: var(--green); }
 .td-day:hover:not(:disabled) { background: #2a2a2a; }
@@ -57,6 +71,46 @@
 .td-c { position: relative; min-width: 0; }
 .td-c > .card { display: block; width: 100%; }
 .td-over { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 7px; border-radius: 5px; background: var(--black); color: var(--paper); font: 800 13px/1.15 var(--f-body); white-space: nowrap; pointer-events: none; }
+/* the three lines: mine as they grow, a stroke for every lab team's opposite line, its badge lit once mine is longer (it is told by a green edge too, not by colour alone) */
+.td-play.has-lines { grid-template-rows: auto minmax(0, 1fr) auto; }
+.td-lines { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel); }
+.td-line { display: grid; grid-template-columns: calc(95px * var(--fz)) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 26px; }
+.td-line dt { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.td-line dt b { color: var(--paper); font: 900 calc(16px * var(--fz))/1.1 var(--f-display); }
+.td-line dt small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); }
+.td-line dd { display: grid; grid-template-columns: minmax(0, 1fr) calc(32px * var(--fz)) auto; align-items: center; gap: 8px; margin: 0; }
+.td-line dd > b { color: var(--paper); font-size: calc(21px * var(--fz)); line-height: 1; text-align: right; }
+.td-line.is-next dd > b { color: var(--green); }
+.td-bar { position: relative; height: 12px; border-radius: 3px; background: #333; }
+.td-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--green); }
+.td-bar .is-more { background: #d9ffd6; }
+.td-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--paper); box-shadow: 0 0 0 1px var(--black); }
+.td-beat { display: flex; gap: 3px; }
+.td-beat .td-em { width: 22px; height: 22px; border-radius: 50%; opacity: .32; filter: grayscale(1); }
+.td-beat .td-em.is-on { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--green); }
+.td-beat .td-em.is-near { opacity: .62; filter: grayscale(.35); box-shadow: 0 0 0 1px var(--green); }
+.td-beat .td-em.is-on.is-new { box-shadow: 0 0 0 2px #d9ffd6; }
+/* the teams two of my lines beat: a mark under their badges; the word beside it opens the rules, and so does the whole board */
+.td-lines { position: relative; }
+.td-two { min-height: 18px; }
+.td-two dt { color: var(--muted); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); }
+.td-two dd > b { color: var(--muted); font-size: calc(17px * var(--fz)); }
+.td-two.is-some dd > b { color: var(--green); }
+.td-help { justify-self: end; padding: 0; border: 0; background: none; color: var(--ink); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.td-help::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.td-help:focus-visible { outline: none; } .td-help:focus-visible::after { outline: 2px solid var(--green); }
+.td-beat i { display: grid; place-items: center; width: 22px; height: 14px; }
+.td-beat i.is-on::before { content: ''; width: 5px; height: 10px; margin-top: -4px; border: solid var(--green); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.td-give { display: block; margin-top: 5px; color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); text-align: center; white-space: nowrap; }
+.is-over .td-give { opacity: .45; }
+.td-soon { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); }
+.td-soon span { white-space: nowrap; }
+.td-soon b { color: var(--ink); font-size: calc(16px * var(--fz)); }
+/* a narrow phone: the bars need the room; whom a line meets is said on the first screen */
+@media (max-width: 379px) { .td-line { grid-template-columns: calc(32px * var(--fz)) minmax(0, 1fr); } .td-line dt small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .td-soon { gap: 2px 8px; } }
+/* a low upright window: the board is drawn closer, so that the pitch keeps its place */
+@media (max-width: 479px) and (max-height: 700px) { .td-lines { gap: 2px; padding: 5px 10px; } .td-line { min-height: 22px; } .td-two { min-height: 14px; } }
+@container (max-height: 120px) { .td-play.has-lines .pitch { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .is-next-round .td-c { animation: td-in .2s var(--ease) both; }
   .is-next-round .td-c:nth-child(2) { animation-delay: .03s; } .is-next-round .td-c:nth-child(3) { animation-delay: .06s; } .is-next-round .td-c:nth-child(4) { animation-delay: .09s; }
@@ -73,20 +127,6 @@
 .td-best small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.25 var(--f-body); }
 .td-best small:first-child { color: var(--green); }
 .td-best b { color: var(--paper); font-size: calc(18px * var(--fz)); }
-/* the results come in: the match of the moment over the table */
-.is-show .td-mine { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding: 14px 16px; border-radius: 8px; background: var(--panel); }
-.td-live { display: grid; align-content: center; justify-items: center; gap: 4px; width: 100%; min-height: calc(62px * var(--fz)); }
-.td-live .td-score b { color: var(--paper); font-size: calc(38px * var(--fz)); }
-.td-live .td-score.is-won b, .td-live .is-mine { color: var(--green); }
-.is-show .td-row { cursor: default; }
-/* the goal that decided the match of the day: the picture has the place to itself */
-.td-film { width: 100%; }
-/* ... and before that it is made ready out of sight */
-.td-film.is-coming { position: fixed; left: 0; top: 0; opacity: .001; pointer-events: none; }   /* (not visibility: then nothing is painted before it is seen, and it would begin with a stop) */
-.td-film .hl { max-width: min(860px, max(320px, calc((100vh - var(--hdr-h) - 300px) * 115 / 74))); }
-.td-film :is(.hl-cap, .sh-skip) { display: none; }
-.td-res.is-film { grid-template-columns: minmax(0, 1fr); }
-.is-film .td-tb { display: none; }
 .td-tb { display: grid; gap: 8px; min-width: 0; }
 .td-cols, .td-row { display: grid; grid-template-columns: 26px calc(34px * var(--fz)) minmax(0, 1fr) calc(52px * var(--fz)) calc(44px * var(--fz)) calc(34px * var(--fz)); align-items: center; gap: 8px; }
 .td-cols { margin: 0; padding: 0 10px; color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); }
@@ -120,7 +160,8 @@
 .td-team { display: grid; justify-items: center; gap: 12px; }
 .td-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; margin: 0; font: 900 calc(17px * var(--fz))/1.2 var(--f-display); }
 .td-score span:first-child { text-align: right; }
-.td-score b { color: var(--green); font-size: calc(32px * var(--fz)); line-height: 1; white-space: nowrap; }
+.td-score.is-won b { color: var(--green); } .td-score.is-lost b { color: var(--muted); }
+.td-score b { font-size: calc(32px * var(--fz)); line-height: 1; white-space: nowrap; }
 .td-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; font: 700 calc(14px * var(--fz))/1.5 var(--f-body); }
 .td-goals ul { margin: 0; padding: 0; list-style: none; }
 .td-goals ul:first-child { text-align: right; }
@@ -131,6 +172,8 @@
 .td-duel dt:first-child { text-align: right; }
 .td-duel dd { margin: 0; color: var(--muted); font-size: calc(20px * var(--fz)); text-align: center; }
 .td-duel .is-up { color: var(--green); }
+.td-duel.is-lines > div { padding: 5px 8px; border-radius: 6px; background: var(--panel-2); }
+.td-duel.is-lines .is-won dt:first-child, .td-duel.is-lines .is-lost dt:last-child { color: var(--paper); }
 .td-team-pitch { width: min(100%, 300px, 52vh); }
 
 /* the song's tag and 랩's button stand in the lower corners: not on a phone, where they lay on the buttons and on my own row; on a computer the tag stays beside the
@@ -158,7 +201,12 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .td-mine-pitch { width: min(100%, (100vh - var(--hdr-h) - 220px) / 1.2); min-width: 170px; }
   .td-play { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 46%); gap: 24px; }
   .td-side { align-content: center; }
+  .td-play.has-lines { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 46%); gap: 12px 24px; }
+  .has-lines .td-field { grid-column: 1; grid-row: 1 / 3; } .has-lines .td-lines { grid-column: 2; grid-row: 1; } .has-lines .td-side { grid-column: 2; grid-row: 2; }
   .td-now { justify-content: start; gap: 34px; }
+}
+@media (min-width: 700px) and (min-height: 520px) {
+  .td-play.has-lines { grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr); } .has-lines .td-field { grid-row: 1 / -1; } .has-lines .td-lines { grid-row: 2; padding: 12px 14px; } .has-lines .td-side { grid-row: 3; }
 }
 @media (max-width: 479px) {
   .td .view-head .en { display: none; }
@@ -177,12 +225,9 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   /* 시작 stands beside the words: under them it was cut by the edge of the window */
   .td-today-tx { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 16px; }
   .td-today-tx > * { grid-column: 1; }
-  .td-today-tx > .btn { grid-column: 2; grid-row: 1 / span 7; align-self: center; min-width: 140px; }
+  .td-today-tx > .btn { grid-column: 2; grid-row: 1 / span 8; align-self: end; position: sticky; bottom: 12px; min-width: 140px; }
   .td-word { font-size: calc(21px * var(--fz)); }
   .td-mine { gap: 8px; }
-  .is-film .td-mine { grid-template: 'f l' auto 'f b' auto / minmax(0, 1fr) minmax(200px, 34%); align-items: center; }
-  .td-film { grid-area: f; }
-  .td-film .hl { max-width: min(100%, calc((100vh - var(--hdr-h) - 96px) * 115 / 74)); }
   body[data-view="day"] .bgm-now, body[data-view="day"] .lab-fab { display: none; }
   .td-last { padding: 6px 14px; }
   .td-last-tx { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
@@ -192,6 +237,14 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .td-now b { font-size: calc(20px * var(--fz)); }
   .td-side { gap: 8px; }
   .td-pick .btn-lg { min-height: 46px; }
+  /* the draft in two columns over the whole height: what the day asks and the pitch, my lines and the hand */
+  .td-pick:has(.has-lines) { display: grid; grid-template: 't l' auto 'r l' auto 'f l' minmax(0, 1fr) 'f h' auto 'f s' auto 'f g' auto / minmax(0, 1fr) minmax(300px, 46%); gap: 5px 20px; }
+  .td-pick .has-lines, .td-pick .has-lines .td-side { display: contents; }
+  .td-pick:has(.has-lines) .td-top { grid-area: t; } .has-lines .td-rule { grid-area: r; text-align: left; } .has-lines .td-field { grid-area: f; } .has-lines .td-lines { grid-area: l; align-self: center; gap: 0; padding: 4px 10px; }
+  .has-lines .td-hand { grid-area: h; padding-top: 4px; } .has-lines .td-soon { grid-area: s; } .has-lines .btn-lg { grid-area: g; }
+  .has-lines .td-give { margin-top: 3px; }
+  .td-pick:has(.has-lines) .td-now { gap: 20px; }
+  body[data-view="day"] .dlg-actions .btn { min-width: 0; padding-inline: 16px; }
 }
 @media (max-height: 519px) and (max-width: 639px) { .td-today { grid-template-columns: minmax(0, 1fr); } .td-today-pitch { display: none; } }
 /* an upright phone: 골득실 gives its room to what the match was like */
@@ -202,9 +255,97 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
 /* the four facts do not fit side by side there: the round is seen on the pitch */
 @media (max-width: 339px) { .td-now { grid-template-columns: repeat(3, auto); } .td-now > div:first-child { display: none; } }
 @media (max-width: 479px) { :root[data-text="3"] .td-now { grid-template-columns: repeat(3, auto); } :root[data-text="3"] .td-now > div:first-child { display: none; } }
-@media (max-width: 379px) { .td-nm small { white-space: normal; } }
-@media (max-width: 479px) { :root[data-text="3"] .td-nm small { white-space: normal; } }
+@media (max-width: 479px) { .td-nm small { white-space: normal; word-break: keep-all; } }     /* (the reason is read whole) */
 @media (max-width: 339px) { .td-nm i { display: none; } .td-row.is-lab small::before { content: '컴퓨터 · '; } }
+
+/* ---------- the matches are shown: the picture fills the window, the score over it, the reasons and all results under it (beside it where it is wide) ---------- */
+body[data-view="day"]:has(.tv) #view > .view { padding-bottom: 0; }
+.td.mt-wrap:has(.tv) { max-width: none; margin: 0; padding: 0; gap: 0; }
+.tv { display: grid; grid-template: 'b' auto 's' minmax(200px, 1fr) 'w' auto 'a' auto 'k' auto / minmax(0, 1fr); gap: 8px; height: calc(100vh - var(--hdr-h)); padding-bottom: 10px; }
+@supports (height: 100dvh) { .tv { height: calc(100dvh - var(--hdr-h)); } }
+.tv-board { grid-area: b; display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 74px; padding: 6px 16px 0; }
+.tv-lead { margin: 0; font: 900 calc(22px * var(--fz))/1.2 var(--f-display); }
+.tv-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; max-width: 640px; margin: 0; }
+.tv-score > .num { font-size: calc(46px * var(--fz)); line-height: 1; white-space: nowrap; }
+.tv-score.is-won > .num { color: var(--green); }
+.tv-score.is-lost > .num { color: var(--muted); }
+.tv-side { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 0; font: 900 calc(19px * var(--fz))/1.3 var(--f-display); }
+.tv-side.is-opp { justify-content: flex-start; }
+.tv-side b { overflow: hidden; padding-bottom: 3px; border-bottom: 3px solid transparent; text-overflow: ellipsis; white-space: nowrap; }
+.tv-side.is-on b { border-color: var(--paper); }     /* (whoever attacks) */
+.tv-kit { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.tv-min { margin: 0; color: var(--ink); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); }
+.tv-min em { color: var(--green); font-style: normal; }
+.tv-stage { grid-area: s; position: relative; overflow: hidden; background: #14361f; container-type: size; }
+.tv-pitch { position: absolute; inset: 0; display: grid; place-items: center; }
+.tv-pitch > .pitch { width: min(100cqw - 16px, 420px, (100cqh - 16px) / 1.2); }
+/* made ready under the pitch: not by visibility, then nothing would be painted before it is seen and it would begin with a stop */
+.td-film { position: absolute; inset: 0; opacity: .001; pointer-events: none; }
+.td-film.is-on { opacity: 1; }
+.td-film .hl { display: block; width: 100%; max-width: none; height: 100%; }
+.td-film .hl-stage { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; cursor: default; }
+.td-film :is(.hl-cap, .sh-skip, .sh-score, .sh-sign) { display: none !important; }
+/* '선방 · 이름' stands where the scorer's name stands: whole, and off the bodies */
+.td-film .sh-chip { left: 12px; top: auto; bottom: 12px; transform: none; padding: 8px 14px; font-size: calc(17px * var(--fz)); animation: tv-in .2s ease-out both; }
+@keyframes tv-in { from { opacity: 0; } }
+.tv-why-box { grid-area: w; display: grid; align-content: start; gap: 6px; min-height: calc(74px * var(--fz)); padding: 0 16px; }
+.tv-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.tv-lines > div { display: grid; gap: 3px; padding: 6px 8px; border-radius: 8px; background: var(--panel); text-align: center; }
+.tv-lines dt { color: var(--muted); font: 800 calc(13px * var(--fz))/1.1 var(--f-body); }
+.tv-lines dd { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; margin: 0; font-size: calc(19px * var(--fz)); }
+.tv-lines dd span { color: var(--muted); }
+.tv-lines dd i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #9a9a9a var(--p), #3a3a3a var(--p)); }
+.tv-lines .is-up b { color: var(--green); }
+.tv-lines .is-up i { background: linear-gradient(90deg, var(--green) var(--p), #3a3a3a var(--p)); }
+.tv-lines .is-now { box-shadow: inset 0 0 0 2px var(--paper); }
+.tv-lines .is-now dt { color: var(--ink); }
+.tv-why { margin: 0; font: 800 calc(16px * var(--fz))/1.3 var(--f-body); text-align: center; }
+.tv-why b { color: var(--green); }
+.tv-why b.is-bad { color: var(--paper); }
+.tv-all { grid-area: a; display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 4px; min-height: 40px; margin: 0; padding: 0 10px; list-style: none; }
+.tv-all li { display: grid; align-content: center; justify-items: center; min-width: 0; min-height: 38px; padding: 3px 0; border-radius: 6px; background: var(--panel); color: var(--muted); }
+.tv-all b { font-size: calc(16px * var(--fz)); line-height: 1.1; }
+.tv-all small { max-width: 100%; overflow: hidden; font: 700 13px/1.2 var(--f-body); white-space: nowrap; }
+.tv-all .is-won b { color: var(--green); }
+.tv-all .is-even b { color: var(--ink); }
+.tv-all .is-now { box-shadow: inset 0 0 0 2px var(--paper); color: var(--ink); }
+.tv.is-only .tv-all { display: none; }
+.tv-skip { grid-area: k; justify-self: center; min-width: 190px; min-height: 48px; }
+body[data-view="day"]:has(.tv) :is(.lab-fab, .bgm-now) { display: none; }
+/* a small phone: the names of the results give way, the picture keeps its room */
+@media (max-width: 699px) and (max-height: 700px) {
+  .tv { gap: 5px; padding-bottom: 6px; }
+  .tv-board { min-height: 60px; padding-top: 2px; }
+  .tv-score > .num { font-size: calc(38px * var(--fz)); }
+  .tv-why-box { min-height: calc(66px * var(--fz)); padding: 0 8px; }
+  .tv-lines { gap: 4px; }
+  .tv-all { min-height: 0; } .tv-all li { min-height: 26px; } .tv-all small { display: none; }
+}
+@media (min-width: 700px) and (min-height: 520px) {
+  .tv { grid-template: 'b b' auto 's w' auto 's a' auto 's k' minmax(0, 1fr) / minmax(0, 1fr) 320px; gap: 14px 24px; padding: 0 24px 24px; }
+  .tv-board { min-height: 92px; }
+  .tv-lead { font-size: calc(34px * var(--fz)); }
+  .tv-score { max-width: 900px; gap: 26px; } .tv-score > .num { font-size: calc(68px * var(--fz)); }
+  .tv-side { font-size: calc(28px * var(--fz)); } .tv-kit { width: 26px; height: 26px; border-radius: 7px; } .tv-min { font-size: calc(18px * var(--fz)); }
+  .tv-stage { border-radius: 12px; } .tv-pitch > .pitch { width: min(100cqw - 32px, 560px, (100cqh - 32px) / 1.2); }
+  .tv-why-box, .tv-all { padding: 0; }
+  .tv-lines { grid-template-columns: minmax(0, 1fr); }
+  .tv-lines > div { gap: 6px; padding: 10px 14px; } .tv-lines dt { font-size: calc(16px * var(--fz)); } .tv-lines dd { gap: 12px; font-size: calc(28px * var(--fz)); } .tv-lines dd i { height: 9px; border-radius: 5px; }
+  .tv-why { min-height: calc(60px * var(--fz)); padding: 6px 0; font-size: calc(21px * var(--fz)); }
+  .tv-all { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .tv-all li { min-height: 58px; } .tv-all b { font-size: calc(21px * var(--fz)); } .tv-all small { font-size: 14px; }
+  .tv-skip { align-self: end; justify-self: stretch; }
+}
+/* lying down: the picture takes the left side whole */
+@media (max-height: 519px) {
+  .tv { grid-template: 's b' auto 's w' auto 's a' minmax(0, 1fr) 's k' auto / minmax(0, 1fr) minmax(216px, 28%); gap: 6px 12px; padding: 0 10px 8px 0; }
+  .tv-board { min-height: 56px; padding: 2px 0 0; } .tv-score { gap: 8px; } .tv-score > .num { font-size: calc(36px * var(--fz)); }
+  .tv-side { gap: 6px; font-size: calc(15px * var(--fz)); } .tv-kit { width: 14px; height: 14px; }
+  .tv-why-box { min-height: 0; padding: 0; } .tv-lines { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tv-lines > div { grid-template-columns: calc(34px * var(--fz)) minmax(0, 1fr); align-items: center; padding: 3px 8px; }
+  .tv-why { font-size: calc(15px * var(--fz)); }
+  .tv-all { align-content: start; min-height: 0; padding: 0; overflow: hidden; } .tv-all li { min-height: 26px; padding: 1px 0; } .tv-all small { display: none; }
+  .tv-skip { justify-self: stretch; min-width: 0; min-height: 44px; }
+}
 
 /* ---------- 한 판 (away.js): a row a person, on a wide page three side by side ---------- */
 .aw .td-sub { margin: -4px 0 10px; }

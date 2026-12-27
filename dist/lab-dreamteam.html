@@ -5763,6 +5763,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-sub { margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .td-sub b { color: var(--paper); font-size: calc(16px * var(--fz)); }
 .td-say { margin: 0; color: var(--green); font: 800 calc(15px * var(--fz))/1.4 var(--f-body); }
+.td-say span { display: inline-block; color: var(--ink); white-space: nowrap; }
 .td-word { margin: 0; color: var(--paper); font: 900 calc(26px * var(--fz))/1.2 var(--f-display); letter-spacing: -.01em; }
 
 /* ---------- open ---------- */
@@ -5784,10 +5785,23 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-rule b { color: var(--green); font-weight: 800; }
 .td-how { display: grid; gap: 5px; margin: 0; padding: 0 0 0 18px; color: var(--ink); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .td-how li::marker { color: var(--green); font-weight: 900; }
+/* the four lab teams of the day and where each is weak */
+.td-foes { display: grid; gap: 7px; width: 100%; }
+.td-foes h3 { margin: 0; color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); }
+.td-foes h3 small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); }
+.td-foes ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.td-foes li { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 0 8px; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); }
+.td-foes li .td-em { grid-row: 1 / 3; }
+.td-foes li b { font: 900 calc(14px * var(--fz))/1.2 var(--f-display); }
+.td-foes li > span:last-child { color: var(--green); font: 800 calc(14px * var(--fz))/1.2 var(--f-body); }
 .td-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .td-day { display: grid; align-content: center; justify-items: center; gap: 3px; width: 100%; min-height: 64px; padding: 6px 4px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); cursor: pointer; }
 .td-day b { color: var(--paper); font-size: calc(19px * var(--fz)); line-height: 1.1; }
 .td-day span { font: 700 calc(13px * var(--fz))/1.2 var(--f-body); text-align: center; }
+/* 시작 is on the screen from the first moment on, also where the words are longer than the window */
+@media (max-width: 479px) and (min-height: 520px) { .td-today-tx { display: flex; flex-direction: column; align-items: stretch; } #td-start { position: sticky; z-index: 3; bottom: 0; box-shadow: 0 6px 0 10px var(--panel); }
+  #td-count { margin-top: 6px; }     /* (clear of that edge, which cut the tops of its letters) */
+  body[data-view="day"]:has(#td-start) #view > .view { padding-bottom: 12px; } }
 .td-day.is-done { background: var(--panel); box-shadow: none; }
 .td-day.is-done span { color: var(--green); }
 .td-day:hover:not(:disabled) { background: #2a2a2a; }
@@ -5813,6 +5827,46 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-c { position: relative; min-width: 0; }
 .td-c > .card { display: block; width: 100%; }
 .td-over { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 7px; border-radius: 5px; background: var(--black); color: var(--paper); font: 800 13px/1.15 var(--f-body); white-space: nowrap; pointer-events: none; }
+/* the three lines: mine as they grow, a stroke for every lab team's opposite line, its badge lit once mine is longer (it is told by a green edge too, not by colour alone) */
+.td-play.has-lines { grid-template-rows: auto minmax(0, 1fr) auto; }
+.td-lines { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel); }
+.td-line { display: grid; grid-template-columns: calc(95px * var(--fz)) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 26px; }
+.td-line dt { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.td-line dt b { color: var(--paper); font: 900 calc(16px * var(--fz))/1.1 var(--f-display); }
+.td-line dt small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); }
+.td-line dd { display: grid; grid-template-columns: minmax(0, 1fr) calc(32px * var(--fz)) auto; align-items: center; gap: 8px; margin: 0; }
+.td-line dd > b { color: var(--paper); font-size: calc(21px * var(--fz)); line-height: 1; text-align: right; }
+.td-line.is-next dd > b { color: var(--green); }
+.td-bar { position: relative; height: 12px; border-radius: 3px; background: #333; }
+.td-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--green); }
+.td-bar .is-more { background: #d9ffd6; }
+.td-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--paper); box-shadow: 0 0 0 1px var(--black); }
+.td-beat { display: flex; gap: 3px; }
+.td-beat .td-em { width: 22px; height: 22px; border-radius: 50%; opacity: .32; filter: grayscale(1); }
+.td-beat .td-em.is-on { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--green); }
+.td-beat .td-em.is-near { opacity: .62; filter: grayscale(.35); box-shadow: 0 0 0 1px var(--green); }
+.td-beat .td-em.is-on.is-new { box-shadow: 0 0 0 2px #d9ffd6; }
+/* the teams two of my lines beat: a mark under their badges; the word beside it opens the rules, and so does the whole board */
+.td-lines { position: relative; }
+.td-two { min-height: 18px; }
+.td-two dt { color: var(--muted); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); }
+.td-two dd > b { color: var(--muted); font-size: calc(17px * var(--fz)); }
+.td-two.is-some dd > b { color: var(--green); }
+.td-help { justify-self: end; padding: 0; border: 0; background: none; color: var(--ink); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.td-help::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.td-help:focus-visible { outline: none; } .td-help:focus-visible::after { outline: 2px solid var(--green); }
+.td-beat i { display: grid; place-items: center; width: 22px; height: 14px; }
+.td-beat i.is-on::before { content: ''; width: 5px; height: 10px; margin-top: -4px; border: solid var(--green); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.td-give { display: block; margin-top: 5px; color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); text-align: center; white-space: nowrap; }
+.is-over .td-give { opacity: .45; }
+.td-soon { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); }
+.td-soon span { white-space: nowrap; }
+.td-soon b { color: var(--ink); font-size: calc(16px * var(--fz)); }
+/* a narrow phone: the bars need the room; whom a line meets is said on the first screen */
+@media (max-width: 379px) { .td-line { grid-template-columns: calc(32px * var(--fz)) minmax(0, 1fr); } .td-line dt small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .td-soon { gap: 2px 8px; } }
+/* a low upright window: the board is drawn closer, so that the pitch keeps its place */
+@media (max-width: 479px) and (max-height: 700px) { .td-lines { gap: 2px; padding: 5px 10px; } .td-line { min-height: 22px; } .td-two { min-height: 14px; } }
+@container (max-height: 120px) { .td-play.has-lines .pitch { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .is-next-round .td-c { animation: td-in .2s var(--ease) both; }
   .is-next-round .td-c:nth-child(2) { animation-delay: .03s; } .is-next-round .td-c:nth-child(3) { animation-delay: .06s; } .is-next-round .td-c:nth-child(4) { animation-delay: .09s; }
@@ -5829,20 +5883,6 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-best small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.25 var(--f-body); }
 .td-best small:first-child { color: var(--green); }
 .td-best b { color: var(--paper); font-size: calc(18px * var(--fz)); }
-/* the results come in: the match of the moment over the table */
-.is-show .td-mine { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding: 14px 16px; border-radius: 8px; background: var(--panel); }
-.td-live { display: grid; align-content: center; justify-items: center; gap: 4px; width: 100%; min-height: calc(62px * var(--fz)); }
-.td-live .td-score b { color: var(--paper); font-size: calc(38px * var(--fz)); }
-.td-live .td-score.is-won b, .td-live .is-mine { color: var(--green); }
-.is-show .td-row { cursor: default; }
-/* the goal that decided the match of the day: the picture has the place to itself */
-.td-film { width: 100%; }
-/* ... and before that it is made ready out of sight */
-.td-film.is-coming { position: fixed; left: 0; top: 0; opacity: .001; pointer-events: none; }   /* (not visibility: then nothing is painted before it is seen, and it would begin with a stop) */
-.td-film .hl { max-width: min(860px, max(320px, calc((100vh - var(--hdr-h) - 300px) * 115 / 74))); }
-.td-film :is(.hl-cap, .sh-skip) { display: none; }
-.td-res.is-film { grid-template-columns: minmax(0, 1fr); }
-.is-film .td-tb { display: none; }
 .td-tb { display: grid; gap: 8px; min-width: 0; }
 .td-cols, .td-row { display: grid; grid-template-columns: 26px calc(34px * var(--fz)) minmax(0, 1fr) calc(52px * var(--fz)) calc(44px * var(--fz)) calc(34px * var(--fz)); align-items: center; gap: 8px; }
 .td-cols { margin: 0; padding: 0 10px; color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); }
@@ -5876,7 +5916,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-team { display: grid; justify-items: center; gap: 12px; }
 .td-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; margin: 0; font: 900 calc(17px * var(--fz))/1.2 var(--f-display); }
 .td-score span:first-child { text-align: right; }
-.td-score b { color: var(--green); font-size: calc(32px * var(--fz)); line-height: 1; white-space: nowrap; }
+.td-score.is-won b { color: var(--green); } .td-score.is-lost b { color: var(--muted); }
+.td-score b { font-size: calc(32px * var(--fz)); line-height: 1; white-space: nowrap; }
 .td-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; font: 700 calc(14px * var(--fz))/1.5 var(--f-body); }
 .td-goals ul { margin: 0; padding: 0; list-style: none; }
 .td-goals ul:first-child { text-align: right; }
@@ -5887,6 +5928,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-duel dt:first-child { text-align: right; }
 .td-duel dd { margin: 0; color: var(--muted); font-size: calc(20px * var(--fz)); text-align: center; }
 .td-duel .is-up { color: var(--green); }
+.td-duel.is-lines > div { padding: 5px 8px; border-radius: 6px; background: var(--panel-2); }
+.td-duel.is-lines .is-won dt:first-child, .td-duel.is-lines .is-lost dt:last-child { color: var(--paper); }
 .td-team-pitch { width: min(100%, 300px, 52vh); }
 
 /* the song's tag and 랩's button stand in the lower corners: not on a phone, where they lay on the buttons and on my own row; on a computer the tag stays beside the
@@ -5914,7 +5957,12 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .td-mine-pitch { width: min(100%, (100vh - var(--hdr-h) - 220px) / 1.2); min-width: 170px; }
   .td-play { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 46%); gap: 24px; }
   .td-side { align-content: center; }
+  .td-play.has-lines { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 46%); gap: 12px 24px; }
+  .has-lines .td-field { grid-column: 1; grid-row: 1 / 3; } .has-lines .td-lines { grid-column: 2; grid-row: 1; } .has-lines .td-side { grid-column: 2; grid-row: 2; }
   .td-now { justify-content: start; gap: 34px; }
+}
+@media (min-width: 700px) and (min-height: 520px) {
+  .td-play.has-lines { grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr); } .has-lines .td-field { grid-row: 1 / -1; } .has-lines .td-lines { grid-row: 2; padding: 12px 14px; } .has-lines .td-side { grid-row: 3; }
 }
 @media (max-width: 479px) {
   .td .view-head .en { display: none; }
@@ -5933,12 +5981,9 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   /* 시작 stands beside the words: under them it was cut by the edge of the window */
   .td-today-tx { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 16px; }
   .td-today-tx > * { grid-column: 1; }
-  .td-today-tx > .btn { grid-column: 2; grid-row: 1 / span 7; align-self: center; min-width: 140px; }
+  .td-today-tx > .btn { grid-column: 2; grid-row: 1 / span 8; align-self: end; position: sticky; bottom: 12px; min-width: 140px; }
   .td-word { font-size: calc(21px * var(--fz)); }
   .td-mine { gap: 8px; }
-  .is-film .td-mine { grid-template: 'f l' auto 'f b' auto / minmax(0, 1fr) minmax(200px, 34%); align-items: center; }
-  .td-film { grid-area: f; }
-  .td-film .hl { max-width: min(100%, calc((100vh - var(--hdr-h) - 96px) * 115 / 74)); }
   body[data-view="day"] .bgm-now, body[data-view="day"] .lab-fab { display: none; }
   .td-last { padding: 6px 14px; }
   .td-last-tx { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
@@ -5948,6 +5993,14 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .td-now b { font-size: calc(20px * var(--fz)); }
   .td-side { gap: 8px; }
   .td-pick .btn-lg { min-height: 46px; }
+  /* the draft in two columns over the whole height: what the day asks and the pitch, my lines and the hand */
+  .td-pick:has(.has-lines) { display: grid; grid-template: 't l' auto 'r l' auto 'f l' minmax(0, 1fr) 'f h' auto 'f s' auto 'f g' auto / minmax(0, 1fr) minmax(300px, 46%); gap: 5px 20px; }
+  .td-pick .has-lines, .td-pick .has-lines .td-side { display: contents; }
+  .td-pick:has(.has-lines) .td-top { grid-area: t; } .has-lines .td-rule { grid-area: r; text-align: left; } .has-lines .td-field { grid-area: f; } .has-lines .td-lines { grid-area: l; align-self: center; gap: 0; padding: 4px 10px; }
+  .has-lines .td-hand { grid-area: h; padding-top: 4px; } .has-lines .td-soon { grid-area: s; } .has-lines .btn-lg { grid-area: g; }
+  .has-lines .td-give { margin-top: 3px; }
+  .td-pick:has(.has-lines) .td-now { gap: 20px; }
+  body[data-view="day"] .dlg-actions .btn { min-width: 0; padding-inline: 16px; }
 }
 @media (max-height: 519px) and (max-width: 639px) { .td-today { grid-template-columns: minmax(0, 1fr); } .td-today-pitch { display: none; } }
 /* an upright phone: 골득실 gives its room to what the match was like */
@@ -5958,9 +6011,97 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
 /* the four facts do not fit side by side there: the round is seen on the pitch */
 @media (max-width: 339px) { .td-now { grid-template-columns: repeat(3, auto); } .td-now > div:first-child { display: none; } }
 @media (max-width: 479px) { :root[data-text="3"] .td-now { grid-template-columns: repeat(3, auto); } :root[data-text="3"] .td-now > div:first-child { display: none; } }
-@media (max-width: 379px) { .td-nm small { white-space: normal; } }
-@media (max-width: 479px) { :root[data-text="3"] .td-nm small { white-space: normal; } }
+@media (max-width: 479px) { .td-nm small { white-space: normal; word-break: keep-all; } }     /* (the reason is read whole) */
 @media (max-width: 339px) { .td-nm i { display: none; } .td-row.is-lab small::before { content: '컴퓨터 · '; } }
+
+/* ---------- the matches are shown: the picture fills the window, the score over it, the reasons and all results under it (beside it where it is wide) ---------- */
+body[data-view="day"]:has(.tv) #view > .view { padding-bottom: 0; }
+.td.mt-wrap:has(.tv) { max-width: none; margin: 0; padding: 0; gap: 0; }
+.tv { display: grid; grid-template: 'b' auto 's' minmax(200px, 1fr) 'w' auto 'a' auto 'k' auto / minmax(0, 1fr); gap: 8px; height: calc(100vh - var(--hdr-h)); padding-bottom: 10px; }
+@supports (height: 100dvh) { .tv { height: calc(100dvh - var(--hdr-h)); } }
+.tv-board { grid-area: b; display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 74px; padding: 6px 16px 0; }
+.tv-lead { margin: 0; font: 900 calc(22px * var(--fz))/1.2 var(--f-display); }
+.tv-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; max-width: 640px; margin: 0; }
+.tv-score > .num { font-size: calc(46px * var(--fz)); line-height: 1; white-space: nowrap; }
+.tv-score.is-won > .num { color: var(--green); }
+.tv-score.is-lost > .num { color: var(--muted); }
+.tv-side { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 0; font: 900 calc(19px * var(--fz))/1.3 var(--f-display); }
+.tv-side.is-opp { justify-content: flex-start; }
+.tv-side b { overflow: hidden; padding-bottom: 3px; border-bottom: 3px solid transparent; text-overflow: ellipsis; white-space: nowrap; }
+.tv-side.is-on b { border-color: var(--paper); }     /* (whoever attacks) */
+.tv-kit { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.tv-min { margin: 0; color: var(--ink); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); }
+.tv-min em { color: var(--green); font-style: normal; }
+.tv-stage { grid-area: s; position: relative; overflow: hidden; background: #14361f; container-type: size; }
+.tv-pitch { position: absolute; inset: 0; display: grid; place-items: center; }
+.tv-pitch > .pitch { width: min(100cqw - 16px, 420px, (100cqh - 16px) / 1.2); }
+/* made ready under the pitch: not by visibility, then nothing would be painted before it is seen and it would begin with a stop */
+.td-film { position: absolute; inset: 0; opacity: .001; pointer-events: none; }
+.td-film.is-on { opacity: 1; }
+.td-film .hl { display: block; width: 100%; max-width: none; height: 100%; }
+.td-film .hl-stage { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; cursor: default; }
+.td-film :is(.hl-cap, .sh-skip, .sh-score, .sh-sign) { display: none !important; }
+/* '선방 · 이름' stands where the scorer's name stands: whole, and off the bodies */
+.td-film .sh-chip { left: 12px; top: auto; bottom: 12px; transform: none; padding: 8px 14px; font-size: calc(17px * var(--fz)); animation: tv-in .2s ease-out both; }
+@keyframes tv-in { from { opacity: 0; } }
+.tv-why-box { grid-area: w; display: grid; align-content: start; gap: 6px; min-height: calc(74px * var(--fz)); padding: 0 16px; }
+.tv-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.tv-lines > div { display: grid; gap: 3px; padding: 6px 8px; border-radius: 8px; background: var(--panel); text-align: center; }
+.tv-lines dt { color: var(--muted); font: 800 calc(13px * var(--fz))/1.1 var(--f-body); }
+.tv-lines dd { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; margin: 0; font-size: calc(19px * var(--fz)); }
+.tv-lines dd span { color: var(--muted); }
+.tv-lines dd i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #9a9a9a var(--p), #3a3a3a var(--p)); }
+.tv-lines .is-up b { color: var(--green); }
+.tv-lines .is-up i { background: linear-gradient(90deg, var(--green) var(--p), #3a3a3a var(--p)); }
+.tv-lines .is-now { box-shadow: inset 0 0 0 2px var(--paper); }
+.tv-lines .is-now dt { color: var(--ink); }
+.tv-why { margin: 0; font: 800 calc(16px * var(--fz))/1.3 var(--f-body); text-align: center; }
+.tv-why b { color: var(--green); }
+.tv-why b.is-bad { color: var(--paper); }
+.tv-all { grid-area: a; display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 4px; min-height: 40px; margin: 0; padding: 0 10px; list-style: none; }
+.tv-all li { display: grid; align-content: center; justify-items: center; min-width: 0; min-height: 38px; padding: 3px 0; border-radius: 6px; background: var(--panel); color: var(--muted); }
+.tv-all b { font-size: calc(16px * var(--fz)); line-height: 1.1; }
+.tv-all small { max-width: 100%; overflow: hidden; font: 700 13px/1.2 var(--f-body); white-space: nowrap; }
+.tv-all .is-won b { color: var(--green); }
+.tv-all .is-even b { color: var(--ink); }
+.tv-all .is-now { box-shadow: inset 0 0 0 2px var(--paper); color: var(--ink); }
+.tv.is-only .tv-all { display: none; }
+.tv-skip { grid-area: k; justify-self: center; min-width: 190px; min-height: 48px; }
+body[data-view="day"]:has(.tv) :is(.lab-fab, .bgm-now) { display: none; }
+/* a small phone: the names of the results give way, the picture keeps its room */
+@media (max-width: 699px) and (max-height: 700px) {
+  .tv { gap: 5px; padding-bottom: 6px; }
+  .tv-board { min-height: 60px; padding-top: 2px; }
+  .tv-score > .num { font-size: calc(38px * var(--fz)); }
+  .tv-why-box { min-height: calc(66px * var(--fz)); padding: 0 8px; }
+  .tv-lines { gap: 4px; }
+  .tv-all { min-height: 0; } .tv-all li { min-height: 26px; } .tv-all small { display: none; }
+}
+@media (min-width: 700px) and (min-height: 520px) {
+  .tv { grid-template: 'b b' auto 's w' auto 's a' auto 's k' minmax(0, 1fr) / minmax(0, 1fr) 320px; gap: 14px 24px; padding: 0 24px 24px; }
+  .tv-board { min-height: 92px; }
+  .tv-lead { font-size: calc(34px * var(--fz)); }
+  .tv-score { max-width: 900px; gap: 26px; } .tv-score > .num { font-size: calc(68px * var(--fz)); }
+  .tv-side { font-size: calc(28px * var(--fz)); } .tv-kit { width: 26px; height: 26px; border-radius: 7px; } .tv-min { font-size: calc(18px * var(--fz)); }
+  .tv-stage { border-radius: 12px; } .tv-pitch > .pitch { width: min(100cqw - 32px, 560px, (100cqh - 32px) / 1.2); }
+  .tv-why-box, .tv-all { padding: 0; }
+  .tv-lines { grid-template-columns: minmax(0, 1fr); }
+  .tv-lines > div { gap: 6px; padding: 10px 14px; } .tv-lines dt { font-size: calc(16px * var(--fz)); } .tv-lines dd { gap: 12px; font-size: calc(28px * var(--fz)); } .tv-lines dd i { height: 9px; border-radius: 5px; }
+  .tv-why { min-height: calc(60px * var(--fz)); padding: 6px 0; font-size: calc(21px * var(--fz)); }
+  .tv-all { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .tv-all li { min-height: 58px; } .tv-all b { font-size: calc(21px * var(--fz)); } .tv-all small { font-size: 14px; }
+  .tv-skip { align-self: end; justify-self: stretch; }
+}
+/* lying down: the picture takes the left side whole */
+@media (max-height: 519px) {
+  .tv { grid-template: 's b' auto 's w' auto 's a' minmax(0, 1fr) 's k' auto / minmax(0, 1fr) minmax(216px, 28%); gap: 6px 12px; padding: 0 10px 8px 0; }
+  .tv-board { min-height: 56px; padding: 2px 0 0; } .tv-score { gap: 8px; } .tv-score > .num { font-size: calc(36px * var(--fz)); }
+  .tv-side { gap: 6px; font-size: calc(15px * var(--fz)); } .tv-kit { width: 14px; height: 14px; }
+  .tv-why-box { min-height: 0; padding: 0; } .tv-lines { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tv-lines > div { grid-template-columns: calc(34px * var(--fz)) minmax(0, 1fr); align-items: center; padding: 3px 8px; }
+  .tv-why { font-size: calc(15px * var(--fz)); }
+  .tv-all { align-content: start; min-height: 0; padding: 0; overflow: hidden; } .tv-all li { min-height: 26px; padding: 1px 0; } .tv-all small { display: none; }
+  .tv-skip { justify-self: stretch; min-width: 0; min-height: 44px; }
+}
 
 /* ---------- 한 판 (away.js): a row a person, on a wide page three side by side ---------- */
 .aw .td-sub { margin: -4px 0 10px; }
@@ -18528,6 +18669,8 @@ __def("./day-data.js", function () {
 //   run   { d, p: '031', s } the draft under way (p = which of the four cards was taken in each round so far, s = the rules' fingerprint), or null
 //   got   [{ d, p: '0312310', s, on, late, k, of }] finished drafts, the newest day first, one a day, DAY_KEEP at most. on = when it was finished (ms);
 //         late 1 = a past day played later: it is mine alone and never shared; k / of = my last seen place / teams, 0 = not known
+//         m? ['1x2y3z', ...] whose teams I have seen in the table of that day (day-rules.js markOf), of the two newest days alone; c? how many had finished it then, by the store's count. Neither is
+//         shared; a page of before drops them, and then only the word about those who came later is missing
 //   n     days finished (it only grows)   top  days won in the final table   seen  the last day whose final table was looked at
 //   met   1 = the screen has been opened once (the lobby's green dot for newcomers goes)
 // A profile carries dn = the last day finished in time (0: none) and dd = ['20814.1-abc123.0312310', ...], the days finished in time, DAY_KEEP at most.
@@ -18545,10 +18688,14 @@ const whole = (x, lo, hi) => (Number.isSafeInteger(x) && x >= lo && x <= hi ? x 
 const isDay = (d) => Number.isInteger(d) && d >= 10000 && d <= 99999;
 const isStamp = (s) => typeof s === 'string' && STAMP_RE.test(s);
 
+const MARK_RE = /^[a-z0-9]{1,7}$/;
+/** So many of those I have seen are kept, at most. */
+const SEEN_MOST = 99;
+const marks = (l) => (Array.isArray(l) ? [...new Set(l.slice(0, SEEN_MOST).filter((x) => typeof x === 'string' && MARK_RE.test(x)))] : []);
 function gotRow(x) {
   if (!isObj(x) || !isDay(x.d) || !isStamp(x.s) || typeof x.p !== 'string' || !SEVEN_RE.test(x.p)) return null;
-  const of = whole(x.of, 1, 999), k = whole(x.k, 1, of);
-  return { d: x.d, p: x.p, s: x.s, on: whole(x.on, 0, 8.64e15), late: x.late === 1 ? 1 : 0, k, of: k ? of : 0 };
+  const of = whole(x.of, 1, 999), k = whole(x.k, 1, of), m = marks(x.m), c = whole(x.c, 1, 1e6);
+  return { d: x.d, p: x.p, s: x.s, on: whole(x.on, 0, 8.64e15), late: x.late === 1 ? 1 : 0, k, of: k ? of : 0, ...(m.length ? { m } : {}), ...(c ? { c } : {}) };
 }
 
 /** save.day as it must be, from whatever was stored: a broken row is left out, the rest stays. Never throws. */
@@ -18584,7 +18731,7 @@ function readShared(raw, today) {
   return out.sort((a, b) => b.d - a.d).slice(0, DAY_KEEP);
 }
 
-return { DAY_KEEP, DAY_GRACE_MS, kstDay, newDay, normalizeDay, sharedDay, readShared };
+return { DAY_KEEP, DAY_GRACE_MS, kstDay, newDay, SEEN_MOST, normalizeDay, sharedDay, readShared };
 });
 
 // ---- ./away-data.js ----
@@ -18785,7 +18932,7 @@ const ON = { 0: '쉬움', 2: '어려움' };
 function newsText(line, more, who, card = '') {
   const n = more[0] + more[1] + more[2], [a, b] = line.s, on = ON[line.l] || '', at = on ? `${on}에서 ` : '';
   if (n > 1) return `${who}과 ${n}판 · 내 팀 ${recordText(more)}${on ? ` · 마지막은 ${on}` : ''}`;
-  if (line.m) return `내 팀이 ${at}${line.m}분까지 앞섰어요`;
+  if (line.m) return `${who}이 ${at}${line.m}분에 나가서 내 팀이 이겼어요`;
   if (a === b) return `${who}과 ${at}${scoreRo(a, b)} 비겼어요`;
   const wide = Math.abs(a - b) >= WIDE;
   if (a < b) return wide ? `${who}이 ${at}이겼어요` : `${who}이 ${at}${scoreRo(b, a)} 이겼어요`;
@@ -21371,7 +21518,7 @@ const { LEAGUES, trophyText } = __req("./league-data.js");
 const { mailCount, meChipHTML } = __req("./social.js");
 const { worldHTML } = __req("./world.js");
 const { awayNews, lobbyAway } = __req("./away.js");
-const { lobbyDay, dayTurn } = __req("./day-rules.js");
+const { countSeen, lobbyDay, dayTurn } = __req("./day-rules.js");
 const { withTickets } = __req("./ticket-view.js");
 
 const db = buildDB();
@@ -21488,7 +21635,7 @@ function parts(app, x) {
 
   out['lob-xi'] = safe(() => bestXIPitch(save), '');
   // 오늘의 드래프트 (day.js), under the words of the green field; read from the save alone
-  const day = safe(() => lobbyDay(save, new Date(now).getTime()), { k: '오늘의 드래프트', v: '', dot: false });
+  const day = safe(() => lobbyDay(save, new Date(now).getTime(), moreToday(save, new Date(now).getTime())), { k: '오늘의 드래프트', v: '', dot: false });
   // somebody played against my seven (away.js): after the results of a day, before everything else
   if (!/나왔어요$/.test(day.v) && safe(() => awayNews(app), false)) Object.assign(day, { v: '내 팀이 한 판 했어요', dot: true });
   out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${day.dot ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
@@ -21624,6 +21771,17 @@ function refreshLobby(root, app, x) {
   }
 }
 
+/** How many have finished 오늘의 드래프트 after I looked at its table: one count of the store when the lobby is back, then every ten minutes at most. No dot, no message: only the word on the button. */
+const DAY = { d: 0, n: 0, at: -Infinity, ask: false };
+const DAY_MS = 600000;
+const moreToday = (save, ms) => { const s = countSeen(save, ms); return s && s.d === DAY.d ? Math.max(0, DAY.n - s.c) : 0; };
+function askToday(app, done) {
+  const ms = new Date(app.now()).getTime(), s = countSeen(app.save, ms), ps = app.profiles, t = Date.now();
+  if (!s || DAY.ask || !ps || typeof ps.dailyCount !== 'function' || (s.d === DAY.d && t - DAY.at < DAY_MS) || (typeof document !== 'undefined' && document.hidden)) return;
+  const had = moreToday(app.save, ms); DAY.ask = true; DAY.at = t; if (DAY.d !== s.d) { DAY.d = s.d; DAY.n = 0; }
+  ps.dailyCount(s.d).then((n) => { if (Number.isInteger(n)) DAY.n = n; }, () => {}).finally(() => { DAY.ask = false; if (moreToday(app.save, ms) !== had) done(); });
+}
+
 /**
  * The countdowns, once a second (the lobby's timer calls it): the 보관함's waiting packs (seconds show under
  * an hour) and the special's; a pack that became ready or a new special redraws the lobby.
@@ -21634,6 +21792,7 @@ function tickLobby(root, app, x) {
   const t = safe(() => dayTurn(new Date(app.now()).getTime()), turn);
   if (t !== turn) { const first = !turn; turn = t; if (!first) refreshLobby(root, app, x); }
   safe(() => lobbyAway(app, () => { if (root.isConnected && app.viewId === 'lobby') refreshLobby(root, app, x); }), null);
+  safe(() => askToday(app, () => { if (root.isConnected && app.viewId === 'lobby') refreshLobby(root, app, x); }), null);
   const waiting = root.querySelectorAll('#lob-slots button.lob-slot[data-open]');
   if (waiting.length) {
     const now = safe(() => new Date(app.now()).getTime(), Date.now());
@@ -25422,7 +25581,7 @@ async function loadProfile(app, { fresh = false } = {}) {
 
 function goBack(app, from) {
   const to = ['friends', 'trade', 'lobby', 'rank', 'mail', 'day'].includes(from) ? from : 'lobby';
-  if (to === 'day') app.go('day', { mode: 'away' }); else app.go(to);
+  if (to === 'day') app.go('day', { mode: 'away' }); else app.go(to, to === 'mail' ? { back: true } : undefined);
 }
 
 async function onProfileClick(e, app) {
@@ -25956,9 +26115,8 @@ const mailView = {
     M.fresh = new Set(hubState(app.save).notices.filter((n) => !n.seen).map((n) => n.id));
     root.onclick = (e) => { onMailClick(e, app).catch((err) => console.error('[social] mail', err)); };
     root.onscroll = lookMail;
-    openMail();
-    M.awAll = false;
-    M.awTop = safe(() => awayCount(app), 0) > 0;
+    // (back from a 한 판 or a profile that was opened here: the rows stand where they stood)
+    if (!(params && params.back)) { openMail(); M.awAll = false; M.awTop = safe(() => awayCount(app), 0) > 0; }
     const ask = () => mailAway(app, () => { if (M.root === root) drawMail(); });
     M.off = onHub(() => { drawMail(); ask(); });
     drawMail();
@@ -26247,7 +26405,8 @@ const chatView = {
       if (!b) return;
       app.sfx('click');
       if (C.from === 'profile') app.go('profile', { uid: C.peer, from: 'friends' });
-      else app.go(['mail', 'friends'].includes(C.from) ? C.from : 'friends');
+      else if (C.from === 'mail') app.go('mail', { back: true });
+      else app.go('friends');
     };
     root.addEventListener('submit', (e) => {
       if (!e.target || e.target.id !== 'so-chat-form') return;
@@ -37819,7 +37978,7 @@ const RETRY_MS = 20000;
 const WAIT_MS = 2500;
 
 // at = when the last answer came (null: none yet), today = its day, tried = the last question, told = news that was shown here (uid -> its text): it stays for this visit of the game;
-// mail = the same for one opening of the 우편함; read = what was seen on this page (uid -> its count): an older version of the game in another window may drop save.away, and it is no news for that
+// mail = the same for one opening of the 우편함 ('' = answered since); read = what was seen on this page (uid -> its count): an older version of the game in another window may drop save.away, and it is no news for that
 const A = { rows: [], me: '', today: 0, at: null, tried: -Infinity, ask: null, told: new Map(), mail: new Map(), read: new Map(), busy: false };
 /** For tests: as a page that has just been opened. */
 function resetAway() { Object.assign(A, { rows: [], me: '', today: 0, at: null, tried: -Infinity, ask: null, busy: false }); for (const m of [A.told, A.mail, A.read]) m.clear(); }
@@ -37846,6 +38005,8 @@ function loadAway(app, { fresh = false } = {}) {
   return A.ask;
 }
 
+/** Have I played them since? (days are all that is known of the order: a match of mine on that day or later is taken for the answer) */
+const answered = (save, r) => save.away.out.some((x) => x.u === r.uid && x.d >= r.line.d);
 const countOf = (line) => [...line.w, line.d].join('.');
 /** Everybody of the last answer, news first (the newest day first), then whose strength is nearest to mine: [{ uid, name, power, line, more, text, back }]. */
 function allRows(app) {
@@ -37866,6 +38027,7 @@ function allRows(app) {
     const all = r.told ? null : betweenUs(save, r.uid, r.line);
     r.text = r.told || (all ? `맞대결 ${recordText(all)}` : '');
     r.back = !!r.told && lostLast(r.line);
+    r.owe = lostLast(r.line) && !answered(save, r);
   }
   const near = (r) => Math.abs(r.power - mine.power);
   return rows.sort((a, b) => Number(!!b.told) - Number(!!a.told) || (a.told ? b.line.d - a.line.d : 0) || near(a) - near(b) || (a.uid < b.uid ? -1 : 1));
@@ -37875,14 +38037,15 @@ const awayRows = (app) => allRows(app).slice(0, ROWS_MAX);
 const awayCount = (app) => allRows(app).filter((r) => r.more).length;
 const awayNews = (app) => awayCount(app) > 0;
 
-/** "1 : 0", "내 팀", "하준 2골" and "1승 1무 3패" stay on one line. */
-const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀 /g, '내&nbsp;팀 ').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;').replace(/ (?=\d+골$)/, '&nbsp;');
+/** "1 : 0", "내 팀이", "하준 2골" and "1승 1무 3패" stay on one line. */
+const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀/g, '내&nbsp;팀').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;').replace(/ (?=\d+골$)/, '&nbsp;');
 /** How many rows stand there before the button is pressed: three, but one in a low window with news: what else there is to do on that screen stays near. */
 const few = (rows) => (rows.some((r) => r.told) && typeof window !== 'undefined' && window.innerHeight < 600 ? 1 : ROWS);
+const MINE = '컴퓨터가 맡은 내 팀에 다른 사람이 도전했어요';
 /** One row. cls = its look, small = what stands under the name, tag = beside it. */
 const rowHTML = (r, cls, small, tag = '') => `<li class="td-row aw-row${cls}">${accountHTML(r.uid, r.name)}
       <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}">${tag ? `<span class="aw-name"><b>${esc(r.name)}</b>${tag}</span>` : `<b>${esc(r.name)}</b>`}<small>${small}</small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
-      <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
+      <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back || r.owe ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
 const powers = (r, mine) => `경기력 <span class="num">${esc(r.power)}</span> · 나 <span class="num">${esc(mine.power)}</span>`;
 /** The section of the 오늘의 드래프트 screen, '' where there is nobody. all = every row. */
 function awayHTML(app, all = false) {
@@ -37894,7 +38057,7 @@ function awayHTML(app, all = false) {
   const row = (r) => rowHTML(r, `${r.told ? ' is-news' : ''}${r.back ? ' is-back' : ''}${lit(r) ? ' is-ask' : ''}`, powers(r, mine));
   const news = rows.slice(0, n).some((r) => r.told);
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
-    <p class="td-sub">${news ? '없는 동안 컴퓨터가 내 팀을 움직였어요' : '다른 사람의 베스트 VII와 직접 하는 경기'}</p>
+    <p class="td-sub">${news ? MINE : '다른 사람의 베스트 VII와 직접 하는 경기'}</p>
     <ul class="aw-rows">${rows.slice(0, n).map(row).join('')}</ul>
     ${rows.length > n ? `<button type="button" class="btn btn-ghost btn-sm aw-more" data-act="away-all">${more ? `새 소식 ${more}개 더 보기` : '다른 팀 보기'}</button>` : ''}</section>`;
 }
@@ -37915,15 +38078,15 @@ function sawThese(app, list, told) {
 
 /* ---------- the 우편함 ---------- */
 
-/** Who played against my seven in the last fourteen days, the unread first, then the newest day. What was read says how the last one ended. */
+/** Who played against my seven in the last fourteen days, the unread first, then the newest day. What was read says how the last one ended; once I have played them since, how it stands between us. */
 function mailRows(app) {
-  const fresh = (r) => !!r.more || A.mail.has(r.uid);
   return allRows(app).filter((r) => r.line).map((r) => {
-    const [a, b] = r.line.s, card = r.line.card && app.db.byId[r.line.card], mine = app.save.away.out.find((x) => x.u === r.uid);
-    const text = r.more ? r.text : A.mail.get(r.uid) || newsText(r.line, [a > b, a === b, a < b].map(Number), `${r.name} 님`, card ? card.name : '');
-    // (days are all that is known of the order: a match of mine on that day or later is taken for the answer)
-    return { ...r, text, fresh: fresh(r), back: lostLast(r.line) && (fresh(r) || !(mine && mine.d >= r.line.d)) };
-  }).sort((a, b) => Number(b.fresh) - Number(a.fresh) || b.line.d - a.line.d || (a.uid < b.uid ? -1 : 1));
+    const [a, b] = r.line.s, card = r.line.card && app.db.byId[r.line.card], since = answered(app.save, r), told = r.more ? r.text : A.mail.get(r.uid);
+    const text = told || (since ? `맞대결 ${recordText(betweenUs(app.save, r.uid, r.line))}` : newsText(r.line, [a > b, a === b, a < b].map(Number), `${r.name} 님`, card ? card.name : ''));
+    const day = Math.max(r.line.d, ...app.save.away.out.filter((x) => x.u === r.uid).map((x) => x.d));
+    // (one that was answered from here stays among the first: he comes back to where he pressed)
+    return { ...r, text, day, fresh: !!told, first: !!r.more || A.mail.has(r.uid), back: lostLast(r.line) && (!!told || !since) };
+  }).sort((a, b) => Number(b.first) - Number(a.first) || b.day - a.day || (a.uid < b.uid ? -1 : 1));
 }
 const dayWord = (d) => (d >= A.today ? '오늘' : d === A.today - 1 ? '어제' : dayText(d));
 /** Its section, '' where nobody has played. all = every row. */
@@ -37931,9 +38094,9 @@ function awayMailHTML(app, all = false) {
   const rows = mailRows(app), mine = myTeam(app);
   if (!rows.length || !mine) return '';
   const n = all ? rows.length : ROWS, more = rows.slice(n).filter((r) => r.more).length;
-  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.line.d)}<span class="aw-dot"> · </span><span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
+  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.day)}<span class="aw-dot"> · </span><span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
-    <p class="td-sub">없는 동안 컴퓨터가 내 팀을 움직였어요</p>
+    <p class="td-sub">${MINE}</p>
     <ul class="aw-rows">${rows.slice(0, n).map(row).join('')}</ul>
     ${rows.length > n ? `<button type="button" class="btn btn-ghost btn-sm aw-more" data-act="away-all">${more ? `새 소식 ${more}개 더 보기` : '지난 소식 더 보기'}</button>` : ''}</section>`;
 }
@@ -37981,7 +38144,7 @@ async function playAway(app, uid, { from = '', name = '', xi = null, btn = null 
     const friend = { uid, name: name || (row ? row.name : L.isFriend(app.save, uid) || !p ? friendLabel(app.save, uid) : plain(p)), xi: seven };
     const h = G.handFriendly(app.save, G.BESTXI_AT, friend);
     if (!h.ok) return no(h.reason);
-    A.told.delete(uid);   // what they did is answered: from now on 맞대결 says how it stands
+    A.told.delete(uid); if (A.mail.has(uid)) A.mail.set(uid, '');   // what they did is answered: from now on 맞대결 says how it stands
     try { app.sfx('click'); } catch (err) { /* no sound */ }
     app.go('live', { hand: true, at: G.BESTXI_AT, friend, from });
     return true;
@@ -38485,7 +38648,7 @@ function fairTeam(raw, power = 0) {
 const KEY_SIG_MS = 900;
 
 /** The way back to the screen a 한 판 was opened on ('profile:day' = a profile that was opened from there). */
-const awayBack = (from, uid) => (from === 'day' ? ['day', { mode: 'away' }] : from === 'mail' ? ['mail'] : from.startsWith('profile') ? ['profile', { uid, from: from.slice(8) || 'lobby' }] : ['stadium', { tab: 'friendly', at: G.BESTXI_AT }]);
+const awayBack = (from, uid) => (from === 'day' ? ['day', { mode: 'away' }] : from === 'mail' ? ['mail', { back: true }] : from.startsWith('profile') ? ['profile', { uid, from: from.slice(8) || 'lobby' }] : ['stadium', { tab: 'friendly', at: G.BESTXI_AT }]);
 
 class LiveScreen {
   constructor(root, params, app) {
@@ -40713,6 +40876,8 @@ const TAU = Math.PI * 2, NONE = [];
  *   cup       a cup is won here: the end is celebrated with paper from the roof
  *   quality   'auto' (gets plainer when the machine is slow) | 'high' | 'low'
  *   reduced() the system asks for less motion        fx()  shaking and flashing are wanted
+ *   man       the men stand at least so many px tall (0: what the size of the box gives)
+ *   named     for a scene (me -1): an arrow over whoever has the ball, and his name beside him
  * What it can do:
  *   setTeams([home, away])  who plays (live-sim liveTeam): names, hair and build, numbers, who is a keeper
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
@@ -40727,9 +40892,9 @@ const TAU = Math.PI * 2, NONE = [];
 function createMatchView(box, options = {}) { return new MatchView(box, options); }
 
 class MatchView {
-  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null } = {}) {
+  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null, man = 0, named = false } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
-    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.roof = 0; this.roofed = '';
+    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.least = man; this.named = named; this.roof = 0; this.roofed = '';
     this.teams = null; this.f = null; this.cues = []; this.noises = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
     this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
@@ -40790,6 +40955,11 @@ class MatchView {
     for (let i = 0; i < 2 * N; i++) { const t = teams[Math.floor(i / N)]; this.nos[i] = t && t.players[i % N] ? shirtNo(t, i % N) : 0; }
   }
   setFrame(f) { this.f = f; }
+  /** Another opponent on the same ground: the shirts change, the place and its people stay as they are painted. */
+  dress(kits) {
+    this.kits = kits; this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, this.me) ? 'GKme' : 'GKopp')]); this.dyes = this.ink.map((l) => l.map(kitOf));
+    this.scenery.dress(kits.map((k) => k.shirt));
+  }
   cue(ev) { this.cues.push(ev); }
 
   /** The box has another size: the canvas, the scale, the pictures of the place. */
@@ -40800,7 +40970,7 @@ class MatchView {
     if (!this.ctx || !W || !H) return;
     this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr);
     this.words.clear();
-    this.k0 = Math.max(W / CAM.w, H / CAM.h, MAN_PX[W >= ROOM ? 1 : 0] / MAN);
+    this.k0 = Math.max(W / CAM.w, H / CAM.h, Math.max(this.least, MAN_PX[W >= ROOM ? 1 : 0]) / MAN);
     this.scenery.fit(this.k0 * dpr, dpr);
     if (this.f) { this.look(this.f, this.t); this.paint(); }
   }
@@ -41149,6 +41319,7 @@ class MatchView {
     const said = this.marked = { mine: '', opp: '', next: '', offs: [], gauge: null };
     if (this.hidden || !this.teams) { this.spot.hidden = true; return; }
     if (c && f.names > 0) this.row(c, f, k);
+    if (c && this.named && me < 0 && !f.story && f.phase === 'play' && f.ball.owner >= 0) this.holder(c, f, k);
     if (me < 0 || f.story || f.phase === 'over') { this.spot.hidden = true; if (c && !f.story) this.styles(c, f, k, [0, 0, 0, 0]); return; }
     const own = f.ball.owner, mine = f.ctl[me], ours = own >= 0 && Math.floor(own / N) === me, next = f.phase === 'play' && ours ? f.next[me] : -1, name = (i) => this.teams[Math.floor(i / N)].players[i % N].name;
     said.mine = name(mine); said.opp = own >= 0 && !ours ? name(own) : ''; said.next = next >= 0 && next !== mine ? name(next) : '';
@@ -41165,6 +41336,14 @@ class MatchView {
     } else this.spot.hidden = true;
     if (f.phase === 'play') this.away(c, f, said, size, ball);
     if (c) this.styles(c, f, k, ball);
+  }
+
+  /** A scene in which the names count: the arrow over the man with the ball and his name, gold for the home side. */
+  holder(c, f, k) {
+    const A = this.actors, B = A.ball, i = f.ball.owner, s = Math.floor(i / N), j = A.men[i].j, r = Math.max(B.r * k, BALL_PX) + 3;
+    A.men.forEach((m, n) => { const b = this.bodies[n]; b[0] = this.px(m.x - 1.35); b[1] = this.py(m.y - 6.3); b[2] = 2.7 * k; b[3] = 6.9 * k; b[4] = m.i; });
+    this.arrow(c, this.px(j.x[3]), this.py(j.y[3] - (A.men[i].look.head ? 1.95 : 1.55)), Math.max(6, 0.72 * k), this.kits[s].shirt);
+    this.strap(c, s ? 'opp' : 'mine', i, this.teams[s].players[i % N].name, s ? '#ffffff' : GOLD, s ? PLATE_OPP : PLATE, this.W >= ROOM ? 17 : 14, k, [this.px(B.X) - r, this.py(B.Y) - r, 2 * r, 2 * r]);
   }
 
   /** The names of those who stand in the row before the match, each under his boots, while the picture goes along them (f.names = how full they show, lineup.js). Where it is narrow the name alone, without his place. */
@@ -46476,6 +46655,7 @@ function moodOf(ev, f) {
  *   fit(k, dpr)                     the picture shows k pixels a metre from now on, dpr of them to a pixel of the screen
  *   busy                            it is still being painted, a little in every picture; the old size stands there meanwhile
  *                                   (the first time a plain ground, for a quarter of a second to one)
+ *   dress(inks)                     the teams wear other colours from now on
  *   cue(ev, frame, now)             something happened, at the moment it is drawn
  *   under(ctx, cam, frame, now)     paints what is behind the men       ctx takes metres of the pitch, cam = { x, y, w, h } is
  *   over(ctx, cam, frame, now)      ... and what is in front of them    the part that shows, now is in ms
@@ -46523,6 +46703,8 @@ function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], me = -1
       if (to.k === k && to.dots === dots && (still || jobs.length)) want = null; else if (still) want = to; else start(to);
     },
     get busy() { return jobs.length > 0 || !!want; },
+    /** Another opponent: the strokes of the shots and the paper take the new colours; the crowd keeps those it was painted in. */
+    dress(to) { fx.inks = to; },
     cue(ev, frame, now) {
       const at = { y: ev.y, z: ev.z, power: ev.power, t0: now }, h = hit[ev.x > FIELD.w / 2 ? 1 : 0], m = moodOf(ev, frame);
       if (ev.name === 'net') h.net = { ...at, ...netHit(ev, fly) };
@@ -47349,7 +47531,7 @@ function goalHands(goals, over = false) {
 }
 /** While he celebrates the picture is this near: so many metres round him alone, or round him and his mates; up = how far above his feet its middle is; push = nearer by this part a second; s = how heavy the camera is. */
 // (2026-12-26, the owner's "세레머니할떄 몸 클로즈업해서 하게": nearer still - his body fills most of the picture - and the camera is there sooner. Before: solo 14.5 x 11.5, team 19 x 13.5, s 0.34)
-const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 10.4, h: 8.7, up: 3.1 }), team: Object.freeze({ w: 13.6, h: 10.2, up: 3 }), push: 0.03, s: 0.2 });
+const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 10.4, h: 8.7, up: 3.1 }), team: Object.freeze({ w: 13.6, h: 10.2, up: 3 }), whole: Object.freeze({ w: 15, h: 12, up: 3 }), push: 0.03, s: 0.2 });
 /** The way from there to his face takes so long (s) before he has turned to us ... */
 const PUSH_IN_S = 0.62;
 /** HYPERLAB before a goal: it begins `lead` s before he gets the ball, at most `most` s before his strike; from `strike` s before the strike on it runs at `slow` of life. */
@@ -47411,12 +47593,13 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
  *                            man. It draws by itself; done() is called when it is over, at once where nothing can be shown.
  *                            A key or a touch cuts it short
  *   destroy()                takes away what it put on the stage
+ * whole: after a goal the picture stays with the scorer from head to foot, whoever's goal it is, and does not go on to his face (a short scene, reel.js)
  */
 function createShow(o) { return new Show(o); }
 
 class Show {
-  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, begins = null, faces = STORY_FACES } = {}) {
-    this.faces = !!faces;
+  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, begins = null, faces = STORY_FACES, whole = false } = {}) {
+    this.faces = !!faces; this.whole = whole;
     Object.assign(this, { self, hold, free, left, stands, ask, begins });
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
@@ -47789,7 +47972,7 @@ class Show {
     if (!g.own && g.who >= 0) f = { ...f, reaction: g.gesture, turn: t - turned };
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
-    if (!g.own && g.who >= 0 && t >= from) {
+    if (!g.own && g.who >= 0 && t >= from && !this.whole) {
       const V = this.view, { mood, gesture } = g, has = V.pictured && V.pictured(g.who, mood);
       const end = g.again ? GOAL_S.joy : STOPS.goal, s = V.size();
       const { x, y, h = 1.45 } = V.goalFrame ? V.goalFrame(g.who) : V.headOf(g.who);
@@ -47818,15 +48001,15 @@ class Show {
       return { ...f, face: 1, near, cam };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
-    const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
+    const i = against && (!this.whole || g.own) ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
     const plan = this.view.actors?.party?.plan;
-    if (!against && plan) {
+    if ((!against || this.whole) && plan) {
       const size = this.view.size(), team = plan.c.cast.length || plan.crowd;
       // (near him while he celebrates: the owner's "세레머니할떄도 카메라 클로즈업", 2026-12-25. Room for a leap and for the mates who come to him, and it goes on nearer all the time)
-      const K = team ? CELE_CAM.team : CELE_CAM.solo, zoom = Math.max(K.w / size.w, K.h / size.h) * (1 - CELE_CAM.push * Math.min(t, 3));
+      const K = this.whole ? CELE_CAM.whole : team ? CELE_CAM.team : CELE_CAM.solo, zoom = Math.max(K.w / size.w, K.h / size.h) * (1 - CELE_CAM.push * Math.min(t, 3));
       return { ...f, cam: eye.go({ x: m.x, y: m.y - K.up, zoom: Math.min(close, zoom) }, dt, CELE_CAM.s) };
     }
-    return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
+    return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against && !this.whole ? close * 1.12 : close }, dt, against && !this.whole ? 0.6 : 0.42) };
   }
 
   /** HYPERLAB comes every second time there is a moment for it - a goal, a save, a miss alike - beginning with the first (the owner, 2026-12-26: "하이퍼랩은 나올 상황 발생하면 2번중에 1번만"). */
@@ -48263,6 +48446,10 @@ const FORMS = ['222', '231', '321'];
 const ODDS = [[93, 77], [96, 72], [99, 66]];
 /** A scene shows at most this much before its moment, and this much after a save or a miss (s). */
 const BEFORE = 5.4, AFTER = 1.15;
+/** ... and so long after a chance it stays quiet, where that is asked for (search `calm`). */
+const CALM = 2.4;
+/** ... and at the shot of a goal at most `men` stand within `m` metres of the ball (he and the keeper among them), or the best of the first `tries` attacks is taken: out of a crowd nobody sees who scored. */
+const OPEN = Object.freeze({ m: 7, men: 3, tries: 14 });
 /** An attack that takes longer than this is no scene (s). */
 const LONGEST = 9;
 /**
@@ -48270,6 +48457,8 @@ const LONGEST = 9;
  * never nearer to the edge than `edge` (part of the picture), or it is wide at once.
  */
 const NEAR = Object.freeze({ s: 1.3, before: 2, w: 36, h: 23, edge: 0.13 });
+/** After a chance that was held, in a short scene: so long (s) the picture still follows the ball, then it goes to the keeper, no wider than `zoom`. */
+const STAY = Object.freeze({ s: 0.35, zoom: 0.8 });
 const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** Chance that is the same every time for the same number. */
 const dice = (seed) => { let r = ((Math.abs(Math.trunc(seed)) % 2147483000) * 7919 + 13) % 2147483647 || 1; const next = () => { r = (r * 16807) % 2147483647; return r / 2147483647; }; next(); next(); return next; };
@@ -48334,7 +48523,7 @@ function outcome(A) {
     if ((e.name === 'parry' || e.name === 'catch') && e.extra === 1 && Math.floor(e.actor / N) !== D.side) { A.by = e.other >= 0 ? e.other : A.by; return 'save'; }
     if (e.name === 'post' || e.name === 'bar') { A.by = e.actor; return 'post'; }
     if (e.name === 'miss') { A.by = e.actor; return 'miss'; }
-    if (SHOTS.includes(e.name)) A.by = e.actor;
+    if (SHOTS.includes(e.name)) { A.by = e.actor; A.crowd = st.players.filter((p) => Math.hypot(p.x - st.ball.x, p.y - st.ball.y) < OPEN.m).length; }
   }
   A.lost = st.ball.owner >= 0 && Math.floor(st.ball.owner / N) !== D.side ? (A.lost || 0) + 1 : 0;
   return A.lost > 20 ? 'lost' : '';
@@ -48345,11 +48534,14 @@ function outcome(A) {
  * little at a time: it yields now and then and returns { side, seed, odds, forms, kind, from, at (ticks: where the scene begins, its moment), slot
  * (who scored, 0..6, or -1), by (whose chance it was, 0..13, or -1) }, or null when it has found nothing.
  * inside = the scene begins this long before its moment (s), in the middle of an attack that is longer.
+ * calm = after a chance that is no goal the attackers do not have the ball again near that goal while the scene may still be seen (nobody says "막았어요" beside the next shot);
+ * and a goal is one that can be seen: not out of a crowd (OPEN).
  */
-function* search({ side, goal, seed, forms = null, tries = 260, inside = 0 }) {
+function* search({ side, goal, seed, forms = null, tries = 260, inside = 0, calm = false }) {
   const least = (inside ? inside + 0.2 : 2.2) * TICK_HZ, before = Math.round((inside || BEFORE) * TICK_HZ);
-  let plain = null, long = false;
+  let plain = null, long = false, best = null, low = Infinity;
   for (let k = 0; k < tries; k++) {
+    if (k >= OPEN.tries && low < 100) return best;
     const odds = ODDS[k < 50 ? 0 : k < 120 ? 1 : 2], A = attack(side, seed + k * 101, odds, forms), start = A.st.tick, tape = new Tape(0.1); let kind = '';
     yield;
     while (!kind && A.st.tick - start < LONGEST * TICK_HZ) { go(A); for (const e of A.st.ev.list) if (e.n > tape.seen) { tape.seen = e.n; tape.events.push(e); } kind = outcome(A); if (A.st.tick % 60 === 0) yield; }
@@ -48357,14 +48549,27 @@ function* search({ side, goal, seed, forms = null, tries = 260, inside = 0 }) {
     const at = A.st.tick, last = A.st.goals[A.st.goals.length - 1], found = { side, seed: seed + k * 101, odds, forms, kind, at, from: Math.max(start, at - before), slot: goal ? last.slot : -1, by: goal || A.by === undefined ? -1 : A.by };
     if (goal && (last.slot < 0 || A.st.players[side * N + last.slot].pos === 'GK')) continue;
     // (a save whose rebound goes in while the scene still runs is no save: the stored match knows nothing of that goal)
-    if (!goal) { while (A.st.tick < at + (AFTER + 0.2) * TICK_HZ && A.st.phase === 'play') go(A); if (A.st.phase !== 'play') continue; }
+    if (!goal) {
+      const till = at + (calm ? CALM : AFTER + 0.2) * TICK_HZ; let more = false;
+      while (A.st.tick < till && A.st.phase === 'play' && !more) { go(A); more = calm && k < 90 && holds(A.st, side); }
+      if (more || A.st.phase !== 'play') continue;
+    }
+    if (goal && calm) {
+      const bad = (at - start > least ? 0 : 100) + (tape.story(side, at).passes.length ? 0 : 1) + Math.max(0, (A.crowd || 0) - OPEN.men);
+      if (bad < low) { low = bad; best = found; }
+      if (!bad || k > 60) return best;
+      continue;
+    }
     // a goal that came from a pass is the better scene; a man's way alone will do when no other comes soon
     if (!goal || at - start > least && tape.story(side, at).passes.length) return found;
     if (!plain || (inside && !long && at - start > least)) { plain = found; long = at - start > least; }
     if (k > 60) return plain;
   }
-  return plain;
+  return best || plain;
 }
+
+/** Has `side` the ball within 30 m of the goal it attacks? */
+const holds = (st, side) => st.ball.owner >= 0 && Math.floor(st.ball.owner / N) === side && Math.hypot((side ? 0 : FIELD.w) - st.ball.x, FIELD.h / 2 - st.ball.y) < 30;
 
 /** The attack `c` (of search) once more, up to where its scene begins. */
 function again(c) { const A = attack(c.side, c.seed, c.odds, c.forms); while (A.st.tick < c.from) go(A); A.seen = A.st.ev.n; return A; }
@@ -48400,25 +48605,29 @@ const WORD = { goal: '골', save: '선방', post: '골대', miss: '빗나감' };
  *                               teams; goal(i) = the goal number i of the match has been seen. A touch on the picture goes on to the next.
  *   warm(scenes, { seed, inside })   for a reel that is still out of sight: looks for the scenes, paints the place and the first picture. Then (true) play() begins
  *                               at once inside the first attack, `inside` seconds before its moment: nobody stands at the kick-off and there is no cut before it.
+ *   ahead(scenes, { seed, inside, away })   (after warm) the scenes of another match are looked for while the last one is still on the screen;
+ *   change(away, before)        ... then the other side comes on, with the goals that fell before ([{ mine, id, minute }]). begin with change() too when something stood before the first scene
  *   end(r)                      the whistle: winners and losers (r = { score, win, pk })
  *   stand(side, nth)            승부차기: a kick of `side` is about to be taken by its nth man
  *   kick(k, still)              ... and is taken: k = { aim 0 up 1 middle 2 down, dive, goal, miss }
  *   destroy()
+ * short = { man, seen(kind) }: a moment of a match, not its film (오늘의 드래프트): the men at least `man` px tall, the name of whoever has the ball, the scorer from head to foot, nothing shown a
+ * second time and nothing told afterwards; it goes on when next() is called or it is over, never by a touch or a key. seen: its moment has come ('goal' 'save' 'post' 'miss').
  * All three come back as promises that never fail, at once after destroy().
  */
 function createReel(o) { const r = new Reel(o); if (r.view.ctx) return r; r.destroy(); return null; }
 
 class Reel {
-  constructor({ box, home, away, venue = 'stand', cup = false, sfx = () => {}, reduced = () => false }) {
+  constructor({ box, home, away, venue = 'stand', cup = false, sfx = () => {}, reduced = () => false, short = null }) {
     const doc = box.ownerDocument, el = this.el = doc.createElement('div'); this.win = doc.defaultView || globalThis;
     el.className = 'hl hl-film'; el.innerHTML = '<div class="hl-stage"></div><p class="hl-cap" role="status" aria-live="polite"><span class="hl-cap-min num"></span> <b class="hl-cap-what"></b> <span class="hl-cap-who"></span></p>';
     box.append(el);
-    this.stage = el.querySelector('.hl-stage'); this.names = [home.name, away.name]; this.venue = venue; this.dead = false; this.reduced = reduced;
+    this.stage = el.querySelector('.hl-stage'); this.names = [home.name, away.name]; this.venue = venue; this.dead = false; this.reduced = reduced; this.short = short;
     const id = KIT[away.lab] && away.lab !== 'DT' ? away.lab : 'KL';
     this.kits = [KITS[0], { id, shirt: away.color ? kitColor(away.color) : KITS[1].shirt }];
-    this.view = createMatchView(this.stage, { me: -1, kits: this.kits, venue, cup, quality: 'auto', reduced, fx: () => !reduced() });
+    this.view = createMatchView(this.stage, { me: -1, kits: this.kits, venue, cup, quality: 'auto', reduced, fx: () => !reduced(), man: short ? short.man : 0, named: !!short });
     this.sound = createMatchSound({ sfx, me: 0 });
-    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, self: true, reduced, again: () => this.twice });
+    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, self: true, reduced, again: () => this.twice, whole: !!short });
     this.teams = [home, away].map((t) => liveTeam({ name: t.name, ...lineOf(t.players, t.formation) }));
     this.forms = this.teams.map((t) => t.formation);
     this.cast(this.teams);
@@ -48426,7 +48635,7 @@ class Reel {
     // (2026-12-25: a scene is left with Enter or a press on the words 건너뛰기, not with any key or a press anywhere - who touched a key lost the replay: the owner's "리플레이 바로 넘어가는 문제")
     this.tap = (e) => { if (this.next && e && e.target && e.target.closest && e.target.closest('.sh-skip')) this.next(); };
     this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key !== 'Enter' || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; e.preventDefault(); this.next(); };
-    this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key);
+    if (!short) { this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key); }
   }
 
   /** Who is on the pitch. The numbers on the backs stay with the men, wherever a scene puts them. */
@@ -48454,7 +48663,7 @@ class Reel {
     const i = this.films.findIndex((f) => f === undefined);
     if (i < 0) return;
     const sc = this.list[i], side = sc.side === 'home' ? 0 : 1;
-    this.job = { i, find: search({ side, goal: sc.kind === 'goal', seed: 1 + (this.seed + i * 7717) % 9e8, forms: this.forms, inside: this.inside }) };
+    this.job = { i, find: search({ side, goal: sc.kind === 'goal', seed: 1 + (this.seed + i * 7717) % 9e8, forms: this.forms, inside: this.inside, calm: !!this.short }) };
   }
 
   /** A frame of the engine as a frame of this match: its score, its clock, its place in the time of the reel. */
@@ -48489,6 +48698,17 @@ class Reel {
     return !this.dead && !!this.films[0];
   }
 
+  /** Looks for the scenes of the next match behind the one that is seen (change() puts its team on). */
+  ahead(list, { seed = 1, inside = 3, away }) { this.inside = inside; this.forms = [this.forms[0], lineOf(away.players, away.formation).formation]; this.begin(list, seed); }
+  change(away, before = []) {
+    const line = lineOf(away.players, away.formation), id = KIT[away.lab] && away.lab !== 'DT' ? away.lab : 'KL';
+    this.kits = [this.kits[0], { id, shirt: away.color ? kitColor(away.color) : KITS[1].shirt }]; this.view.dress(this.kits);
+    if (this.show.el) this.show.el.style.setProperty('--sh-1', this.kits[1].shirt);
+    this.forms = [this.forms[0], line.formation]; this.teams = [this.teams[0], liveTeam({ name: away.name, ...line })]; this.names = [this.names[0], away.name]; this.nos = null; this.cast(this.teams);
+    this.score = [true, false].map((mine) => before.filter((g) => g.mine === mine).length);
+    this.goals = before.map((g) => { const side = g.mine ? 0 : 1, man = this.teams[side].players.find((p) => p.id === g.id) || null; return { side, slot: Math.max(0, this.teams[side].players.indexOf(man)), minute: g.minute, ...(man ? { man } : {}) }; });
+  }
+
   /** way = false: the teams do not walk out before the first scene (the film in the game's own opening, intro.js: it has no time for it). */
   async play(list, { goal = () => {}, seed = 1, way = true } = {}) {
     if (!this.inside) this.begin(list, seed);
@@ -48501,6 +48721,7 @@ class Reel {
       const film = this.films[i];
       // (the last goal and the first are shown twice, and all of them when there are three at most: the owner's "HYPERLAB 거의 안나오는 거 수정해", 2026-12-25 - his eyes are in the second showing)
       this.twice = i === last || i === list.findIndex((s) => s.kind === 'goal') || list.filter((s) => s.kind === 'goal').length < 4;
+      if (this.short) this.twice = false;
       if (film && i && list[i - 1].minute <= 45 && sc.minute > 45) await this.tells((f) => this.show.half(f));
       if (film) await this.scene(sc, film, side, pace, goal); else if (sc.kind === 'goal') { this.count(sc, side, 0); goal(sc.goal); }
       // (now and then the other side of a goal: not after the last scene, nor where the half-time picture comes)
@@ -48541,7 +48762,10 @@ class Reel {
     let asked = false;
     // (every other build-up, when there is time for it)
     let near = !this.reduced() && !this.inside && film.at - first > (NEAR.s * pace + NEAR.before) * TICK_HZ && this.turn++ % 2 === 0 ? {} : null;
-    const seen = () => { if (at) return; at = t; this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
+    const seen = () => { if (at) return; at = t; if (this.short) this.short.seen(film.kind); this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
+    // (a moment ends with the man who held it: the picture that followed the ball away showed empty grass and the crowd)
+    const keeper = (1 - side) * N + N - 1, held = this.short && film.kind !== 'goal'; let eye = null;
+    const stay = (f, dt) => { if (!eye) eye = new Glide(this.view.eye()); const p = f.players[keeper]; return eye.go({ x: p.x, y: p.y - 1.5, zoom: Math.min(eye.zoom, STAY.zoom) }, dt, 0.5); };
     const wide = () => { this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true; };
     return this.run((now, dt) => {
       // (what is told of the chance: the scene stands still behind it)
@@ -48551,13 +48775,13 @@ class Reel {
       const f = b.tick === a.tick ? b : mixFrames(a, b, lim(1 - (b.tick - first - t * TICK_HZ) / (b.tick - a.tick), 0, 1));
       const all = !at ? Infinity : film.kind !== 'goal' ? at + AFTER : at + (this.twice ? STOPS.goal : GOAL_S.joy);
       const cam = near && !at && t < NEAR.s * pace && !left ? this.close(f, near, dt) : null; if (!cam) near = null;
-      this.put(f, sc, now, cam);
+      this.put(f, sc, now, cam || (held && at && t - at > STAY.s ? stay(f, dt) : null));
       this.look(at ? 5 : 2);
-      if (!cut && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
+      if (!cut && !this.short && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
       if (left) { this.show.stir(); seen(); this.show.cut(now); return wide(); }
       // (the scene runs on while the blade of the cut comes in)
-      if (!asked && film.kind !== 'goal' && t >= all - (this.reduced() ? 0 : GOAL_S.cut)) { asked = true; this.show.react(this.shown); }
-      return t < all || this.show.coming || this.show.telling ? false : wide();
+      if (!asked && !this.short && film.kind !== 'goal' && t >= all - (this.reduced() ? 0 : GOAL_S.cut)) { asked = true; this.show.react(this.shown); }
+      return t < all || this.short || this.show.coming || this.show.telling ? false : wide();
     });
   }
 
@@ -51016,11 +51240,18 @@ __def("./day-rules.js", function () {
 const { FORMATIONS, LABS, LAB, buildDB, hashStr, mulberry32 } = __req("./data.js");
 const { teamStats } = __req("./logic.js");
 const { dreamTeam, strength } = __req("./sim.js");
-const { DAY_KEEP, DAY_GRACE_MS, kstDay, normalizeDay } = __req("./day-data.js");
+const { goalsOfLines, sumLines, lineOf, duel } = __req("./day-lines.js");
+const { DAY_KEEP, DAY_GRACE_MS, SEEN_MOST, kstDay, normalizeDay } = __req("./day-data.js");
 
 /** Raised by hand for a change of the rules that dayStamp() would not see by itself. */
 const DAY_RULES = 2;
 const ROUNDS = 7;
+/**
+ * The first day under the three lines (day-lines.js): 20817 = 2026-12-30. A day before it is played, shown and stamped as it always was, so an old page and a new one say the same about it.
+ * It must be a day AFTER the one on which this is published (tests/day-lines.test.js looks at it). To move it: this number, then tools/stamp-version.mjs and tools/build-single.mjs. After the publication it stays for ever.
+ */
+const LINES_FROM = 20817;
+const hasLines = (d) => d >= LINES_FROM;
 const DAY_MS = 86400000, KST = 9 * 3600000;
 const FORMS = ['321', '231', '312', '222'];     // one a day, in turn
 const ROOM = [4, 3, 5];                         // the limit above the average of the day's cards, per card; the same for four days
@@ -51130,6 +51361,8 @@ function placed(b, p) {
   picksOf(p).forEach((k, i) => { ids[b.rounds[i].slot] = b.rounds[i].cards[k].id; });
   return ids;
 }
+/** The three lines of a team as far as the picks go, 케미 in them: [공격, 중앙, 수비]. */
+const linesAt = (b, p) => sumLines(b, p, statsAt(b, p).chemBonus);
 const statsAt = (b, p) => teamStats(b.form, placed(b, p));
 
 /* ------------------------------------------------------------------ the four lab teams */
@@ -51156,12 +51389,31 @@ function pickBy(b, worth) {
   }
   return p;
 }
+// Under the lines: two of the four are weak in the same line, one has everything in one line, one goes by 케미. Which, is another every day, and it stands on the first screen.
+function planOf(b) { const rng = mulberry32(hashStr(`day|${b.d}|plans`)), a = Math.floor(rng() * 3), c = (a + 1 + Math.floor(rng() * 2)) % 3, two = (x) => [0, 1, 2].filter((l) => l !== x); return shuffled([{ aim: two(a), bold: 4 }, { aim: two(a), bold: 11 }, { aim: [c], bold: 4 }, { aim: null, bold: 0 }], rng); }
+/** Seven picks towards the lines in `aim` (null: by 케미). bold: how far over its fair share of the limit a card for those lines may be, so two teams with the same aim differ. */
+function pickLines(b, { aim, bold }) {
+  let p = '';
+  while (p.length < ROUNDS) {
+    const i = p.length, have = sumLines(b, p, 0), fair = roomOf(b, p).mean, low = aim ? Math.min(...aim.map((l) => have[l])) : 0; let best = -1, top = -Infinity;
+    b.rounds[i].cards.forEach((c, k) => {
+      if (!mayTake(b, p, k)) return;
+      const l = lineOf(b, i, k), on = !!aim && aim.includes(l), first = on && have[l] === low;
+      const v = aim ? (first ? 12 : on ? 8 : 0) - 0.7 * Math.abs(c.ovr - fair - (first ? bold : -5)) : 0.3 * statsAt(b, `${p}${k}`).chem - Math.abs(c.ovr - fair);
+      if (v > top) { top = v; best = k; }
+    });
+    p += best;
+  }
+  return p;
+}
 const coachPicks = new Map();
 /** [{ uid: 'lab-KH', lab, name, way, p }] */
 function labTeams(b) {
   let l = coachPicks.get(b.d);
   if (!l) {
-    l = WAYS.map((w) => ({ uid: `lab-${w.lab}`, lab: w.lab, name: LAB[w.lab].mark, way: w.way, p: pickBy(b, w.worth) }));
+    const aims = hasLines(b.d) ? planOf(b) : null;
+    const taken = new Set(), draft = (a) => { let p = ''; for (let k = 0; k < 6; k++) { p = pickLines(b, { ...a, bold: a.bold + 3 * k }); if (!taken.has(p)) break; } taken.add(p); return p; };     // (never twice the same seven)
+    l = WAYS.map((w, i) => ({ uid: `lab-${w.lab}`, lab: w.lab, name: LAB[w.lab].mark, way: aims ? '' : w.way, p: aims ? draft(aims[i]) : pickBy(b, w.worth) }));
     if (coachPicks.size > 24) coachPicks.clear();
     coachPicks.set(b.d, l);
   }
@@ -51176,7 +51428,7 @@ function side(b, p) {
   if (!t) {
     const ids = placed(b, p), stats = teamStats(b.form, ids);
     t = { ids, stats, sim: dreamTeam(ids, buildDB(), { chemBonus: stats.chemBonus }) };
-    t.str = strength(t.sim);
+    t.str = strength(t.sim); t.v = hasLines(b.d) ? sumLines(b, p, stats.chemBonus) : null; t.p = p;
     if (sides.size > 1200) sides.clear();
     sides.set(key, t);
   }
@@ -51204,6 +51456,17 @@ function playDay(s, t, seed) {
   });
   return { score: n, goals: goals.sort((x, y) => x.minute - y.minute) };
 }
+// Under the lines: the goals come from what the lines did, and so do the men who score them.
+function playLines(b, s, t, seed) {
+  const rng = mulberry32(seed), n = goalsOfLines(s.v, t.v, rng), free = Array.from({ length: MINUTES }, (_, i) => i + 1), goals = [];
+  [[s, t], [t, s]].forEach(([x, y], i) => {
+    const won = duel(x.v, y.v), line = new Map(Array.from(x.p, (k, q) => [b.rounds[q].slot, lineOf(b, q, +k)])), men = x.sim.players;
+    // whose line broke through scores most; the back line hardly ever, a keeper never
+    const w = men.map((m, slot) => (SCORES[m.pos] ? (1 + SCORES[m.pos] / 6) * [won[0] > 0 ? 6 : 2, won[1] > 0 ? 4 : 1.5, 0.3][line.get(slot)] * Math.max(1, m.ovr - 65) : 0)), sum = w.reduce((a, c) => a + c, 0);
+    for (let k = 0; k < n[i]; k++) { let z = rng() * sum, at = 0; while (at < men.length - 1 && (z -= w[at]) >= 0) at += 1; if (!w[at]) at = w.indexOf(Math.max(...w)); goals.push({ mine: !i, name: men[at].name, id: men[at].id, line: line.get(at), minute: free.splice(Math.floor(rng() * free.length), 1)[0] }); }
+  });
+  return { score: n, goals: goals.sort((x, y) => x.minute - y.minute) };
+}
 const played = new Map();
 /** A team as the match picture wants it (view/reel.js): the seven men and their formation. */
 const squadOf = (b, p) => ({ players: side(b, p).sim.players, formation: b.form });
@@ -51225,7 +51488,7 @@ function meeting(b, p, q) {
   const turned = p > q, [x, y] = turned ? [q, p] : [p, q], key = `day|${b.d}|${x}|${y}`;
   let g = played.get(key);
   if (!g) {
-    g = playDay(side(b, x), side(b, y), hashStr(key));
+    g = hasLines(b.d) ? playLines(b, side(b, x), side(b, y), hashStr(key)) : playDay(side(b, x), side(b, y), hashStr(key));
     if (played.size > 40000) played.clear();
     played.set(key, g);
   }
@@ -51241,7 +51504,7 @@ function dayTable(b, people, only = null) {
   const seen = new Set();
   const rows = [...(Array.isArray(people) ? people : []).filter((x) => x && x.uid && isTeam(b, x.p) && !seen.has(x.uid) && seen.add(x.uid)).map((x) => ({ uid: x.uid, name: x.name, lab: '', way: '', face: x.face || '', me: !!x.me, p: x.p })),
     ...labTeams(b).map((x) => ({ ...x, face: '', me: false }))].filter((x) => !only || only.has(x.uid))
-    .map((x) => { const t = side(b, x.p); return { ...x, ids: t.ids, stats: t.stats, str: t.str, w: 0, e: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, k: 0 }; });
+    .map((x) => { const t = side(b, x.p); return { ...x, ids: t.ids, stats: t.stats, str: t.str, v: t.v, w: 0, e: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, k: 0 }; });
   for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
     const x = rows[i], y = rows[j], [g, h] = meeting(b, x.p, y.p).score;
     x.gf += g; x.ga += h; y.gf += h; y.ga += g;
@@ -51254,6 +51517,19 @@ function dayTable(b, people, only = null) {
   return rows;
 }
 
+/** The stamp of day d: the old one for every day before the lines, so those days still meet on old and new pages. */
+const stampOf = (d) => (hasLines(d) ? lineStamp() : dayStamp());
+/** Under whose rules a row of day d may stand in its table: the day's own; and one made on a page of before, for the cards, the limit and the task are the same and its seven picks say all. */
+const reads = (d, s) => s === stampOf(d) || (hasLines(d) && s === dayStamp());
+let lined = '';
+function lineStamp() {
+  if (lined) return lined;
+  const seen = [dayStamp()];
+  // (four days far off, so that it stays the same whatever day the lines begin)
+  for (let d = 21000; d < 21004; d++) { const b = dayBoard(d); seen.push(dayTable(b, []).map((x) => [x.uid, x.p, x.v, x.pts, x.gd, x.gf])); }
+  lined = `${DAY_RULES + 1}-${hashStr(JSON.stringify(seen)).toString(36)}`;
+  return lined;
+}
 let mark = '';
 /** The rules in one word: a fingerprint of the cards' numbers, the deal, the lab teams and the match engine. Teams made under another one are not in the table. */
 function dayStamp() {
@@ -51279,25 +51555,25 @@ const rowOf = (day, d) => day.got.find((g) => g.d === d) || null;
  *   last (the newest finished day whose final table I have not seen, or null), away (whole days since the last finished one, 0 without one), n, top }
  */
 function dayStatus(save, ms) {
-  const day = normalizeDay(save && save.day), d = kstDay(ms), s = dayStamp(), mine = rowOf(day, d);
+  const day = normalizeDay(save && save.day), d = kstDay(ms), s = stampOf(d), mine = rowOf(day, d);
   const run = day.run && day.run.d === d && day.run.s === s ? day.run : null;
   const before = day.got.find((g) => g.d < d) || null;
-  const last = day.got.find((g) => !g.late && g.s === s && g.d < d && g.d > d - DAY_KEEP && g.d > seenTo(day, d) && ms >= dayClose(g.d)) || null;
+  const last = day.got.find((g) => !g.late && reads(g.d, g.s) && g.d < d && g.d > d - DAY_KEEP && g.d > seenTo(day, d) && ms >= dayClose(g.d)) || null;
   return { d, board: dayBoard(d), state: mine && mine.s === s ? 'done' : run ? 'run' : mine ? 'again' : 'new', at: run ? run.p.length : 0, mine, last, away: before ? d - before.d : 0, n: day.n, top: day.top };
 }
 
 /** Why day d cannot be drafted now, or ''. */
 function whyNot(save, d, ms) {
-  const day = normalizeDay(save && save.day), today = kstDay(ms), s = dayStamp(), g = rowOf(day, d), r = day.run;
+  const day = normalizeDay(save && save.day), today = kstDay(ms), s = stampOf(d), g = rowOf(day, d), r = day.run;
   if (!(d <= today && d > today - DAY_KEEP)) return '지난 7일 것만 할 수 있어요';
   if (g && (g.s === s || d !== today)) return '이미 했어요';
-  if (r && r.s === s && r.d === today && d !== today && r.p.length) return '오늘 것부터 끝내요';
+  if (r && r.s === stampOf(r.d) && r.d === today && d !== today && r.p.length) return '오늘 것부터 끝내요';
   return '';
 }
 /** Begins the draft of day d or goes on with it: the run, or null when it may not be. */
 function beginDay(save, d, ms) {
   if (whyNot(save, d, ms)) return null;
-  const day = own(save), s = dayStamp();
+  const day = own(save), s = stampOf(d);
   if (!day.run || day.run.d !== d || day.run.s !== s) day.run = { d, p: '', s };
   // picks that the rules do not allow (a save changed by hand): from the first round
   const b = dayBoard(d);
@@ -51310,7 +51586,7 @@ function beginDay(save, d, ms) {
  */
 function takeCard(save, d, p, k, ms) {
   const day = own(save), r = day.run, b = dayBoard(d);
-  if (!r || r.d !== d || r.p !== p || r.s !== dayStamp()) return { ok: false, done: null, why: 'moved' };
+  if (!r || r.d !== d || r.p !== p || r.s !== stampOf(d)) return { ok: false, done: null, why: 'moved' };
   if (!mayTake(b, p, k)) return { ok: false, done: null, why: 'limit' };
   r.p = `${p}${k}`;
   if (r.p.length < ROUNDS) return { ok: true, done: null, why: '' };
@@ -51332,21 +51608,46 @@ function notePlace(save, d, k, of, final, ms = dayClose(d)) {
   if (news) { day.seen = d; if (k === 1) day.top += 1; }
   return true;
 }
+/** An account in short, for my own save: never shared, and not to be read back. */
+const markOf = (uid) => hashStr(String(uid)).toString(36);
+/** Who of `uids` (the others in the table of day d) has come since I looked at it last: { n, uids }, or null: nobody, or it cannot be known. A row of before the marks knows only how many teams there were: uids is empty then. */
+function cameLater(save, d, uids) {
+  const g = rowOf(normalizeDay(save && save.day), d);
+  if (!g || g.late || !g.of || uids.length >= SEEN_MOST) return null;
+  if (!g.m && g.of > 5) { const n = uids.length + 5 - g.of; return n > 0 ? { n, uids: [] } : null; }     // (me and the four lab teams)
+  const had = new Set(g.m || []), l = uids.filter((u) => !had.has(markOf(u)));
+  return l.length ? { n: l.length, uids: l } : null;
+}
+/** I have seen them now; count: how many had finished day d then, by the store's count (0: not asked). true = something changed. */
+function sawPeople(save, d, uids, count = 0) {
+  const day = own(save), g = rowOf(day, d); if (!g || g.late) return false;
+  const was = JSON.stringify(day.got), m = uids.slice(0, SEEN_MOST).map(markOf);
+  if (m.length) g.m = m; else delete g.m;
+  if (count > 0) g.c = count;
+  day.got.slice(2).forEach((x) => { delete x.m; delete x.c; });
+  day.got = normalizeDay(day).got;
+  return JSON.stringify(day.got) !== was;
+}
+
+/** Today's draft of mine is done and the count of that moment is known: { d, c }, else null. */
+function countSeen(save, ms) { const st = dayStatus(save, ms); return st.state === 'done' && st.mine.c ? { d: st.d, c: st.mine.c } : null; }
+
 /** The seven days before today, the newest first: [{ d, row (mine or null), run (picks made so far) }]. It begins with the first day I did: before that nothing was missed. */
 function pastDays(save, ms) {
-  const day = normalizeDay(save && save.day), today = kstDay(ms), s = dayStamp();
+  const day = normalizeDay(save && save.day), today = kstDay(ms);
   const first = day.got.length >= day.n ? Math.min(...day.got.filter((g) => !g.late).map((g) => g.d), today) : 0;
-  return Array.from({ length: DAY_KEEP - 1 }, (_, i) => today - 1 - i).filter((d) => d >= first || !!rowOf(day, d)).map((d) => ({ d, row: rowOf(day, d), run: day.run && day.run.d === d && day.run.s === s ? day.run.p.length : 0 }));
+  return Array.from({ length: DAY_KEEP - 1 }, (_, i) => today - 1 - i).filter((d) => d >= first || !!rowOf(day, d)).map((d) => ({ d, row: rowOf(day, d), run: day.run && day.run.d === d && day.run.s === stampOf(d) ? day.run.p.length : 0 }));
 }
 
 /**
  * The words of the lobby's one button, from the save alone: { k, v, dot }. v is the news: the result of the last day I took part in, else what today asks.
+ * later: how many more have finished today since I looked (the lobby asks for the count now and then).
  * dot: a result not yet seen, or, once the first matches are played, that there is such a thing at all (until the screen has been opened).
  */
-function lobbyDay(save, ms) {
+function lobbyDay(save, ms, later = 0) {
   const st = dayStatus(save, ms), day = normalizeDay(save && save.day), k = '오늘의 드래프트';
   if (st.last && st.state === 'new') return { k, v: st.last.d === st.d - 1 ? '어제 결과 나왔어요' : '지난 결과 나왔어요', dot: true };
-  if (st.state === 'done') return { k, v: '완료', dot: false };
+  if (st.state === 'done') return { k, v: later > 0 ? `그 뒤 ${later}명이 더 했어요` : '완료', dot: false };
   if (st.state === 'run') return { k, v: `${st.at} / ${ROUNDS}`, dot: false };
   if (!st.n) return { k, v: '모두 같은 카드', dot: !day.met && Number(save && save.stats && save.stats.drafts) > 0 && !(save && save.current) };
   return { k, v: st.board.twist.id === 'free' ? '새 카드' : st.board.twist.text, dot: false };
@@ -51354,7 +51655,95 @@ function lobbyDay(save, ms) {
 /** Changes when the lobby's button may have to say something else: at 0 o'clock and when the table of the day before is final. */
 const dayTurn = (ms) => { const d = kstDay(ms); return `${d}${ms >= dayClose(d - 1) ? '+' : ''}`; };
 
-return { DAY_RULES, ROUNDS, dayStart, dayClose, dayText, TWISTS, twistOf, dayBoard, roomOf, whyCard, mayTake, isTeam, placed, statsAt, pickBy, labTeams, powerOf, squadOf, kitLab, meet, meeting, dayTable, dayStamp, dayStatus, whyNot, beginDay, takeCard, notePlace, pastDays, lobbyDay, dayTurn };
+return { DAY_RULES, ROUNDS, LINES_FROM, hasLines, dayStart, dayClose, dayText, TWISTS, twistOf, dayBoard, roomOf, whyCard, mayTake, isTeam, placed, linesAt, statsAt, pickBy, pickLines, labTeams, powerOf, squadOf, kitLab, meet, meeting, dayTable, stampOf, reads, dayStamp, dayStatus, whyNot, beginDay, takeCard, notePlace, cameLater, sawPeople, countSeen, pastDays, lobbyDay, dayTurn };
+});
+
+// ---- ./day-lines.js ----
+__def("./day-lines.js", function () {
+'use strict';
+// day-lines.js - the three lines of an 오늘의 드래프트: where a card helps, how strong a team is there, what beats what, and why a match went as it did. No DOM, no clock.
+//
+// Every card of a day has one line it helps that day: 공격, 중앙 or 수비 (by the seed of the day, never a word about the man himself; the next day it is another). It brings its OVR
+// over 70, 케미 on top. My 공격 meets their 수비, my 중앙 their 중앙, my 수비 their 공격. Whoever takes two of the three nearly always wins. The limit on the sum of OVR
+// gives everybody about the same amount, so what is strong here is weak there, and the best team hangs on what the others bring.
+//
+// MEASURED (work/daily2/DESIGN-strategy.md, 2026-12-27, 60 days): the best team was the same whoever came on 83 % of the days, now on 0 %; no simple way of choosing is the best on more than 28 %.
+
+const { hashStr, mulberry32 } = __req("./data.js");
+
+const LINES = Object.freeze(['공격', '중앙', '수비']);
+/** The line of the others that mine at i meets. */
+const FACES = Object.freeze([2, 1, 0]);
+const BASE = 70;
+const boards = new Map();
+const mixed = (a, rng) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/** For each round the lines of its four cards (0, 1, 2): each line is on offer in every round, one of them twice. */
+function linesOfDay(b) {
+  let s = boards.get(b.d);
+  if (!s) {
+    const rng = mulberry32(hashStr(`day|${b.d}|lines`)), twice = mixed([0, 1, 2, 0, 1, 2, Math.floor(rng() * 3)], rng);
+    s = b.rounds.map((_, i) => mixed([0, 1, 2, twice[i]], rng));
+    if (boards.size > 24) boards.clear();
+    boards.set(b.d, s);
+  }
+  return s;
+}
+const lineOf = (b, i, k) => linesOfDay(b)[i][k];
+/** What the picks p bring in each line, whole numbers as shown: [공격, 중앙, 수비]. chemBonus: 0 to 3, for every card. */
+function sumLines(b, p, chemBonus) {
+  const v = [0, 0, 0];
+  for (let i = 0; i < p.length; i++) v[lineOf(b, i, +p[i])] += Math.max(0, b.rounds[i].cards[+p[i]].ovr - BASE) + chemBonus;
+  return v;
+}
+/** Who takes each of my lines: [1 mine | 0 nobody | -1 theirs] x 3. */
+const duel = (v, u) => v.map((x, i) => Math.sign(x - u[FACES[i]]));
+/** A lead of up to so much is hardly more than an even line (two lines won, the closer one by this little: 42 % of such matches were won, with more 92 %; 799 matches, 2026-12-27). */
+const NEAR = 3;
+const taken = (v, u) => { const l = duel(v, u); return [l.filter((x) => x > 0).length, l.filter((x) => x < 0).length]; };
+
+// Goals: a won 공격 is worth 3, a won 중앙 1.7, a lost 수비 costs 3; a line counts fully from a lead of about NEAR on: one won by 1 to 3 is worth little more than half (SOFT). OPEN: a lively or a quiet match, for both alike.
+const GOALS = Object.freeze({ least: -0.3, atk: 3, mid: 1.7, soft: 3, luck: 0.9, open: 0.9, cap: 5 });
+const share = (x) => 1 / (1 + Math.exp(-x / GOALS.soft));
+function goalsOfLines(v, u, rng) {
+  const a = share(v[0] - u[2]), z = share(u[0] - v[2]), m = share(v[1] - u[1]), open = GOALS.open * (2 * rng() - 1);
+  const n = (x) => Math.max(0, Math.min(GOALS.cap, Math.round(GOALS.least + x + open + GOALS.luck * (rng() + rng() - 1))));
+  return [n(GOALS.atk * a + GOALS.mid * m), n(GOALS.atk * z + GOALS.mid * (1 - m))];
+}
+
+/** Where a team is weakest and strongest, for the four lab teams on the first screen: '수비가 약해요' / '공격만 강해요' / '고르게'. */
+function planWord(v) {
+  const s = v.map((x, i) => [x, i]).sort((x, y) => y[0] - x[0]), all = v[0] + v[1] + v[2] || 1;
+  if (s[0][0] > all * .7) return `${LINES[s[0][1]]}만 강해요`;
+  if (s[2][0] < all * .22) return `${LINES[s[2][1]]}${s[2][1] === 2 ? '가' : '이'} 약해요`;
+  return '고르게';
+}
+/** Which line has the strongest cards of the day: people are strong there more often than elsewhere (57 % of the days, chance would be 33 %). */
+function richLine(b) {
+  const l = linesOfDay(b), sum = [0, 1, 2].map((x) => b.rounds.reduce((s, r, i) => s + Math.max(...r.cards.map((c, k) => (l[i][k] === x ? c.ovr - BASE : 0))), 0));
+  return sum.indexOf(Math.max(...sum));
+}
+
+// (every sentence says whose line it is: it stands under the other one's name in the table, and read as his there)
+const WON = { 111: '내가 세 줄 모두 이겼어요', 110: '내 공격이 뚫었고 중앙도 이겼어요', 101: '내 공격이 뚫었고 수비도 버텼어요', '011': '내가 중앙을 이겼고 수비도 버텼어요', 100: '내 공격이 뚫었어요', '010': '내가 중앙을 이겼어요', '001': '내 수비가 버텼어요' };
+const LOST = { 111: '내 세 줄이 모두 밀렸어요', 110: '내 공격이 막혔고 중앙도 밀렸어요', 101: '내 공격이 막혔고 수비도 뚫렸어요', '011': '내 중앙이 밀렸고 수비도 뚫렸어요', 100: '내 공격이 막혔어요', '010': '내 중앙이 밀렸어요', '001': '내 수비가 뚫렸어요' };
+const MANY = ['', '한 줄', '두 줄', '세 줄'];
+/** Why my match went as it did, one plain line that is true beside the score [mine, theirs]. */
+function whyLine(v, u, [g, h]) {
+  const l = duel(v, u), mine = l.map((x) => (x > 0 ? 1 : 0)).join(''), theirs = l.map((x) => (x < 0 ? 1 : 0)).join(''), [w, z] = taken(v, u), res = Math.sign(g - h);
+  if (w > z) return res > 0 ? WON[mine] : `내가 ${MANY[w]}을 이겼지만 ${res ? '졌어요' : '비겼어요'}`;
+  if (z > w) return res < 0 ? LOST[theirs] : res ? `내 ${MANY[z]}이 밀렸지만 이겼어요` : `내 ${MANY[z]}이 밀렸지만 비겼어요`;
+  return res ? `줄은 똑같이 나눴고 골에서 ${res > 0 ? '이겼어요' : '졌어요'}` : '줄도 골도 똑같았어요';
+}
+/** The same by the numbers of the one line that stood out most, for a table that has said the plain sentence already: '61 대 20, 내 공격이 뚫었어요'. '' where lines and score do not agree. */
+function whyNumbers(v, u, [g, h]) {
+  const res = Math.sign(g - h), [w, z] = taken(v, u);
+  if (!res || Math.sign(w - z) !== res) return '';
+  const gap = v.map((x, i) => res * (x - u[FACES[i]])), i = gap.indexOf(Math.max(...gap));
+  return `${v[i]} 대 ${u[FACES[i]]}, ${(res > 0 ? WON : LOST)[['100', '010', '001'][i]]}`;
+}
+
+return { LINES, FACES, BASE, linesOfDay, lineOf, sumLines, duel, NEAR, taken, goalsOfLines, planWord, richLine, whyLine, whyNumbers };
 });
 
 // ---- ./ticket-view.js ----
@@ -51570,7 +51959,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'ddb2e739b95f';
+const VERSION = '1313deb9fe78';
 
 return { VERSION };
 });
@@ -67286,7 +67675,7 @@ __def("./day.js", function () {
 // day.js - the screen of 오늘의 드래프트 (go('day')); the rules are day-rules.js, what is stored and shared day-data.js. Classes: td- (day.css).
 //
 // Three pictures: 'open' (the news of the last day, today's board, the days before), 'pick' (seven rounds: one press looks, a second one takes) and
-// 'table' (how my team did against everybody else's; right after the seventh card the results come in one by one, `T.show`). Other people's teams are drawn only for a day I have finished myself.
+// 'table' (how my team did against everybody else's; right after the seventh card the matches are shown in the whole window, `T.show`). Other people's teams are drawn only for a day I have finished myself.
 // It asks the shared store little: one count before the start, one list for the tables (app.profiles.dailyCount / dailyEntries), nothing while drafting.
 // Without a store, or without those two, everything still goes on against the four lab teams.
 
@@ -67299,10 +67688,11 @@ const { headHTML, secHead, ico } = __req("./meta.js");
 const { takeNewest } = __req("./hub.js");
 const { awayDoor, awayHTML, awayRows, loadAway, playAway, sawRows } = __req("./away.js");
 const R = __req("./day-rules.js");
-const { topHalf, linesOf, matchOfDay, duels, keyGoal, lesson, halves, sameCards } = __req("./day-story.js");
+const { LINES, FACES, NEAR, duel, planWord, richLine, lineOf } = __req("./day-lines.js");
+const { topHalf, linesOf, matchOfDay, matchesToShow, momentOf, duels, lesson, halves, sameCards, tales, weakest, whyOf, whysOf } = __req("./day-story.js");
 const { createReel } = __req("./view/reel.js");
 
-const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity };
+const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity, later: new Map() };
 
 const safe = (fn, fallback) => { try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[day]', err); return fallback; } };
 const sfx = (name) => { try { T.app.sfx(name); } catch { /* no sound */ } };
@@ -67329,22 +67719,25 @@ const placeText = (g) => (!g || !g.k ? '완료' : topHalf(g.k, g.of) ? `${g.k}�
 
 /** The teams of day d out of the list the store gave, me from my own save (never from what was read). */
 function peopleOf(rows, d, mine, myUid, myName) {
-  const b = R.dayBoard(d), s = R.dayStamp(), out = [];
+  const b = R.dayBoard(d), out = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r || !r.uid || r.uid === myUid) continue;
-    const g = (Array.isArray(r.got) ? r.got : []).find((x) => x && x.d === d && x.s === s);
+    const g = (Array.isArray(r.got) ? r.got : []).find((x) => x && x.d === d && R.reads(d, x.s));
     if (g && R.isTeam(b, g.p)) out.push({ uid: r.uid, name: L.cleanName(r.name) || '이름 없는 감독', face: r.face || '', p: g.p });
   }
-  if (mine && mine.s === s) out.unshift({ uid: myUid || 'me', name: myName || '나', me: true, p: mine.p });
+  if (mine && R.reads(d, mine.s)) out.unshift({ uid: myUid || 'me', name: myName || '나', me: true, p: mine.p });
   return out;
 }
 const tableOf = (d) => R.dayTable(R.dayBoard(d), peopleOf(T.rows, d, rowOf(d), T.me, L.profileName(T.app.save)));
 /** What each match of day d tells, and our meeting of the day before with the same people. */
 function storyOf(d, rows) {
   const b = R.dayBoard(d), me = rows.find((r) => r.me), y = Array.isArray(T.rows) && d - 1 >= T.from ? new Map(peopleOf(T.rows, d - 1, null, T.me, '').map((r) => [r.uid, r.p])) : new Map(), g = rowOf(d - 1);
-  const mine = g && !g.late && g.s === R.dayStamp() ? g.p : '';
+  const mine = g && !g.late && R.reads(d - 1, g.s) ? g.p : '';
   const lines = linesOf(b, me, rows, (r) => (mine && y.has(r.uid) ? R.meet(R.dayBoard(d - 1), mine, y.get(r.uid)) : null));
-  return { lines, best: matchOfDay(b, me, rows, lines) };
+  const best = matchOfDay(b, me, rows, lines);
+  // (under the three lines a row says why; which match is the one of the day still goes by the tale)
+  if (me && me.v) for (const [uid, text] of whysOf(b, me, rows)) lines.set(uid, { ...lines.get(uid), text });
+  return { lines, best };
 }
 const countOn = (d) => (Array.isArray(T.rows) ? peopleOf(T.rows, d, null, T.me, '').length : null);
 
@@ -67365,6 +67758,7 @@ async function load(from, fresh = false) {
   T.stale = !!(r && (r.stale || r.cut));
   T.from = from;
   T.wait = false; clearTimeout(T.late);
+  safe(looked, null);
   note();
   if (T.show) { T.show.came = true; return; }     // the results are coming in: the others join them
   draw();
@@ -67375,11 +67769,44 @@ function note() {
   let news = false;
   for (const d of new Set([T.mode === 'table' ? T.d : 0, T.last ? T.last.d : 0])) {
     const g = d && rowOf(d);
-    if (!g || d < T.from || g.s !== R.dayStamp()) continue;
+    if (!g || d < T.from || !R.reads(d, g.s)) continue;
     const rows = tableOf(d), me = rows.find((r) => r.me);
     if (me && R.notePlace(T.app.save, d, me.k, rows.length, nowMs() >= R.dayClose(d), nowMs())) news = true;
   }
   if (news) T.app.commit();
+}
+/** Who came after my last look at the open table, or at the last day's: told as long as this screen is open, and noted as seen. A list that is old or cut says nothing. */
+function looked() {
+  if (!Array.isArray(T.rows) || T.stale) return;
+  let news = false;
+  for (const d of new Set([T.mode === 'table' ? T.d : 0, T.last ? T.last.d : 0])) {
+    const g = d && rowOf(d); if (!g || g.late || d < T.from || !R.reads(d, g.s)) continue;
+    const uids = peopleOf(T.rows, d, null, T.me, '').map((r) => r.uid), more = R.cameLater(T.app.save, d, uids), had = T.later.get(d);
+    if (more) T.later.set(d, had ? { n: had.n + more.n, uids: [...had.uids, ...more.uids] } : more);
+    if (R.sawPeople(T.app.save, d, uids)) news = true;
+    if (d === status().d) counted(d);
+  }
+  if (news) T.app.commit();
+}
+/** The store's own count at this moment, for the lobby to compare with (lobby.js): only when my own draft is in it already. */
+async function counted(d) {
+  const ps = T.app.profiles, save = T.app.save, rows = T.rows;
+  if (!ps || typeof ps.dailyCount !== 'function' || !rows.some((r) => r && r.uid === T.me && r.got.some((g) => g && g.d === d))) return;
+  let n = null; try { n = await ps.dailyCount(d); } catch { return; }
+  const g = T.app && T.app.save === save && rowOf(d);
+  if (g && Number.isInteger(n) && n > 0 && g.c !== n) { g.c = n; T.app.commit(); }
+}
+/** (HTML) '그 뒤 2명이 더 했어요 나 3 : 2 하준': the best of their matches with me; '' without news. Nothing about a place that went down. */
+function laterText(d, rows) {
+  const l = T.later.get(d), me = rows.find((r) => r.me); if (!l || !me) return '';
+  const b = R.dayBoard(d), r = newRows(d, rows).pop(), s = r ? R.meet(b, me.p, r.p) : null;
+  return `그 뒤 ${l.n}명이 더 했어요${r ? ` <span>나 ${s[0]} : ${s[1]} ${esc(r.name)}</span>` : ''}`;
+}
+/** Up to two of those who came later: the one I lost to first, the one I did best against last. */
+function newRows(d, rows) {
+  const l = T.later.get(d), me = rows.find((r) => r.me); if (!l || !me) return [];
+  const b = R.dayBoard(d), by = rows.filter((r) => l.uids.includes(r.uid) && r.p !== me.p).map((r) => { const [g, h] = R.meet(b, me.p, r.p); return { r, v: g - h }; }).sort((x, y) => x.v - y.v);
+  return (by.length > 2 ? [by[0], by[by.length - 1]] : by).map((x) => x.r);
 }
 async function askCount(d) {
   const gen = T.gen, ps = T.app.profiles;
@@ -67403,14 +67830,30 @@ function lastHTML(last) {
   return `<section class="td-last" aria-labelledby="td-last-h">
     <div class="td-last-tx"><h2 id="td-last-h">${yesterday ? '어제 결과' : `${R.dayText(last.d)} 결과`}</h2>
       <p class="td-word" role="status">${wordHTML(word)}</p>
-      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p></div>
+      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p>${rows && laterText(last.d, rows) ? `<p class="td-say">${laterText(last.d, rows)}</p>` : ''}</div>
     <button type="button" class="btn btn-ghost btn-sm" data-act="table" data-d="${last.d}">표 보기</button>
   </section>`;
 }
 
+/** What is known of the others before I pick: the four lab teams and where each is weak; and the line in which people are strong most often. */
+function foesHTML(b) {
+  if (!R.hasLines(b.d)) return '';
+  return `<div class="td-foes"><h3>오늘의 네 팀 <small>컴퓨터</small></h3><ul>${R.labTeams(b).map((t) => `<li><span class="td-em" aria-hidden="true">${emblemSVG(t.lab, { size: 26 })}</span><b>${esc(t.name)}</b> <span>${planWord(R.linesAt(b, t.p))}</span></li>`).join('')}</ul>
+    <p class="td-sub">센 카드는 ${LINES[richLine(b)]}에 많아요</p></div>`;
+}
+/** The three sentences of the rules: the first time, and on the first days under the lines. */
+const HOW = ['공격, 중앙, 수비 세 줄 가운데 두 줄을 이기면 거의 이겨요', '카드마다 오늘 힘을 보태는 줄이 하나 있어요', '내 공격은 상대 수비와, 중앙은 중앙과, 내 수비는 상대 공격과 붙어요'];
+/** ... and how my three bars are read. To be had again at any time, from the bars themselves. */
+const BARS = ['막대의 하얀 금은 네 팀의 맞은편 줄이에요. 넘으면 그 팀 로고가 켜져요', `테두리가 가는 로고는 아슬아슬하게(${NEAR} 안쪽) 앞선 거예요`, '같은 팀 로고가 두 줄에서 켜지면 ✓'];
+function showRules() {
+  sfx('click');
+  T.app.dialog({ title: '세 줄로 싸워요', body: `<ol class="td-how">${[...HOW, ...BARS].map((x) => `<li>${x}</li>`).join('')}</ol>`, actions: [{ label: '확인', kind: 'primary', value: true }] });
+}
+const newRules = (st) => R.hasLines(st.d) && !(T.app.save.day && Array.isArray(T.app.save.day.got) ? T.app.save.day.got : []).some((g) => R.hasLines(g.d) && g.s === R.stampOf(g.d));
+
 function todayHTML(st) {
   const b = st.board, done = st.state === 'done';
-  const first = !st.n && !done;
+  const first = !done && (R.hasLines(st.d) ? newRules(st) : !st.n);
   const g = st.mine;
   const say = done ? `${placeText(g)} · 0시에 새 카드` : st.state === 'again' ? '새 판에서 한 번 더 할 수 있어요' : st.away > 7 ? '다시 반가워요 · 오늘 것부터 해요' : '';
   const n = T.rows ? countOn(st.d) : T.count;
@@ -67419,7 +67862,8 @@ function todayHTML(st) {
     <div class="td-today-tx">
       <h2 id="td-today-h">${R.dayText(st.d)} 드래프트</h2>
       <dl class="td-facts"><div class="td-task"><dt>오늘의 조건</dt><dd>${esc(b.twist.text)}</dd></div><div><dt>포메이션</dt><dd class="num">${esc(b.name)}</dd></div><div><dt>OVR 합계 한도</dt><dd class="num">${b.limit}</dd></div></dl>
-      ${first ? `<ol class="td-how"><li>카드 넷 중 하나씩, 일곱 번</li><li>OVR 합계는 한도 안에서, 오늘의 조건대로</li><li>오늘 한 모두의 팀과 저절로 한 번씩 경기</li></ol>` : '<p class="td-sub">모두 같은 카드 · 하루 한 번</p>'}
+      ${first ? `<ol class="td-how">${(R.hasLines(st.d) ? [...(st.n ? [] : ['카드 넷 중 하나씩 일곱 번, 그다음 오늘 한 모두와 저절로 경기해요']), ...HOW] : ['카드 넷 중 하나씩, 일곱 번', 'OVR 합계는 한도 안에서, 오늘의 조건대로', '오늘 한 모두의 팀과 저절로 한 번씩 경기']).map((x) => `<li>${x}</li>`).join('')}</ol>` : '<p class="td-sub">모두 같은 카드 · 하루 한 번</p>'}
+      ${done ? '' : foesHTML(b)}
       ${say ? `<p class="td-say">${esc(say)}</p>` : ''}
       ${done ? `<button type="button" class="btn btn-primary btn-lg" data-act="table" data-d="${st.d}">표 보기</button>`
         : `<button type="button" class="btn btn-primary btn-lg" id="td-start" data-act="start" data-d="${st.d}">${st.state === 'run' ? `이어서 ${st.at} / ${R.ROUNDS}` : '시작'}</button>`}
@@ -67434,7 +67878,7 @@ function pastHTML(st) {
   // after a long pause no row of empty boxes: one button
   if (!T.past && !days.some((x) => x.row || x.run)) return '<p class="td-btns"><button type="button" class="btn btn-ghost" data-act="past">지난 카드도 해 보기</button></p>';
   const cells = days.map((x) => {
-    const old = x.row && x.row.s !== R.dayStamp();
+    const old = x.row && !R.reads(x.d, x.row.s);
     const word = x.row ? (x.row.late && x.row.k ? (topHalf(x.row.k, x.row.of) ? `했다면 ${x.row.k}위` : '완료') : x.row.k && topHalf(x.row.k, x.row.of) ? `${x.row.k}위 / ${x.row.of}팀` : '완료') : x.run ? `이어서 ${x.run} / ${R.ROUNDS}` : '해 보기';
     return `<li><button type="button" class="td-day${x.row ? ' is-done' : ''}" data-act="${x.row ? 'table' : 'start'}" data-d="${x.d}"${old ? ' disabled' : ''}><b class="num">${R.dayText(x.d)}</b><span>${esc(word)}</span></button></li>`;
   }).join('');
@@ -67478,11 +67922,35 @@ const whole = (x) => (x === null ? '–' : Math.round(x));
 /** What decides the matches stands here as the team grows: attack and defence, 케미 in them already. */
 function factsHTML(b, p) {
   const on = T.sel >= 0, q = on ? `${p}${T.sel}` : p, seen = R.roomOf(b, q), st = R.statsAt(b, q), w = R.powerOf(b, q);
-  const cell = (k, v, small = '', next = on) => `<div${next ? ' class="is-next"' : ''}><dt>${k}</dt><dd><b class="num">${v}</b>${small ? `<small>${small}</small>` : ''}</dd></div>`;
+  const lines = R.hasLines(b.d), cell = (k, v, small = '', next = on) => `<div${next ? ' class="is-next"' : ''}><dt>${k}</dt><dd><b class="num">${v}</b>${small ? `<small>${small}</small>` : ''}</dd></div>`;
   return cell('라운드', `${p.length + 1} / ${R.ROUNDS}`, '', false)
     + cell('남은 한도', seen.left, seen.rest ? `한 장에 ${Math.floor(seen.mean)}` : '')
-    + cell('공격 · 수비', `${whole(w.atk)} · ${whole(w.def)}`)
+    + (lines ? '' : cell('공격 · 수비', `${whole(w.atk)} · ${whole(w.def)}`))
     + cell('케미', st.chem, st.chemBonus ? `OVR +${st.chemBonus}` : '');
+}
+/** The most any lab team has in a line: the length of the bars, the same for all three. */
+const fullLine = (b) => 1.12 * Math.max(...R.labTeams(b).flatMap((t) => R.linesAt(b, t.p)), 50);
+/**
+ * My three lines as they grow. A stroke stands where a lab team's opposite line ends; its badge is lit once mine is longer, half lit as long as the lead is no more than NEAR. Under the badges a mark for each team that two of my lines beat. With a card looked at: what it adds, in the lighter part of the bar.
+ */
+function linesHTML(b, p) {
+  if (!R.hasLines(b.d)) return '';
+  const now = R.linesAt(b, p), lit = (x, y) => (x > y + NEAR ? ' is-on' : x > y ? ' is-near' : ''), v = T.sel >= 0 ? R.linesAt(b, `${p}${T.sel}`) : now, foes = R.labTeams(b).map((t) => ({ ...t, v: R.linesAt(b, t.p) })), full = fullLine(b), at = (x) => `${Math.min(100, (100 * x) / full).toFixed(1)}%`;
+  const two = foes.map((t) => LINES.filter((_, i) => v[i] > t.v[FACES[i]] + NEAR).length > 1), n = two.filter(Boolean).length;
+  return `${LINES.map((k, i) => {
+    const won = foes.filter((t) => v[i] > t.v[FACES[i]]).length, more = v[i] !== now[i];
+    return `<div class="td-line${more ? ' is-next' : ''}"><dt><b>${k}</b><small>상대 ${LINES[FACES[i]]}</small></dt>
+      <dd><span class="td-bar" aria-hidden="true"><i class="is-more" style="width:${at(v[i])}"></i><i style="width:${at(Math.min(v[i], now[i]))}"></i>${foes.map((t) => `<u style="left:${at(t.v[FACES[i]])}"></u>`).join('')}</span><b class="num">${v[i]}</b>
+      <span class="td-beat" aria-hidden="true">${foes.map((t) => `<span class="td-em${lit(v[i], t.v[FACES[i]])}${v[i] > t.v[FACES[i]] && !(now[i] > t.v[FACES[i]]) ? ' is-new' : ''}">${emblemSVG(t.lab, { size: 20 })}</span>`).join('')}</span><span class="sr-only">컴퓨터 네 팀 가운데 ${won}팀에 앞서요</span></dd></div>`;
+  }).join('')}<div class="td-line td-two${n ? ' is-some' : ''}"><dt>두 줄 앞선 팀</dt><dd><button type="button" class="td-help" data-act="rules" aria-label="규칙 보기">규칙</button><b class="num">${n}</b><span class="td-beat" aria-hidden="true">${two.map((x) => `<i${x ? ' class="is-on"' : ''}></i>`).join('')}</span></dd></div>`;
+}
+/** What card k adds to its line, 케미 of the others in it: '수비 +29'. */
+function giveText(b, p, k) { const i = lineOf(b, p.length, k), a = R.linesAt(b, p), z = R.linesAt(b, `${p}${k}`), n = z[i] - a[i]; return `${LINES[i]} ${n < 0 ? `−${-n}` : `+${n}`}`; }
+/** The four cards of the round to come, small: whether to spend now or to keep is asked here. */
+function soonHTML(b, p) {
+  const i = p.length + 1, r = b.rounds[i];
+  if (!R.hasLines(b.d)) return '';
+  return r ? `<p class="td-soon"><span>다음 ${r.pos}</span>${r.cards.map((c, k) => [c, LINES[lineOf(b, i, k)]]).sort((x, y) => y[0].ovr - x[0].ovr).map(([c, l]) => `<span><b class="num">${c.ovr}</b> ${l}</span>`).join('')}</p>` : '<p class="td-soon"><span>마지막 카드예요</span></p>';
 }
 function fieldHTML(b, p) {
   const seen = T.sel >= 0 ? `${p}${T.sel}` : p, ids = R.placed(b, seen);
@@ -67496,18 +67964,20 @@ function pickHTML() {
     const over = R.whyCard(b, p, k), me = T.sel === k;
     const html = cardHTML(c, { size: 'sm', button: true, state: over ? 'disabled' : '', cls: me ? 'is-selected' : '' })
       .replace('<button type="button"', `<button type="button" role="radio" aria-checked="${me}" data-k="${k}"`);
-    return `<div class="td-c${over ? ' is-over' : ''}">${html}${over ? `<span class="td-over">${over === 'limit' ? '한도 초과' : esc(b.twist.no)}</span>` : ''}</div>`;
+    return `<div class="td-c${over ? ' is-over' : ''}">${html}${over ? `<span class="td-over">${over === 'limit' ? '한도 초과' : esc(b.twist.no)}</span>` : ''}${R.hasLines(b.d) ? `<span class="td-give">${giveText(b, p, k)}</span>` : ''}</div>`;
   }).join('');
   return `<div class="td-top">
       <button type="button" class="td-back" data-act="home" aria-label="로비로">${ico('back', 22)}</button>
       <h1 class="sr-only">오늘의 드래프트 ${esc(R.dayText(T.d))}</h1>
       <dl class="td-facts td-now" id="td-now" aria-live="polite">${factsHTML(b, p)}</dl>
     </div>
-    <div class="td-play">
+    <div class="td-play${R.hasLines(b.d) ? ' has-lines' : ''}">
+      ${R.hasLines(b.d) ? `<dl class="td-lines" id="td-lines" aria-label="내 세 줄">${linesHTML(b, p)}</dl>` : ''}
       <div class="td-field" id="td-field">${fieldHTML(b, p)}</div>
       <div class="td-side">
         <p class="td-rule"><span>오늘의 조건</span> <b>${esc(b.twist.text)}</b></p>
         <div class="td-hand" id="td-hand" role="radiogroup" aria-label="${esc(`${p.length + 1}번째 카드, ${r.pos}`)}">${cards}</div>
+        ${soonHTML(b, p)}
         <button type="button" class="btn btn-primary btn-lg btn-block" id="td-go" data-act="take"${T.sel >= 0 ? '' : ' disabled'}>${esc(goText(b, p))}</button>
       </div>
     </div>`;
@@ -67521,6 +67991,7 @@ function look(k) {
   const q = (s) => T.root.querySelector(s);
   T.root.querySelectorAll('#td-hand [data-k]').forEach((el) => { const me = Number(el.dataset.k) === k; el.classList.toggle('is-selected', me); el.setAttribute('aria-checked', String(me)); });
   q('#td-now').innerHTML = factsHTML(b, p);
+  if (R.hasLines(b.d)) q('#td-lines').innerHTML = linesHTML(b, p);
   q('#td-field').innerHTML = fieldHTML(b, p);
   const go = q('#td-go'); go.disabled = false; go.textContent = goText(b, p);
 }
@@ -67539,6 +68010,7 @@ function take() {
   T.app.commit();
   if (!r.done) { draw(true); return; }
   finish(r.done);
+  T.quietTo = performance.now() + 500;      // ('바로 보기' stands where 넣기 stood: the second half of a double press must not throw the evening away)
 }
 async function finish(row) {
   const gen = T.gen, ps = T.app.profiles, today = status().d;
@@ -67551,150 +68023,152 @@ async function finish(row) {
 
 /* ------------------------------------------------------------------ the results come in */
 
-// Right after the seventh card (never again, never with 움직임 줄이기): opponent after opponent, my row going up and down as it goes, and at the end the match
-// of the day: its deciding goal is played in the picture of the game's own matches (view/reel.js), the other goals are told. '바로 보기' ends it at once. The four lab teams
-// begin, so a slow store costs no wait.
-const SHOW = { start: 600, all: 2900, least: 90, most: 460, goal: 380, goals: 1900, inside: 3.1, joy: 1450, end: 800 };
-const pause = (ms) => new Promise((ok) => { T.show.ms = setTimeout(ok, ms); T.show.ok = ok; });
-function startShow() {
-  T.show = { met: new Set(), now: null, came: !T.app.profiles, ms: 0, ok: null };
-  runShow(T.show).catch((err) => { console.error('[day] show', err); endShow(T.show); });
+// Right after the seventh card (never again by itself, never with 움직임 줄이기). The match picture fills the window (view/reel.js, the picture of the game's own matches), the score stands once, over it;
+// below, or beside it where the window is wide: my three lines against theirs, one line of why, and the results of all. The results come in one after the other, then up to three matches are seen, a
+// moment each (day-story.js matchesToShow, momentOf): a lost one, one won or held, and the match of the day at the end. '바로 보기' stands in the same place all the time and ends it at once.
+// The four lab teams begin, so a slow store costs no wait. One picture serves the whole evening: painted once behind the results, then only the other team changes.
+const SHOW = { open: 400, least: 160, most: 420, all: 2000, late: 2600, runs: [2, 2.8], joy: [950, 1500], held: 950, more: [320, 900], why: [1000, 1000], blade: 260, seen: 7000, get: 1500 };
+const pause = (ms) => new Promise((ok) => { if (!T.show) { ok(); return; } T.show.ms = setTimeout(ok, ms); T.show.ok = ok; });
+/** only: the uids of the matches to be seen again out of the table ('장면 보기', '새 경기 보기'); none: the evening. */
+function startShow(only = null) {
+  T.show = { met: new Set(), only, now: null, rows: [], my: null, film: null, scenes: [], came: !!only || !T.app.profiles, ms: 0, ok: null };
+  const me = T.show; runShow(me).catch((err) => { console.error('[day] show', err); endShow(me); });
 }
 function endShow(me = T.show) {
   if (!me || T.show !== me) return;
   clearTimeout(me.ms); T.show = null; endFilm(me);
   if (T.wait) T.wait = 'long';      // the others are not there yet: the lab teams' table meanwhile
-  const el = T.root && T.root.isConnected && T.mode === 'table';
-  if (el) draw();
+  if (T.root && T.root.isConnected && T.mode === 'table') { draw(); T.root.scrollTop = me.top || 0; }      // (where the finger was)
 }
+const scoreOf = (goals) => [true, false].map((mine) => goals.filter((g) => g.mine === mine).length);
 async function runShow(me) {
-  const on = () => T.show === me && T.root && T.root.isConnected && T.mode === 'table', b = R.dayBoard(T.d);
-  await pause(SHOW.start);
-  let told = null;
-  const ready = (r) => {
-    const { p } = rowOf(T.d), m = R.meeting(b, p, r.p), key = keyGoal(m.goals, m.score);
-    if (me.film && me.film.uid === r.uid) return me.film.one;
-    endFilm(me); me.film = { uid: r.uid, one: key < 0 ? null : filmOf(me, b, { p }, r, m.goals.slice(0, key + 1)) };
-    return me.film.one;
+  const on = () => T.show === me && T.root && T.root.isConnected && T.mode === 'table', b = R.dayBoard(T.d), t0 = performance.now();
+  const plan = () => {
+    const rows = tableOf(T.d), my = rows.find((r) => r.me); me.rows = rows.filter((r) => !r.me && (!me.only || me.only.includes(r.uid))); me.my = my;
+    return me.only ? me.rows : matchesToShow(b, my, rows, storyOf(T.d, rows).best);
   };
-  for (let n = 0; on(); n++) {
-    const rows = tableOf(T.d), my = rows.find((r) => r.me), { best } = storyOf(T.d, rows), worth = (r) => { const [g, h] = R.meet(b, my.p, r.p); return Math.sign(g - h); };
-    told = best;
-    // (everybody is there, so the match of the day is known: its picture is got ready behind the results)
-    if (me.came && best) ready(best);
-    // lost, drawn, won: so it ends on the way up; the match of the day is kept for the end
-    const next = rows.filter((r) => !r.me && r !== best && !me.met.has(r.uid)).sort((x, y) => worth(x) - worth(y) || (x.uid < y.uid ? -1 : 1))[0];
-    if (!next) { if (me.came || me.waited) break; me.waited = true; await pause(500); continue; }
-    me.met.add(next.uid); me.now = { r: next, score: R.meet(b, my.p, next.p), goal: '' };
-    sfx('tick'); showStep();
-    await pause(Math.max(SHOW.least, Math.min(SHOW.most, SHOW.all / Math.max(1, rows.length - 2))));
-  }
-  if (on() && told) {
-    const my = rowOf(T.d), m = R.meeting(b, my.p, told.p), score = [0, 0];
-    me.now = { r: told, score, goal: '오늘의 경기', live: true }; showStep(false);
-    const key = keyGoal(m.goals, m.score), one = ready(told), beat = Math.min(SHOW.goal, SHOW.goals / m.goals.length);
-    await pause(SHOW.goal + 250);
-    for (const [i, x] of m.goals.entries()) {
-      if (!on()) return;
-      let fell = false;
-      const falls = () => {
-        if (fell || !on()) return;
-        fell = true; score[x.mine ? 0 : 1] += 1;
-        me.now = { r: told, score, goal: `${x.minute}분 ${x.mine ? '' : '상대 '}${x.name}`, live: true, mine: x.mine };
-        sfx(x.mine ? 'place' : 'tick'); showStep(false);
-      };
-      if (i === key) await film(me, x, await one, falls);
-      falls();
-      if (!on()) return;
-      await pause(beat);
+  await pause(me.only ? 0 : SHOW.open);
+  let list = [], film = null, wait = 0;
+  const got = () => { if (!film) film = list.length ? filmOf(me, b, list) : Promise.resolve(null); return film; };
+  while (on()) {
+    list = plan();
+    if (me.came) got();      // (everybody is there, so the matches are known: the picture is got ready behind the results)
+    const rest = me.rows.filter((r) => !list.includes(r) && !me.met.has(r.uid)).sort((x, y) => Number(!x.lab) - Number(!y.lab));
+    if (rest.length) {
+      const r = rest[0]; me.met.add(r.uid); me.now = { r, score: R.meet(b, me.my.p, r.p) }; sfx('tick'); step(b);
+      await pause(Math.max(SHOW.least, Math.min(SHOW.most, SHOW.all / (rest.length + me.met.size - 1)))); continue;
     }
-    if (!on()) return;
-    me.met.add(told.uid); me.now = { ...me.now, live: false }; showStep();
-    await pause(SHOW.end);
+    if (me.came || wait >= SHOW.late) break;
+    step(b); await pause(100); wait += 100;
   }
-  if (T.show === me) { sfx('reveal'); endShow(me); }
+  if (!on()) return;
+  const all = me.only ? list : plan(); if (!film) list = all;
+  const reel = await Promise.race([got(), new Promise((ok) => { setTimeout(() => ok(null), Math.max(SHOW.get, 4000 - (performance.now() - t0))); })]), scenes = me.scenes;
+  for (const [i, f] of scenes.entries()) {
+    if (!on()) return;
+    const last = i === scenes.length - 1 ? 1 : 0, goal = f.m.kind === 'goal', home = f.m.side === 'home', score = scoreOf(f.m.before);
+    me.now = { r: f.r, score, minute: f.m.minute, line: f.m.line, ours: home, live: true, best: !!last && !me.only };
+    let come = () => {}; const there = new Promise((ok) => { come = ok; });
+    me.seen = (kind) => {
+      if (!on() || me.now.r !== f.r || me.now.word) return;
+      if (goal) { score[home ? 0 : 1] += 1; me.now.hit = true; sfx(home ? 'place' : 'tick'); }
+      me.now.word = f.m.word; me.now.good = home === goal; step(b); come(kind);
+    };
+    if (reel) {
+      if (i) reel.change(rivalOf(b, f.r), f.m.before);
+      me.film.box.classList.add('is-on'); me.run = reel.play([f.m]);
+      const n = scenes[i + 1]; if (n) reel.ahead([n.m], { seed: seedOf(b, me.my, n.r), inside: SHOW.runs[i + 1 === scenes.length - 1 ? 1 : 0], away: rivalOf(b, n.r) });
+    }
+    step(b);
+    await Promise.race([there, new Promise((ok) => { setTimeout(ok, reel ? SHOW.seen : 300); })]);
+    if (!on()) return;
+    me.seen(f.m.kind);        // (without a picture it is told all the same)
+    await pause(goal ? SHOW.joy[last] : SHOW.held);
+    // the goals that fell after this one
+    const more = goal ? f.m.goals.slice(f.m.before.length + 1) : [];
+    for (const x of more) { if (!on()) return; score[x.mine ? 0 : 1] += 1; me.now.minute = x.minute; me.now.word = x.mine ? '내 골이 더 나왔어요' : '상대 골이 더 나왔어요'; me.now.good = x.mine; me.now.line = -1; sfx('tick'); step(b); await pause(Math.min(SHOW.more[0], SHOW.more[1] / more.length)); }
+    if (!on()) return;
+    me.met.add(f.r.uid); me.now = { ...me.now, live: false, end: true }; step(b); sfx(score[0] > score[1] ? 'reveal' : 'tick');
+    await pause(Math.max(400, SHOW.why[last] - (last ? 0 : Math.min(400, 100 * more.length))));
+    if (!last && reel && on()) { reel.show.cut(performance.now() + SHOW.blade); await pause(SHOW.blade); if (!on()) return; if (reel.next) reel.next(); await me.run; }
+  }
+  if (on()) endShow(me);
 }
-/**
- * The last of `goals`, the one that decided the match of the day, as the match engine plays it; only the goal: the attack is under way when the picture opens, no walk-in, no kick-off, no second showing.
- * Here it is made ready out of sight, in the size it will have. The scene for film(), or null where it cannot be drawn.
- */
-async function filmOf(me, b, my, r, goals) {
-  const x = goals[goals.length - 1], before = goals.slice(0, -1);
-  if (typeof document.createElement !== 'function') return null;
-  const team = (row, name) => ({ name, ...R.squadOf(b, row.p), lab: '' }), kit = R.kitLab(b, r), el = document.createElement('div');
-  el.className = 'td-film'; me.box = el;
+/** Of two seeds nobody hears: the same moment looks the same whenever it is shown. */
+const seedOf = (b, my, r) => hashStr(`${b.d}|${my.p}|${r.p}`);
+const rivalOf = (b, r) => { const kit = R.kitLab(b, r); return { name: r.name, ...R.squadOf(b, r.p), lab: kit, color: LAB[kit].color }; };
+/** The moments of the matches in `list` (me.scenes) and the picture they are played in, made ready under the pitch; null where nothing can be drawn. */
+async function filmOf(me, b, list) {
+  const told = []; me.scenes = list.slice().reverse().map((r) => ({ r, m: momentOf(b, me.my, r, told) })).reverse();     // (the match of the day chooses first)
+  const at = T.root.querySelector('#td-stage'), first = me.scenes[0];
+  if (typeof document.createElement !== 'function' || !at || typeof at.append !== 'function') return null;
+  const box = document.createElement('div'); box.className = 'td-film'; at.append(box); me.film = { box };
   try {
-    const top = T.root.scrollTop; showFilm(me); const wide = el.getBoundingClientRect().width; hideFilm(me, wide); T.root.scrollTop = top;
-    const reel = me.reel = createReel({ box: el, home: team(my, '나'), away: { ...team(r, r.name), lab: kit, color: LAB[kit].color }, venue: 'night', sfx, reduced: () => false });
-    if (!reel) return null;
-    // what stood before it: the picture's own board and its word for the goal (동점골, 결승골) go by that
-    reel.score = [true, false].map((mine) => before.filter((g) => g.mine === mine).length);
-    reel.goals = before.map((g) => { const side = g.mine ? 0 : 1, man = reel.teams[side].players.find((p) => p.id === g.id) || null; return { side, slot: Math.max(0, reel.teams[side].players.indexOf(man)), minute: g.minute, ...(man ? { man } : {}) }; });
-    const one = { kind: 'goal', side: x.mine ? 'home' : 'away', minute: x.minute, shooter: { id: x.id, name: x.name }, goal: 0 };
-    return await reel.warm([one], { seed: hashStr(`${b.d}|${my.p}|${r.p}`), inside: SHOW.inside }) ? one : null;
+    // (the crowd wears the colours of the last one, the match of the day)
+    const tall = at.clientWidth < 500 ? 66 : at.clientHeight < 420 ? 62 : 84;
+    const reel = me.film.reel = createReel({ box, home: { name: '나', ...R.squadOf(b, me.my.p), lab: '' }, away: rivalOf(b, list[list.length - 1]), venue: 'night', sfx, reduced: () => false, short: { man: tall, seen: (kind) => { if (me.seen) me.seen(kind); } } });
+    if (!reel) { box.remove(); return null; }
+    reel.change(rivalOf(b, first.r), first.m.before);
+    return await reel.warm([first.m], { seed: seedOf(b, me.my, first.r), inside: SHOW.runs[me.scenes.length === 1 ? 1 : 0] }) ? reel : null;
   } catch (err) { console.error('[day] film', err); return null; }
 }
-/** Shows it; falls() when the ball is in. */
-async function film(me, x, one, falls) {
-  if (T.show !== me) return;
-  try {
-    if (!one || !me.reel) return;
-    me.now = { ...me.now, goal: `${x.minute}분`, mine: false };
-    showFilm(me); showStep(false);
-    let seen = () => {}; const scored = new Promise((ok) => { seen = ok; });
-    await Promise.race([me.reel.play([one], { goal: () => { falls(); seen(); } }), scored, new Promise((ok) => { setTimeout(ok, 8000); })]);
-    if (T.show === me && me.reel) await pause(SHOW.joy);
-  } catch (err) { console.error('[day] film', err); } finally { endFilm(me); }
-}
-function showFilm(me) {
-  const res = T.root.querySelector('.td-res'), at = T.root.querySelector('.td-mine');
-  if (!res || !at || !me.box) return;
-  me.box.classList.remove('is-coming'); me.box.style.width = ''; me.shown = true;
-  res.classList.add('is-film'); if (me.box.parentNode !== at) at.prepend(me.box);
-}
-/** Out of sight, but `wide` px wide as in its place: what is painted there need not be painted again. */
-function hideFilm(me, wide) {
-  me.box.classList.add('is-coming'); me.box.style.width = `${wide}px`; me.shown = false;
-  me.box.closest('.td-res').classList.remove('is-film');
-}
 function endFilm(me) {
-  if (me.reel) { try { me.reel.destroy(); } catch { /* gone */ } }
-  if (me.box) { me.box.remove(); const res = T.root && T.root.querySelector('.td-res'); if (res) res.classList.remove('is-film'); }
-  me.reel = me.box = null;
+  const f = me.film; me.film = null; if (!f) return;
+  if (f.reel) { try { f.reel.destroy(); } catch { /* gone */ } }
+  f.box.remove();
 }
-function nowHTML() {
-  const n = T.show && T.show.now;
-  if (!n) return '<p class="td-word">경기 시작</p>';
-  const cls = n.score[0] > n.score[1] ? ' is-won' : n.score[0] < n.score[1] ? ' is-lost' : '';
-  return `<p class="td-score${cls}"><span>나</span><b class="num">${n.score[0]} : ${n.score[1]}</b><span>${esc(n.r.name)}</span></p><p class="td-sub${n.mine ? ' is-mine' : ''}">${esc(n.goal) || '&nbsp;'}</p>`;
+const kitDot = (c) => `<i class="tv-kit" style="background:${c}"></i>`;
+/** Who against whom, the score, the minute; at the end whose it was. */
+function boardHTML(b) {
+  const n = T.show.now;
+  if (!n) return `<p class="tv-lead">${T.show.only ? '경기 장면' : '내 팀, 경기 나가요'}</p>`;
+  const [g, h] = n.score, res = Math.sign(g - h), done = !n.live, word = n.end ? ['졌어요', '비겼어요', '이겼어요'][res + 1] : n.live ? `${n.minute}분` : ['패', '무', '승'][res + 1];
+  return `<p class="tv-score${done && res ? (res > 0 ? ' is-won' : ' is-lost') : ''}"><span class="tv-side${n.live && n.ours ? ' is-on' : ''}">${kitDot('#f7f7f2')}<b>나</b></span><b class="num${n.hit ? ' is-hit' : ''}">${g} : ${h}</b><span class="tv-side is-opp${n.live && !n.ours ? ' is-on' : ''}"><b>${esc(n.r.name)}</b>${kitDot(LAB[R.kitLab(b, n.r)].color)}</span></p>
+    <p class="tv-min">${n.best ? '<em>오늘의 경기</em> · ' : ''}${word}</p>`;
 }
-const metRows = () => { const rows = R.dayTable(R.dayBoard(T.d), peopleOf(T.rows, T.d, rowOf(T.d), T.me, L.profileName(T.app.save)), new Set([...T.show.met, T.me || 'me'])); return { rows, me: rows.find((r) => r.me) }; };
-/** One more result: the panel anew, and the rows slide to their new places. */
-function showStep(rows = true) {
-  const now = T.root.querySelector('#td-live'), list = T.root.querySelector('#td-rows');
-  if (now) now.innerHTML = nowHTML();
-  if (!rows || !list) return;
-  const at = new Map([...list.querySelectorAll('[data-uid]')].map((el) => [el.dataset.uid, el.getBoundingClientRect().top]));
-  const t = metRows(); list.innerHTML = listHTML(R.dayBoard(T.d), t.rows, t.me);
-  for (const el of list.querySelectorAll('[data-uid]')) {
-    if (typeof el.animate !== 'function') break;
-    const was = at.get(el.dataset.uid), dy = was === undefined ? 0 : was - el.getBoundingClientRect().top;
-    if (was === undefined) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
-    else if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'ease-out' });
-  }
+/** My lines against those that stand opposite, and what the moment says of them. */
+function whyHTML(b) {
+  const { now: n, my } = T.show;
+  if (!n || !my) return '';
+  const l = my.v ? `<dl class="tv-lines">${LINES.map((k, i) => { const x = my.v[i], y = n.r.v[FACES[i]]; return `<div class="${x > y ? 'is-up' : x < y ? 'is-down' : ''}${n.live && n.line === i ? ' is-now' : ''}"><dt>${k}</dt><dd class="num"><b>${x}</b><i style="--p:${Math.round((100 * x) / Math.max(1, x + y))}%"></i><span>${y}</span></dd></div>`; }).join('')}</dl>` : '';
+  const say = n.end ? esc(my.v ? whyOf(my, n.r, n.score) : tales(b, my, n.r)[0].text) : n.live ? (n.word ? `<b${n.good ? '' : ' class="is-bad"'}>${n.word}</b>` : `<span>${n.ours ? '내 공격' : '상대 공격'}</span>`) : '&nbsp;';
+  return `${l}<p class="tv-why">${say}</p>`;
+}
+/** Everybody's result in small, in rows of the same length. */
+function allHTML(b) {
+  const { rows, met, my, now, only } = T.show;
+  return only ? '' : rows.map((r) => { const s = met.has(r.uid) ? R.meet(b, my.p, r.p) : null; return `<li class="${s ? (s[0] > s[1] ? 'is-won' : s[0] < s[1] ? 'is-lost' : 'is-even') : ''}${now && now.r.uid === r.uid ? ' is-now' : ''}"><b class="num">${s ? `${s[0]}:${s[1]}` : '·'}</b><small>${esc(r.name)}</small></li>`; }).join('');
+}
+const allIn = (n) => Math.max(4, Math.ceil(n / Math.ceil(n / 7)));
+/** What stands around the picture, anew; the picture itself is left alone. */
+function step(b) {
+  const q = (s) => T.root.querySelector(s), set = (s, html) => { const el = q(s); if (el) el.innerHTML = html; return el; };
+  set('#tv-board', boardHTML(b)); set('#tv-why', whyHTML(b));
+  const all = set('#tv-all', allHTML(b)); if (all && all.style) all.style.setProperty('--n', allIn(T.show.rows.length || 4));
+}
+function tvHTML(b) {
+  const me = T.show, g = rowOf(T.d);
+  return `<h1 class="sr-only">오늘의 드래프트 경기</h1><div class="tv${me.only ? ' is-only' : ''}">
+    <div class="tv-board" id="tv-board">${boardHTML(b)}</div>
+    <div class="tv-stage" id="td-stage"><div class="tv-pitch">${pitchHTML(b.form, R.placed(b, g.p), { db: T.app.db, links: R.statsAt(b, g.p).links })}</div></div>
+    <div class="tv-why-box" id="tv-why">${whyHTML(b)}</div>
+    <ol class="tv-all" id="tv-all" aria-label="모든 결과">${allHTML(b)}</ol>
+    <button type="button" class="btn btn-ghost tv-skip" id="td-skip" data-act="skip">${me.only ? '표로' : '바로 보기'}</button></div>`;
 }
 
 /* ------------------------------------------------------------------ table */
 
 const teamIcon = (r) => (r.lab ? `<span class="td-em" aria-hidden="true">${emblemSVG(r.lab, { size: 30 })}</span>` : r.me ? myHTML(T.app, r.name, { size: 'sm' }) : avatarHTML(r.name, { size: 'sm', face: T.app.db.byId[r.face] || null }));
 
+/** What my team brings, in numbers: '공격 45 · 중앙 55 · 수비 30'. */
+const mineText = (r) => (r.v ? LINES.map((k, i) => `${k} ${r.v[i]}`).join(' · ') : `공격 ${Math.round(r.str.atk)} · 수비 ${Math.round(r.str.def)}`);
 /** A row; `low`: in the lower half, where neither place nor points are told but my own points. tale: what our match was like. */
 function rowHTML(b, r, me, low = false, tale = '') {
   const s = me && !r.me ? R.meet(b, me.p, r.p) : null;
   const won = !s ? '' : s[0] > s[1] ? ' is-won' : s[0] < s[1] ? ' is-lost' : ' is-even', pts = !low || r.me;
   return `<li><button type="button" class="td-row${r.me ? ' is-me' : r.lab ? ' is-lab' : ''}${low ? ' is-low' : ''}" data-act="team" data-uid="${esc(r.uid)}">
     <span class="td-k num">${low ? '' : `${r.k}<span class="sr-only">위</span>`}</span>${teamIcon(r)}
-    <span class="td-nm"><b>${esc(r.name)}${r.lab ? ' <i>컴퓨터</i>' : ''}</b><small>${esc(r.me ? `공격 ${Math.round(r.str.atk)} · 수비 ${Math.round(r.str.def)}` : tale)}</small></span>
+    <span class="td-nm"><b>${esc(r.name)}${r.lab ? ' <i>컴퓨터</i>' : ''}</b><small>${esc(r.me ? mineText(r) : tale)}</small></span>
     <span class="td-vs num${won}">${s ? `<span class="sr-only">나와의 경기 </span>${s[0]} : ${s[1]}` : ''}</span>
     <span class="td-gd num">${pts ? `<span class="sr-only">골득실 </span>${r.gd > 0 ? `+${r.gd}` : r.gd < 0 ? `−${-r.gd}` : 0}` : ''}</span>
     <span class="td-pt num">${pts ? `<b>${r.pts}</b><span class="sr-only">점</span>` : ''}</span>
@@ -67718,31 +68192,19 @@ function listHTML(b, rows, me, lines = null, all = true) {
 function tableHTML() {
   const b = R.dayBoard(T.d), g = rowOf(T.d), st = status(), today = T.d === st.d;
   const head = headHTML(today ? '오늘의 드래프트' : T.d === st.d - 1 ? '어제의 드래프트' : `${R.dayText(T.d)} 드래프트`, 'DAILY DRAFT');
-  if (!g || g.s !== R.dayStamp()) return `${head}<p class="td-say">판이 바뀌어서 이 표는 볼 수 없어요</p><p><button type="button" class="btn btn-primary" data-act="open">오늘의 드래프트</button></p>`;
-  if (T.show) {
-    const t = metRows();
-    return `${head}
-    <div class="td-res is-show">
-      <section class="td-mine" aria-label="경기 결과">
-        <div class="td-live" id="td-live">${nowHTML()}</div>
-        <button type="button" class="btn btn-ghost btn-sm" id="td-skip" data-act="skip">바로 보기</button>
-      </section>
-      <section class="td-tb" aria-label="순위" aria-busy="true">
-        <p class="td-cols" aria-hidden="true"><span>팀</span><span>나와</span><span>골득실</span><span>승점</span></p>
-        <ol class="td-rows" id="td-rows">${listHTML(b, t.rows, t.me)}</ol>
-      </section>
-    </div>`;
-  }
+  if (!g || !R.reads(T.d, g.s)) return `${head}<p class="td-say">판이 바뀌어서 이 표는 볼 수 없어요</p><p><button type="button" class="btn btn-primary" data-act="open">오늘의 드래프트</button></p>`;
+  if (T.show) return tvHTML(b);
   const rows = tableOf(T.d), me = rows.find((r) => r.me), final = nowMs() >= R.dayClose(T.d), blank = T.wait === true;
   const { lines, best } = storyOf(T.d, rows), shown = shownRows(rows, T.all), some = shown.up.length + shown.low.length < rows.length;
   const tail = T.wait ? (blank ? '' : '다른 팀을 불러와요') : !T.rows ? '지금은 연구실 팀과만 견줘요' : g.late ? '나중에 한 것은 나만 봐요' : final ? '최종 순위' : today ? '내일 0시에 최종 순위와 새 카드' : '곧 최종 순위';
-  const again = st.state !== 'done', next = R.twistOf(st.d + 1), why = g.late ? '' : lesson(rows);
-  const [x, y] = best ? R.meet(b, me.p, best.p) : [0, 0];
+  const again = st.state !== 'done', next = R.twistOf(st.d + 1), why = g.late ? '' : R.hasLines(T.d) ? weakest(b, rows) : lesson(rows);
+  const [x, y] = best ? R.meet(b, me.p, best.p) : [0, 0], later = blank ? '' : laterText(T.d, rows);
   return `${head}${T.awTop ? awayPart() : ''}
     <div class="td-res">
       <section class="td-mine" aria-label="내 팀">
         <div class="td-mine-tx"><p class="td-word" role="status">${wordHTML(blank ? '순위를 불러와요' : headline(rows, !!g.late))}</p>
           <p class="td-sub">${blank ? '&nbsp;' : `${rows.length}팀${why ? ` · <span>${esc(why)}</span>` : ''}`}</p>
+          ${later ? `<p class="td-say">${later}</p>${isStill() || !newRows(T.d, rows).length ? '' : '<button type="button" class="btn btn-ghost btn-sm td-new" data-act="new">새 경기 보기</button>'}` : ''}
           ${blank || !best ? '' : `<button type="button" class="td-best" data-act="team" data-uid="${esc(best.uid)}"><small>${today ? '오늘의 경기' : '그날의 경기'}</small><span><b class="num">${x} : ${y}</b> ${esc(best.name)}</span><small>${esc(lines.get(best.uid).text)}</small></button>`}</div>
         <div class="td-mine-pitch">${pitchHTML(b.form, me.ids, { db: T.app.db, links: me.stats.links })}</div>
       </section>
@@ -67760,12 +68222,12 @@ function tableHTML() {
 
 /** Our matches of the last seven days up to day d: '최근 맞대결 2승 1무', '' with fewer than two. Read from the list that is there already. */
 function lately(uid, d) {
-  const them = Array.isArray(T.rows) ? T.rows.find((r) => r && r.uid === uid) : null, s = R.dayStamp();
+  const them = Array.isArray(T.rows) ? T.rows.find((r) => r && r.uid === uid) : null;
   if (!them) return '';
   let n = 0; const c = [0, 0, 0];
   for (const x of Array.isArray(them.got) ? them.got : []) {
-    const g = x && x.s === s && x.d <= d ? rowOf(x.d) : null;
-    if (!g || g.late || g.s !== s || !R.isTeam(R.dayBoard(x.d), x.p)) continue;
+    const g = x && x.d <= d && R.reads(x.d, x.s) ? rowOf(x.d) : null;
+    if (!g || g.late || !R.reads(x.d, g.s) || !R.isTeam(R.dayBoard(x.d), x.p)) continue;
     const [a, z] = R.meet(R.dayBoard(x.d), g.p, x.p); n += 1; c[a > z ? 0 : a === z ? 1 : 2] += 1;
   }
   return n > 1 ? `최근 맞대결 ${['승', '무', '패'].map((w, i) => (c[i] ? `${c[i]}${w}` : '')).filter(Boolean).join(' ')}` : '';
@@ -67774,25 +68236,30 @@ function lately(uid, d) {
 function showTeam(uid) {
   const b = R.dayBoard(T.d), rows = tableOf(T.d), r = rows.find((x) => x.uid === uid), me = rows.find((x) => x.me);
   if (!r || !me) return;
-  const m = r.me ? null : R.meeting(b, me.p, r.p), k = m ? duels(me, r, m.score) : null, same = m ? sameCards(me.p, r.p) : 0;
+  const m = r.me ? null : R.meeting(b, me.p, r.p), k = m && !me.v ? duels(me, r, m.score) : null, same = m ? sameCards(me.p, r.p) : 0;
   const goals = (mine) => m.goals.filter((x) => x.mine === mine).map((x) => `<li><b class="num">${x.minute}분</b> ${esc(x.name)}</li>`).join('');
-  const duel = (l, w, [x, y]) => `<div><dt>${l}</dt><dd class="num${x > y ? ' is-up' : ''}">${x}</dd><dd class="num${y > x ? ' is-up' : ''}">${y}</dd><dt>${w}</dt></div>`;
+  const pair = (l, w, [x, y]) => `<div><dt>${l}</dt><dd class="num${x > y ? ' is-up' : ''}">${x}</dd><dd class="num${y > x ? ' is-up' : ''}">${y}</dd><dt>${w}</dt></div>`;
+  // under the lines: mine and the one that stands against it, face to face, and what they say together
+  const face = () => { const l = duel(me.v, r.v); return `<dl class="td-duel is-lines">${LINES.map((x, i) => `<div class="${l[i] > 0 ? 'is-won' : l[i] < 0 ? 'is-lost' : ''}"><dt>내 ${x}</dt><dd class="num${l[i] > 0 ? ' is-up' : ''}">${me.v[i]}</dd><dd class="num${l[i] < 0 ? ' is-up' : ''}">${r.v[FACES[i]]}</dd><dt>상대 ${LINES[FACES[i]]}</dt></div>`).join('')}</dl><p class="td-say">${esc(whyOf(me, r, m.score))}</p>`; };
   const door = r.lab || r.me ? null : awayDoor(T.app, r.uid);     // what is drawn here is his team of that day; the match is against his best seven, and the button says so
+  const film = !!m && !isStill() && me.p !== r.p;
   sfx('click');
   const answer = T.app.dialog({
     title: r.lab ? `${r.name} · 컴퓨터` : r.name,
-    body: `<div class="td-team">${m ? `<p class="td-score"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
+    body: `<div class="td-team">${m ? `<p class="td-score${m.score[0] > m.score[1] ? ' is-won' : m.score[0] < m.score[1] ? ' is-lost' : ''}"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
       ${m.goals.length ? `<div class="td-goals"><ul aria-label="내 골">${goals(true)}</ul><ul aria-label="상대 골">${goals(false)}</ul></div>` : ''}
-      <dl class="td-duel">${duel('내 공격', '상대 수비', k.atk)}${duel('내 수비', '상대 공격', k.def)}</dl>
-      <p class="td-say">${esc(k.word)}</p>
-      <p class="td-sub">${[lately(r.uid, T.d), same ? `같은 카드 ${same}장` : '다른 카드 일곱 장', r.lab ? esc(r.way) : ''].filter(Boolean).join(' · ')}</p>`
-    : `<p class="td-sub">공격 <b class="num">${Math.round(r.str.atk)}</b> · 수비 <b class="num">${Math.round(r.str.def)}</b> · 케미 <b class="num">${esc(r.stats.chem)}</b></p>`}
+      ${k ? `<dl class="td-duel">${pair('내 공격', '상대 수비', k.atk)}${pair('내 수비', '상대 공격', k.def)}</dl>
+      <p class="td-say">${esc(k.word)}</p>` : face()}
+      <p class="td-sub">${[lately(r.uid, T.d), same ? `같은 카드 ${same}장` : '다른 카드 일곱 장', r.v ? planWord(r.v) : r.lab ? esc(r.way) : ''].filter(Boolean).join(' · ')}</p>`
+    : r.v ? `<p class="td-sub">${LINES.map((x, i) => `${x} <b class="num">${r.v[i]}</b>`).join(' · ')} · 케미 <b class="num">${esc(r.stats.chem)}</b></p>` : `<p class="td-sub">공격 <b class="num">${Math.round(r.str.atk)}</b> · 수비 <b class="num">${Math.round(r.str.def)}</b> · 케미 <b class="num">${esc(r.stats.chem)}</b></p>`}
       <div class="td-team-pitch">${pitchHTML(b.form, r.ids, { db: T.app.db, links: r.stats.links })}</div>${door ? `<p class="td-sub">베스트 VII 경기력 나 <b class="num">${door.mine}</b> · 상대 <b class="num">${door.theirs}</b></p>` : ''}</div>`,
-    actions: door ? [{ label: '닫기', kind: 'ghost', value: true }, { label: '베스트 VII로 한 판', kind: 'primary', value: 'play' }] : [{ label: '닫기', kind: 'primary', value: true }],
+    actions: [{ label: '닫기', kind: door || film ? 'ghost' : 'primary', value: true }, ...(film ? [{ label: '장면 보기', kind: door ? 'ghost' : 'primary', value: 'scene' }] : []), ...(door ? [{ label: '베스트 VII로 한 판', kind: 'primary', value: 'play' }] : [])],
   });
-  if (door) Promise.resolve(answer).then((v) => { if (v === 'play') play(r.uid); });
+  Promise.resolve(answer).then((v) => { if (v === 'play') play(r.uid); else if (v === 'scene' && T.root && T.mode === 'table' && !T.show) again([r.uid]); });
 }
 
+/** One or two matches of the open table once more, a moment each; then the table again. */
+function again(uids) { const top = T.root.scrollTop; startShow(uids); T.show.top = top; draw(); T.root.scrollTop = 0; }
 const play = (uid, btn = null) => playAway(T.app, uid, { from: 'day', btn }).catch((err) => console.error('[day] away', err));
 
 /* ------------------------------------------------------------------ going about */
@@ -67803,7 +68270,6 @@ function draw(next = false) {
   T.root.dataset.td = T.mode;
   T.root.innerHTML = `<div class="wrap mt-wrap td td-${T.mode}${next && !isStill() ? ' is-next-round' : ''}">${T.mode === 'pick' ? pickHTML() : T.mode === 'table' ? tableHTML() : openHTML()}</div>`;
   T.root.scrollTop = was === T.mode ? top : 0;
-  if (T.show && T.show.box && T.show.shown) showFilm(T.show);
   const to = T.mode === 'pick' ? T.root.querySelector('#td-hand [data-k]:not(:disabled)') : had ? T.root : null;
   if (to) { try { to.focus({ preventScroll: true }); } catch { /* the page has it */ } }
   lookAway();
@@ -67842,10 +68308,12 @@ function openPick(d) {
   takeNewest(T.app);
   const why = R.whyNot(T.app.save, d, nowMs());
   if (why) { sfx('error'); T.app.toast(why, { kind: 'info', icon: 'info' }); if (rowOf(d)) openTable(d); else openFirst(); return; }
-  const had = T.app.save.day && T.app.save.day.run ? JSON.stringify(T.app.save.day.run) : '';
+  const was = T.app.save.day && T.app.save.day.run, had = was ? JSON.stringify(was) : '', old = !!was && was.d === d && !!was.p && was.s !== R.stampOf(d);
   const run = R.beginDay(T.app.save, d, nowMs());
   if (!run) { openFirst(); return; }
   if (JSON.stringify(run) !== had) T.app.commit();
+  // (begun on a page of before the lines: its picks went by other rules)
+  if (old) T.app.toast('새 규칙이라 처음부터 골라요', { kind: 'info', icon: 'info' });
   stopShow();
   T.mode = 'pick'; T.d = d; T.sel = -1;
   draw(true);
@@ -67875,7 +68343,9 @@ function onClick(e) {
     case 'open': sfx('click'); openFirst(); break;
     case 'take': if (!(e.isTrusted && performance.now() < T.quietTo)) take(); break;
     case 'all': sfx('click'); T.all = true; draw(); break;
-    case 'skip': endShow(); break;
+    case 'skip': if (!(e.isTrusted && performance.now() < T.quietTo)) endShow(); break;
+    case 'rules': showRules(); break;
+    case 'new': { const l = newRows(T.d, tableOf(T.d)); if (l.length && !T.show) again(l.map((r) => r.uid)); break; }
     case 'past': sfx('click'); T.past = true; draw(); break;
     case 'away-play': play(b.dataset.uid, b); break;
     case 'away-who': sfx('click'); app.go('profile', { uid: b.dataset.uid, from: 'day' }); break;
@@ -67899,7 +68369,7 @@ const dayView = {
   id: 'day',
   render(root, params, app) {
     root.classList.add('mt-view');
-    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false, awAll: false, awTop: false, born: (params || {}).mode === 'away' ? Date.now() : -Infinity });
+    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false, awAll: false, awTop: false, later: new Map(), born: (params || {}).mode === 'away' ? Date.now() : -Infinity });
     stopShow();
     root.onclick = onClick; root.onkeydown = onKey; root.onscroll = lookAway;
     T.turn = R.dayTurn(nowMs());
@@ -67927,7 +68397,9 @@ __def("./day-story.js", function () {
 // day-story.js - what the matches of an 오늘의 드래프트 tell, in short words (day.js shows them). No DOM, no clock. Everything here is read from the matches
 // as they were played (day-rules.js meeting) and from what the two teams brought; nothing is made up for the show.
 
-const { ROUNDS, meeting } = __req("./day-rules.js");
+const { ROUNDS, meet, meeting, squadOf } = __req("./day-rules.js");
+const { hashStr } = __req("./data.js");
+const { LINES, duel, whyLine, whyNumbers } = __req("./day-lines.js");
 
 const HALF = (of) => Math.ceil(of / 2);
 const topHalf = (k, of) => k >= 1 && k <= HALF(of);
@@ -67985,16 +68457,68 @@ function linesOf(b, me, rows, before = () => null) {
   return out;
 }
 
-/** The match of the day to tell goal by goal: the best tale, people before lab teams, a win before the rest. The row, or null. */
+/**
+ * The match of the day: the best tale, a win before the rest; a lost one only when nothing else is there, and then the closest: the evening ends with it. The row, or null. It is one against a person, however good the lab teams' matches were, as long as a goal fell in one of those: with one other
+ * person the computer had the last word on 37 of 60 days, and under the three lines still on 13 of 60 with ten others (work/plus/look-days/crowd.mjs).
+ */
 function matchOfDay(b, me, rows, lines) {
+  const near = rows.filter((r) => !r.me && !r.lab && r.p !== me.p && meet(b, me.p, r.p).some(Boolean));
   let best = null, top = -Infinity;
-  for (const r of rows) {
+  for (const r of near.length ? near : rows) {
     if (r.me || r.p === me.p) continue;
     const [g, h] = meeting(b, me.p, r.p).score, t = lines.get(r.uid);
-    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : 0);
+    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : -20 - 10 * (h - g));
     if (g + h && v > top) { top = v; best = r; }
   }
   return best;
+}
+
+/** The matches seen right after the draft, in their order, at most three: one that was lost, one won or level, both against people, and the match of the day (`best`) at the end. When that one was lost, no other loss. */
+function matchesToShow(b, me, rows, best) {
+  const res = (r) => { const [g, h] = meet(b, me.p, r.p); return Math.sign(g - h); }, people = rows.filter((r) => !r.me && r !== best && !r.lab && r.p !== me.p);
+  return [best && res(best) < 0 ? null : people.find((r) => res(r) < 0), people.find((r) => res(r) >= 0), best].filter(Boolean);
+}
+/**
+ * The one moment a match is shown by, and what it proves of the three lines: { kind ('goal' | 'save'), side ('home' = mine | 'away'), minute, shooter { id, name }, before (the goals that fell earlier),
+ * goals (all), line (the one of mine it is about, -1: none), word }. The goal that decided it; or, when `told` has one of that side already (its kinds are kept there from match to match), the wall that held
+ * in a match whose lines say so: a chance nobody wrote down, as the short films of the other matches have them. The score is never touched. The word speaks of a line only where that line was really won or lost.
+ */
+function momentOf(b, me, r, told = []) {
+  const { score: [g, h], goals } = meeting(b, me.p, r.p), l = me.v && r.v ? duel(me.v, r.v) : [0, 0, 0], x = goals[keyGoal(goals, [g, h])], last = Math.max(0, ...goals.map((y) => y.minute));
+  const chance = (side, p, line, word) => { const c = squadOf(b, p).players.find((y) => y.pos === 'FW'); return { kind: 'save', side, minute: Math.min(30, last + 1 + (hashStr(`${me.p}${r.p}`) % 6)), shooter: { id: c.id, name: c.name }, before: goals, goals, line, word }; };
+  const held = l[2] > 0 && g >= h ? () => chance('away', r.p, 2, '수비가 막았어요!') : null, stopped = l[0] < 0 && g <= h ? () => chance('home', me.p, 0, '상대 수비에 막혔어요') : null, wall = held || stopped;
+  const goal = () => {
+    const own = x.mine ? x.line : 2 - x.line, his = own === 1 || own === (x.mine ? 0 : 2) ? own : -1;     // (the line of the man who scores, seen from mine: the word goes by it when that line did it)
+    const line = his >= 0 && l[his] === (x.mine ? 1 : -1) ? his : x.mine ? (l[0] >= l[1] ? 0 : 1) : l[2] <= l[1] ? 2 : 1, sure = l[line] === (x.mine ? 1 : -1);
+    const word = sure ? (x.mine ? ['공격이 뚫었어요!', '중앙을 뚫었어요!'] : ['', '중앙이 밀렸어요', '수비가 뚫렸어요'])[line] : x.mine ? '골이에요!' : '골을 내줬어요';
+    return { kind: 'goal', side: x.mine ? 'home' : 'away', minute: x.minute, shooter: { id: x.id, name: x.name }, before: goals.slice(0, goals.indexOf(x)), goals, line: sure ? line : -1, word };
+  };
+  const side = x ? (x.mine ? 'home' : 'away') : '', out = !x ? (wall || (() => chance('away', r.p, -1, '막았어요!')))() : told.includes(side) && wall ? wall() : goal();
+  told.push(out.kind === 'goal' ? out.side : `wall ${out.side}`);
+  return out;
+}
+
+/* Under the three lines (day-lines.js; rows with `v`): why a match went as it did, and what to think of tomorrow. The duels below them are for the days before. */
+
+/** One plain line, true beside the score [mine, theirs]. */
+const whyOf = (me, r, score) => (me.p === r.p ? '나와 똑같은 일곱 장' : whyLine(me.v, r.v, score));
+/** The reasons of a whole table: Map(uid -> text). The second time, the fourth ... that a sentence comes, the line that stood out most is said with its numbers. */
+function whysOf(b, me, rows) {
+  const out = new Map(), told = {};
+  for (const r of rows) {
+    if (r.me) continue;
+    const s = meet(b, me.p, r.p), t = whyOf(me, r, s), n = told[t] = (told[t] || 0) + 1;
+    out.set(r.uid, (n % 2 === 0 && me.p !== r.p && whyNumbers(me.v, r.v, s)) || t);
+  }
+  return out;
+}
+/** For tomorrow: the line that gave way most often in the matches I lost, '' when I lost none, or no line stands out. */
+function weakest(b, rows) {
+  const me = rows.find((r) => r.me), n = [0, 0, 0];
+  if (!me || !me.v) return '';
+  for (const r of rows) { if (r.me) continue; const [g, h] = meeting(b, me.p, r.p).score; if (g < h) duel(me.v, r.v).forEach((x, i) => { if (x < 0) n[i] += 1; }); }
+  const top = Math.max(...n), at = n.flatMap((x, i) => (x === top ? [i] : []));
+  return top && at.length === 1 ? `가장 자주 밀린 줄은 ${LINES[at[0]]}${at[0] === 2 ? '예요' : '이에요'}` : '';
 }
 
 /**
@@ -68041,7 +68565,7 @@ function halves(rows) {
 /** Cards that stand in both teams. */
 const sameCards = (p, q) => Array.from({ length: ROUNDS }, (_, i) => p[i] === q[i]).filter(Boolean).length;
 
-return { topHalf, keyGoal, tales, linesOf, matchOfDay, duels, lesson, halves, sameCards };
+return { topHalf, keyGoal, tales, linesOf, matchOfDay, matchesToShow, momentOf, whyOf, whysOf, weakest, duels, lesson, halves, sameCards };
 });
 
 __req("./app.js");

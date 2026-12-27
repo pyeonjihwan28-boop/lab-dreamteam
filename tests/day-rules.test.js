@@ -240,9 +240,9 @@ test('the seven days before begin with my first one', () => {
   assert.equal(R.pastDays(s, at(D0 + 20)).length, 7);
 });
 
-test('attack and defence are what the match engine uses, and explain a place better than 평점 does', () => {
+test('before the three lines (day-lines.test.js): attack and defence are what the match engine uses, and explain a place better than 평점 does', () => {
   let more = 0, best = 0, n = 0;
-  for (let d = D0; d < D0 + 40; d++) {
+  for (let d = D0 - 40; d < D0; d++) {
     const b = R.dayBoard(d), rng = mulberry32(d), rows = R.dayTable(b, Array.from({ length: 9 }, (_, i) => ({ uid: `u${i}`, name: `u${i}`, p: ANY(rng)(b) })));
     for (const r of rows) { const w = R.powerOf(b, r.p); assert.ok(Math.abs(w.atk - r.str.atk) < 1e-9 && Math.abs(w.def - r.str.def) < 1e-9); }
     for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { if (rows[i].k === rows[j].k) continue; n += 1; if (rows[i].str.atk + rows[i].str.def > rows[j].str.atk + rows[j].str.def) more += 1; if (rows[i].stats.rating > rows[j].stats.rating) best += 1; }

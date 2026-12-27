@@ -5,6 +5,8 @@
 //   run   { d, p: '031', s } the draft under way (p = which of the four cards was taken in each round so far, s = the rules' fingerprint), or null
 //   got   [{ d, p: '0312310', s, on, late, k, of }] finished drafts, the newest day first, one a day, DAY_KEEP at most. on = when it was finished (ms);
 //         late 1 = a past day played later: it is mine alone and never shared; k / of = my last seen place / teams, 0 = not known
+//         m? ['1x2y3z', ...] whose teams I have seen in the table of that day (day-rules.js markOf), of the two newest days alone; c? how many had finished it then, by the store's count. Neither is
+//         shared; a page of before drops them, and then only the word about those who came later is missing
 //   n     days finished (it only grows)   top  days won in the final table   seen  the last day whose final table was looked at
 //   met   1 = the screen has been opened once (the lobby's green dot for newcomers goes)
 // A profile carries dn = the last day finished in time (0: none) and dd = ['20814.1-abc123.0312310', ...], the days finished in time, DAY_KEEP at most.
@@ -22,10 +24,14 @@ const whole = (x, lo, hi) => (Number.isSafeInteger(x) && x >= lo && x <= hi ? x 
 const isDay = (d) => Number.isInteger(d) && d >= 10000 && d <= 99999;
 const isStamp = (s) => typeof s === 'string' && STAMP_RE.test(s);
 
+const MARK_RE = /^[a-z0-9]{1,7}$/;
+/** So many of those I have seen are kept, at most. */
+export const SEEN_MOST = 99;
+const marks = (l) => (Array.isArray(l) ? [...new Set(l.slice(0, SEEN_MOST).filter((x) => typeof x === 'string' && MARK_RE.test(x)))] : []);
 function gotRow(x) {
   if (!isObj(x) || !isDay(x.d) || !isStamp(x.s) || typeof x.p !== 'string' || !SEVEN_RE.test(x.p)) return null;
-  const of = whole(x.of, 1, 999), k = whole(x.k, 1, of);
-  return { d: x.d, p: x.p, s: x.s, on: whole(x.on, 0, 8.64e15), late: x.late === 1 ? 1 : 0, k, of: k ? of : 0 };
+  const of = whole(x.of, 1, 999), k = whole(x.k, 1, of), m = marks(x.m), c = whole(x.c, 1, 1e6);
+  return { d: x.d, p: x.p, s: x.s, on: whole(x.on, 0, 8.64e15), late: x.late === 1 ? 1 : 0, k, of: k ? of : 0, ...(m.length ? { m } : {}), ...(c ? { c } : {}) };
 }
 
 /** save.day as it must be, from whatever was stored: a broken row is left out, the rest stays. Never throws. */

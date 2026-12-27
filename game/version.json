@@ -1,5 +1,5 @@
 {
- "v": "ddb2e739b95f",
+ "v": "1313deb9fe78",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -27,6 +27,7 @@
   "cup4.js",
   "data.js",
   "day-data.js",
+  "day-lines.js",
   "day-rules.js",
   "day-story.js",
   "day.css",

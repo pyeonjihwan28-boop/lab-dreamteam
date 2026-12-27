@@ -1,7 +1,9 @@
 // day-story.js - what the matches of an 오늘의 드래프트 tell, in short words (day.js shows them). No DOM, no clock. Everything here is read from the matches
 // as they were played (day-rules.js meeting) and from what the two teams brought; nothing is made up for the show.
 
-import { ROUNDS, meeting } from './day-rules.js';
+import { ROUNDS, meet, meeting, squadOf } from './day-rules.js';
+import { hashStr } from './data.js';
+import { LINES, duel, whyLine, whyNumbers } from './day-lines.js';
 
 const HALF = (of) => Math.ceil(of / 2);
 export const topHalf = (k, of) => k >= 1 && k <= HALF(of);
@@ -59,16 +61,68 @@ export function linesOf(b, me, rows, before = () => null) {
   return out;
 }
 
-/** The match of the day to tell goal by goal: the best tale, people before lab teams, a win before the rest. The row, or null. */
+/**
+ * The match of the day: the best tale, a win before the rest; a lost one only when nothing else is there, and then the closest: the evening ends with it. The row, or null. It is one against a person, however good the lab teams' matches were, as long as a goal fell in one of those: with one other
+ * person the computer had the last word on 37 of 60 days, and under the three lines still on 13 of 60 with ten others (work/plus/look-days/crowd.mjs).
+ */
 export function matchOfDay(b, me, rows, lines) {
+  const near = rows.filter((r) => !r.me && !r.lab && r.p !== me.p && meet(b, me.p, r.p).some(Boolean));
   let best = null, top = -Infinity;
-  for (const r of rows) {
+  for (const r of near.length ? near : rows) {
     if (r.me || r.p === me.p) continue;
     const [g, h] = meeting(b, me.p, r.p).score, t = lines.get(r.uid);
-    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : 0);
+    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : -20 - 10 * (h - g));
     if (g + h && v > top) { top = v; best = r; }
   }
   return best;
+}
+
+/** The matches seen right after the draft, in their order, at most three: one that was lost, one won or level, both against people, and the match of the day (`best`) at the end. When that one was lost, no other loss. */
+export function matchesToShow(b, me, rows, best) {
+  const res = (r) => { const [g, h] = meet(b, me.p, r.p); return Math.sign(g - h); }, people = rows.filter((r) => !r.me && r !== best && !r.lab && r.p !== me.p);
+  return [best && res(best) < 0 ? null : people.find((r) => res(r) < 0), people.find((r) => res(r) >= 0), best].filter(Boolean);
+}
+/**
+ * The one moment a match is shown by, and what it proves of the three lines: { kind ('goal' | 'save'), side ('home' = mine | 'away'), minute, shooter { id, name }, before (the goals that fell earlier),
+ * goals (all), line (the one of mine it is about, -1: none), word }. The goal that decided it; or, when `told` has one of that side already (its kinds are kept there from match to match), the wall that held
+ * in a match whose lines say so: a chance nobody wrote down, as the short films of the other matches have them. The score is never touched. The word speaks of a line only where that line was really won or lost.
+ */
+export function momentOf(b, me, r, told = []) {
+  const { score: [g, h], goals } = meeting(b, me.p, r.p), l = me.v && r.v ? duel(me.v, r.v) : [0, 0, 0], x = goals[keyGoal(goals, [g, h])], last = Math.max(0, ...goals.map((y) => y.minute));
+  const chance = (side, p, line, word) => { const c = squadOf(b, p).players.find((y) => y.pos === 'FW'); return { kind: 'save', side, minute: Math.min(30, last + 1 + (hashStr(`${me.p}${r.p}`) % 6)), shooter: { id: c.id, name: c.name }, before: goals, goals, line, word }; };
+  const held = l[2] > 0 && g >= h ? () => chance('away', r.p, 2, '수비가 막았어요!') : null, stopped = l[0] < 0 && g <= h ? () => chance('home', me.p, 0, '상대 수비에 막혔어요') : null, wall = held || stopped;
+  const goal = () => {
+    const own = x.mine ? x.line : 2 - x.line, his = own === 1 || own === (x.mine ? 0 : 2) ? own : -1;     // (the line of the man who scores, seen from mine: the word goes by it when that line did it)
+    const line = his >= 0 && l[his] === (x.mine ? 1 : -1) ? his : x.mine ? (l[0] >= l[1] ? 0 : 1) : l[2] <= l[1] ? 2 : 1, sure = l[line] === (x.mine ? 1 : -1);
+    const word = sure ? (x.mine ? ['공격이 뚫었어요!', '중앙을 뚫었어요!'] : ['', '중앙이 밀렸어요', '수비가 뚫렸어요'])[line] : x.mine ? '골이에요!' : '골을 내줬어요';
+    return { kind: 'goal', side: x.mine ? 'home' : 'away', minute: x.minute, shooter: { id: x.id, name: x.name }, before: goals.slice(0, goals.indexOf(x)), goals, line: sure ? line : -1, word };
+  };
+  const side = x ? (x.mine ? 'home' : 'away') : '', out = !x ? (wall || (() => chance('away', r.p, -1, '막았어요!')))() : told.includes(side) && wall ? wall() : goal();
+  told.push(out.kind === 'goal' ? out.side : `wall ${out.side}`);
+  return out;
+}
+
+/* Under the three lines (day-lines.js; rows with `v`): why a match went as it did, and what to think of tomorrow. The duels below them are for the days before. */
+
+/** One plain line, true beside the score [mine, theirs]. */
+export const whyOf = (me, r, score) => (me.p === r.p ? '나와 똑같은 일곱 장' : whyLine(me.v, r.v, score));
+/** The reasons of a whole table: Map(uid -> text). The second time, the fourth ... that a sentence comes, the line that stood out most is said with its numbers. */
+export function whysOf(b, me, rows) {
+  const out = new Map(), told = {};
+  for (const r of rows) {
+    if (r.me) continue;
+    const s = meet(b, me.p, r.p), t = whyOf(me, r, s), n = told[t] = (told[t] || 0) + 1;
+    out.set(r.uid, (n % 2 === 0 && me.p !== r.p && whyNumbers(me.v, r.v, s)) || t);
+  }
+  return out;
+}
+/** For tomorrow: the line that gave way most often in the matches I lost, '' when I lost none, or no line stands out. */
+export function weakest(b, rows) {
+  const me = rows.find((r) => r.me), n = [0, 0, 0];
+  if (!me || !me.v) return '';
+  for (const r of rows) { if (r.me) continue; const [g, h] = meeting(b, me.p, r.p).score; if (g < h) duel(me.v, r.v).forEach((x, i) => { if (x < 0) n[i] += 1; }); }
+  const top = Math.max(...n), at = n.flatMap((x, i) => (x === top ? [i] : []));
+  return top && at.length === 1 ? `가장 자주 밀린 줄은 ${LINES[at[0]]}${at[0] === 2 ? '예요' : '이에요'}` : '';
 }
 
 /**

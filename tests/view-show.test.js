@@ -124,6 +124,15 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 14);   // (13.8 since 2026-12-26: the whole replay from above at the speed of life, then HYPERLAB at 0.75 of it, as the owner asked)
 });
 
+test('whole (a short scene, reel.js): after a goal of either side the picture goes to its scorer, never to my beaten keeper, and not on to his face', () => {
+  let theirs = 0, mine = 0, face = 0;
+  for (const seed of [4, 10, 14]) run(seed, (f, d, q) => {
+    const g = f.goals[f.goals.length - 1]; if (f.phase !== 'goal' || !q.show.goal || g.own || !d.cam) return; const t = (f.tick - q.show.goal.tick) / 60; if (d.face) face += 1; if (t < 2.3 || t > 3) return;
+    const m = q.view.standsAt(g.side * N + g.slot); assert.ok(Math.hypot(d.cam.x - m.x, d.cam.y + 1.5 - m.y) < 3, `side ${g.side}, ${t.toFixed(2)} s: ${Math.hypot(d.cam.x - m.x, d.cam.y + 1.5 - m.y).toFixed(1)} m beside him`); if (g.side) theirs += 1; else mine += 1;
+  }, { whole: true, again: () => false });
+  assert.equal(face, 0); assert.ok(theirs > 20 && mine > 20, `${mine} and ${theirs} pictures`);
+});
+
 test('the stick and the buttons of a phone stand back in every story and are there again before the ball is live (data-hands, live.css)', () => {
   let goal = 0, intro = 0, back = 0, since = -1, was = '';
   const s = run(goalSeed, (f, d, q) => {
