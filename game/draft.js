@@ -26,7 +26,7 @@ import * as G from './league.js';
 import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 import { createReel } from './view/reel.js';
 import { calmHands } from './ui.js';
-import { gain, gainWords, lineup } from './team-gain.js';
+import { gain, gainWords, lineup, pack, unpack } from './team-gain.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -276,7 +276,6 @@ export const firstEver = (save, coach = false) => !coach && L.ownedCount(save) =
 /* ---------- view object ---------- */
 
 let live = null; // the DraftScreen currently mounted
-let teamWas = null; // the 베스트 VII before this draft (team-gain.js lineup); not kept over a reload: then the end says what it always said
 
 export const draftView = {
   id: 'draft',
@@ -1424,7 +1423,7 @@ class DraftScreen {
     const slots = cur.slots.slice();
     const result = r.complete ? L.finishDraft(save, app.now()) : null;
     app.commit();
-    if (result) { this.better = gain(teamWas, lineup(app.save)); teamWas = null; }
+    if (result) this.better = gain(unpack(cur.was), lineup(app.save));
     this.sel = null;
     this.busy = 'place';
     this.revealed = false;
@@ -2091,9 +2090,10 @@ function startWith(app, fid, fav = null) {
     // (inside a 드래프트 대회 the 선호 연구실 is the run's)
     const run = G.draftCup(save);
     if (run && !run.done && run.fav) fav = run.fav;
-    teamWas = lineup(save);
+    const was = pack(lineup(save));
     if (save.lastResult) L.clearResult(save);
     L.startDraft(save, fid, undefined, { fav });
+    if (was && save.current) save.current.was = was;   // the 베스트 VII before this draft: its end says what became of it
     if (fav && save.settings) save.settings.favLab = fav;
     if (!save.current) throw new Error('startDraft did not start a draft');
     if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'formation', fid)) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
-import { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, isNew, look, nextLine, opened } from '../game/next-line.js';
+import { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, buyDue, isNew, look, nextLine, opened } from '../game/next-line.js';
 import { mulberry32 } from '../game/data.js';
 
 let n = 0, bad = 0;
@@ -36,24 +36,42 @@ test('the way through the first days, each thing only until it is done, opened o
   assert.equal(id(s, NOW, { buy }), 'buy'); assert.equal(nextLine(s, NOW, { buy }).title, '거래소의 천서준 88'); assert.equal(nextLine(s, NOW, { buy }).why, '김현빈 85 대신');
   assert.notEqual(id(s, NOW, { buy: () => null }), 'buy', 'no listing for him: no word of it');
   opened(s, 'buy');
+  s.league.stat.p = 2;
   const seen = [];
-  for (let i = 0; i < 20; i++) { const l = nextLine(s, DAY2); if (!l) break; assert.ok(!seen.includes(l.id), l.id); seen.push(l.id); assert.ok(l.title && l.why && l.action, l.id); if (!opened(s, l.id)) break; }
+  for (let i = 0; i < 20; i++) { const l = nextLine(s, DAY2); if (!l || l.back) break; assert.ok(!seen.includes(l.id), l.id); seen.push(l.id); assert.ok(l.title && l.why && l.action, l.id); if (!opened(s, l.id)) break; }
   assert.equal(seen[seen.length - 1], 'lab', String(seen)); assert.ok(seen.includes('practice') && seen.includes('day'));
-  assert.equal(nextLine(s, DAY2), null, 'then the lobby is as it always was');
-  assert.equal(look(s, DAY2), false);
+  // the goal he works for is the resting word: it stands there until it is reached and is not counted, whatever was opened
+  const was = JSON.stringify(s.tips), r = nextLine(s, DAY2);
+  assert.equal(r.id, 'goal'); assert.equal(r.back, true);
+  for (let i = 0; i < 5; i++) assert.equal(look(s, DAY2), false);
+  assert.equal(opened(s, 'goal'), false); assert.equal(JSON.stringify(s.tips), was); assert.equal(id(s, DAY2), 'goal');
+});
+
+test('the last word waits for a second match and a second day; 직접 조작 연습 is nothing new to whoever has played 바로 한 경기', () => {
+  const s = L.newSave(); draft(s); s.league.stat.p = 1; s.tips = { at: '', n: 0, seen: ['goal', 'buy'] };
+  assert.equal(id(s, DAY2), 'practice'); assert.notEqual(id(s, DAY2, { hand: () => true }), 'practice'); assert.equal(id(s, DAY2, { hand: () => false }), 'practice');
+  s.tips.seen.push('practice', 'day', 'card'); assert.equal(nextLine(s, DAY2).back, true, 'one match only: 랩 waits, the goal stands there');
+  s.league.stat.p = 2; s.tips.seen.push('cup'); assert.equal(id(s, DAY2), 'lab');
+  s.tips.seen = s.tips.seen.filter((x) => x !== 'day'); s.current = null; assert.notEqual(id(s, NOW), 'lab', 'the first day');
+});
+
+test('the listings of the 거래소 are asked for only while its line may still come, and never for whoever knows the game', () => {
+  const s = L.newSave(); assert.equal(buyDue(s), false); draft(s); assert.equal(buyDue(s), false); s.league.stat.p = 1; assert.equal(buyDue(s), true);
+  opened(s, 'buy'); assert.equal(buyDue(s), false);
+  for (const f of ['mid', 'late', 'pk']) assert.equal(buyDue(old(f)), false, f);
 });
 
 test('오늘의 드래프트 not on the first day', () => {
   const s = L.newSave(); draft(s); s.league.stat.p = 3; s.tips = { at: '', n: 0, seen: STEPS.map((x) => x.id).filter((x) => x !== 'day') };
-  assert.equal(id(s, NOW), null); assert.equal(id(s, DAY2), 'day');
-  s.day.met = 1; assert.equal(id(s, DAY2), null);
+  assert.equal(nextLine(s, NOW).back, true); assert.equal(id(s, DAY2), 'day');
+  s.day.met = 1; assert.equal(nextLine(s, DAY2).back, true);
 });
 
 test('whoever walks past a line sees the next one; what stands there does not change under his finger', () => {
   const s = L.newSave(); draft(s); s.league.stat.p = 1;
   for (let i = 0; i < LOOKS; i++) { assert.equal(look(s, NOW), true); assert.equal(id(s), 'goal'); }
   assert.equal(id(s, NOW, { buy }), 'goal');
-  look(s, NOW); assert.notEqual(id(s), 'goal'); const now = id(s);
+  look(s, NOW); const now = id(s); assert.equal(now, 'practice');
   assert.equal(id(s, NOW, { buy }), now, 'a listing that comes in meanwhile waits for its turn');
 });
 

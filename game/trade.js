@@ -2315,16 +2315,31 @@ export const tradeView = {
 // the lobby tile and the background sync
 // ---------------------------------------------------------------------------
 
-/** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
+const GLANCE_MS = 600000;
+let glanced = { t: 0, open: null };
+/** The listings for somebody who has not been in the 거래소 since the page opened: one read (answered: the lobby is drawn again), asked again after GLANCE_MS at the earliest. */
+function glance(app) {
+  const now = Date.now();
+  if (now - glanced.t > GLANCE_MS) {
+    glanced = { t: now, open: glanced.open };
+    (async () => {
+      const c = S.cloud || await cloudOf(app), r = c ? await netFor(app, c).listOpen() : null;
+      if (r && r.ok && !r.fromCache && Array.isArray(r.offers)) { glanced.open = r.offers; refreshTile(app); }
+    })().catch((err) => console.error('[trade] glance', err));
+  }
+  return glanced.open;
+}
 /** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
 export function bestBuy(app) {
-  if (S.phase !== 'online' || !S.sure) return null;
-  const now = Date.now(), rows = S.open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
+  const open = S.phase !== 'online' ? null : S.sure ? S.open : glance(app);
+  if (!open) return null;
+  const now = Date.now(), rows = open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
   const by = (r) => (r.better.to - r.better.from) * 100 + r.better.in.ovr - r.better.out.ovr, price = (r) => Number(r.o.want.coins) || 0;
   const best = rows.sort((a, b) => by(b) - by(a) || price(a) - price(b))[0];
   return best ? { name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
 }
 
+/** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
 export function tradeTile(app) {
   // the store may have come since the phase was set (bootTrade looks for it)
   const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase === 'none' ? 'idle' : S.phase;

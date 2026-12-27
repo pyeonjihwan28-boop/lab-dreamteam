@@ -1338,7 +1338,7 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   assert.ok(bx, 'the 베스트 VII is on the list');
   sel.value = bx.value; sel.dispatchEvent(new t.w.Event('change', { bubbles: true })); await sleep(120);
   assert.ok(t.$('.st-team.is-bx'), 'the 베스트 VII is chosen');
-  await at('enter');
+  t.click('#coach-next'); await at('enter');   // (nobody has to choose: 다음)
   t.click('.st-card[data-id="s1"] .st-go'); await t.dialogOk(); await sleep(120);
   assert.ok(t.$('.st-match'), 'the match is on screen');
   assert.ok(await until(() => step() === 'watch' || step() === 'matchdone'));

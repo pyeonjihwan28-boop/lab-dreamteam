@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { buildDB, FORMATIONS } from '../game/data.js';
 import * as L from '../game/logic.js';
-import { gain, gainHTML, gainWith, gainWords, lineup } from '../game/team-gain.js';
+import { gain, gainHTML, gainWith, gainWords, lineup, pack, unpack } from '../game/team-gain.js';
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
@@ -60,6 +60,15 @@ test('silence where nothing got stronger: no team yet, a card that would not pla
   const hand = clone(s); hand.bestXI.manual = true;
   assert.equal(gainWith(hand, best('GK').id), null);
   assert.equal(gain({ ...lineup(s), formation: '222' }, lineup(s)), null);
+});
+
+test('a draft that is loaded again in the middle still knows the team before it; a broken note goes and the draft stays', () => {
+  const s = weak(); s.coins = 1e5; s.enh[s.bestXI.slots[0]] = 1;
+  const a = lineup(s); L.startDraft(s, '321', new Date()); s.current.was = pack(a);
+  const q = L.migrate(clone(s)); assert.deepEqual(unpack(q.current.was), a); assert.deepEqual(L.migrate(clone(q)).current.was, q.current.was);
+  L.addCopy(q, best('GK').id); L.syncBestXI(q); assert.equal(gain(unpack(q.current.was), lineup(q)).in.id, best('GK').id);
+  for (const w of [undefined, 7, 'x', {}, { formation: '321', rating: 80, men: [] }, { formation: 'zz', rating: 1, men: q.current.was.men }, { ...q.current.was, men: q.current.was.men.map(() => ['nobody', 99]) }]) { const r = clone(s); r.current.was = w; const m = L.migrate(r); assert.ok(m.current); assert.equal('was' in m.current, false); assert.equal(unpack(m.current.was), null); }
+  assert.equal(pack(null), null);
 });
 
 console.log(`\nteam-gain.test: ${n}/${n + bad} passed`);

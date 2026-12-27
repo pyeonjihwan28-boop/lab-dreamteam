@@ -1226,6 +1226,13 @@ dialog.dlg:has(> .dlg-body > .dr-lpick) { width: min(720px, calc(100% - 32px)); 
   .dlg:has(> .dlg-body > .dr-lpick) .dlg-en { display: none; }
   .dlg:has(> .dlg-body > .dr-lpick) .dlg-x { margin-left: auto; }
 }
+@media (max-width: 599.98px) and (max-height: 679px) { .dr-lpick { --lc: min(104px, 30vw); } }   /* a phone with the browser's bars open: still without scrolling */
+@media (max-width: 599.98px) and (max-height: 599px) {
+  .dr-lpick { --lc: 84px; }
+  .dr-lpick-t { margin-bottom: 8px; }
+  .dr-lopts { gap: 8px; }
+  .dr-lopt { padding: 6px 2px 5px; gap: 4px; }
+}
 @media (min-width: 600px) {
   .dr-lpick { --lc: 150px; }
   .dr-lopts { grid-template-columns: repeat(4, minmax(0, 1fr)); }

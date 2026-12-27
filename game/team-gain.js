@@ -19,6 +19,13 @@ export function lineup(save) {
   return men.every(Boolean) ? { formation: v.formation, men, rating: v.stats.rating } : null;
 }
 
+/** A lineup() in few words for save.current.was (logic.js migrateCurrent cleans it), so that a draft that is loaded again in the middle still knows the team before it; and back. */
+export const pack = (v) => (v ? { formation: v.formation, rating: v.rating, men: v.men.map((m) => [m.id, m.ovr]) } : null);
+export function unpack(w) {
+  const men = w ? w.men.map(([id, ovr]) => { const c = cardOf(id); return c && { id, name: c.name, pos: c.pos, ovr }; }) : [];
+  return men.length && men.every(Boolean) ? { formation: w.formation, men, rating: w.rating } : null;
+}
+
 /** Those of `a` that `b` does not have, a card counted as often as it stands there; the strongest first. */
 function without(a, b) {
   const left = b.map((m) => m.id);

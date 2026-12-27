@@ -3494,6 +3494,11 @@ function migrateCurrent(rc) {
     spins: int(get(rc, 'spins'), 0, 0, MAX),
   };
   { let fav = null; try { fav = get(rc, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) cur.fav = fav; }
+  // the 베스트 VII before this draft (team-gain.js pack); a draft of an older build has none
+  attempt(() => {
+    const w = get(rc, 'was'), men = isObj(w) && Array.isArray(w.men) ? w.men : [], f = formationOf(isObj(w) ? w.formation : null);
+    if (f && men.length === 7 && men.every((m) => Array.isArray(m) && cardOf(m[0]))) cur.was = { formation: f, rating: int(w.rating, 0, 0, 200), men: men.map((m) => [m[0], int(m[1], 0, 0, 200)]) };
+  });
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).
