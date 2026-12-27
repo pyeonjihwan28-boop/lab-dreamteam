@@ -18,6 +18,7 @@ import * as C from './components.js';
 import { warmMen, watchMen } from './card-men.js';
 import * as LB from './lobby.js';
 import { look } from './next-line.js';
+import { awayRows } from './away.js';
 import { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } from './ui.js';
 import { syncSeason, seasonEndText } from './league.js';
 import { startPresence } from './presence.js';
@@ -1101,6 +1102,8 @@ function lobbyCtx() {
   return {
     tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
     buy: () => (mods.trade && typeof mods.trade.bestBuy === 'function' ? mods.trade.bestBuy(app) : null), // for the 다음 line (next-line.js)
+    away: () => awayRows(app).length > 0,   // ... is there somebody for a 한 판
+    news: () => LB.dayNews(app),            // ... does the 오늘의 드래프트 button call by itself
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');

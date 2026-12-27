@@ -143,11 +143,9 @@ function parts(app, x) {
   }
 
   out['lob-xi'] = safe(() => bestXIPitch(save), '');
-  // 오늘의 드래프트 (day.js), under the words of the green field; read from the save alone
-  const day = safe(() => lobbyDay(save, new Date(now).getTime(), moreToday(save, new Date(now).getTime())), { k: '오늘의 드래프트', v: '', dot: false });
-  // somebody played against my seven (away.js): after the results of a day, before everything else
-  if (!/나왔어요$/.test(day.v) && safe(() => awayNews(app), false)) Object.assign(day, { v: '내 팀이 한 판 했어요', dot: true });
-  out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${day.dot ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
+  // 오늘의 드래프트 (day.js), under the words of the green field. While the 다음 line leads there, the button has no light of its own: one call for one thing
+  const nl = nextOf(app, x), day = dayOf(app), lit = day.dot && !(nl && nl.action.view === 'day');
+  out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${lit ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
 
   // right column
   if (sp) {
@@ -172,7 +170,7 @@ function parts(app, x) {
   if (claim.achievements) rewardBits.push(`업적 ${claim.achievements}`);
   out['tile-rewards'] = `<span class="lob-pic" aria-hidden="true">${pic('gift')}</span><span class="lob-rw-tx"><b>보상${claim.total ? '<span class="lob-rw-x">을 받으세요</span>' : ''}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
   out['tile-missions'] = `<span class="lob-pic" aria-hidden="true">${pic('mission')}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
-  out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
+  out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(firstTeam(app, x) && !save.current ? '첫 드림팀 뽑기' : cta.label)}</small></span>`;
   // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait). A held
   // pack shows as a pack picture in its grade's colours (the user's "이것도 이미지에 보이게" on a slot, 2026-12-20)
   const packs = safe(() => G.packSlots(save, now), []) || [];
@@ -191,7 +189,6 @@ function parts(app, x) {
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(trophyText(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   // somebody new has the next thing to do in the place of the leagues (next-line.js; its class: lobbyHTML, refreshLobby)
-  const nl = nextOf(app, x);
   if (nl) out['lob-track'] = `<span class="lob-nx-k">다음</span><span class="lob-nx-tx"><b>${esc(nl.title)}</b><small>${esc(nl.why)}</small></span>${ic('chev-right', 20)}`;
   out['lob-sub'] = withTickets(cta.sub || '');
 
@@ -208,7 +205,17 @@ const SLOTS = 4;
 const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 const MORE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
 
-const nextOf = (app, x) => safe(() => nextLine(app.save, app.now(), x), null);
+// before the first team 플레이 itself is the next thing and says so ('첫 드림팀 뽑기'): no second line for it
+const lineOf = (app, x) => safe(() => nextLine(app.save, app.now(), x), null);
+const nextOf = (app, x) => { const l = lineOf(app, x); return l && l.id !== 'first' ? l : null; };
+const firstTeam = (app, x) => { const l = lineOf(app, x); return !!l && l.id === 'first'; };
+/** What the 오늘의 드래프트 button says: { k, v, dot, news }. The results of a day come first, then who has played against my seven (away.js), then the rest (day-rules.js lobbyDay). news = something has come that I have not read. */
+function dayOf(app) {
+  const ms = new Date(app.now()).getTime(), day = safe(() => lobbyDay(app.save, ms, moreToday(app.save, ms)), { k: '오늘의 드래프트', v: '', dot: false });
+  if (/나왔어요$/.test(day.v)) return { ...day, news: true };
+  return safe(() => awayNews(app), false) ? { ...day, v: '내 팀이 한 판 했어요', dot: true, news: true } : { ...day, news: false };
+}
+export const dayNews = (app) => dayOf(app).news;
 /** A press on the 다음 line: there it goes, and what is known by that does not come again. */
 function goNext(app, x, line) {
   const a = line.action;

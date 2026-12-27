@@ -371,9 +371,16 @@ export function nextStep(save, now, { just = '', res = null } = {}) {
   return step('draft', '드래프트', '새 팀 만들기', placeOf(s, 'draft'));
 }
 
-/** One kind of step alone, for the lobby's line for newcomers (next-line.js): 'match' (the team just drafted, else the 베스트 VII) | 'pack' | 'cup' | 'practice' | 'card'; null when there is none now. */
+/** A match on 보통 for the 베스트 VII, once it has won: there is a 보통 티켓, the ground is open, and the chance is fair. */
+function level(save, now) {
+  const t = statOf(save, 'w') && TK.canPlay(save, 1) ? G.bestXITeam(save) : null;
+  const x = t ? groundsFor(save, t, now).filter((r) => r.kind === 's').map((r) => ({ id: r.def.id, win: G.teamOdds(save, G.atLevel(r.def, 1), t).win })).sort((a, b) => b.win - a.win)[0] : null;
+  return x && x.win >= FAIR ? step('level', '난이도 보통에 도전', `이기면 상금 ${TK.T.prize[1]}배`, placeOf(save, 'stadium', { at: t.at, id: x.id }), { odds: x.win, ground: x.id }) : null;
+}
+
+/** One kind of step alone, for the lobby's line for newcomers (next-line.js): 'match' (the team just drafted, else the 베스트 VII) | 'pack' | 'cup' | 'practice' | 'card' | 'level'; null when there is none now. */
 export function stepOf(save, now, id) {
-  const f = { match: () => team(save, now) || xi(save, now), pack: () => pack(save, now), cup: () => cup(save, now), practice: () => practice(save), card: () => card(save) }[id];
+  const f = { match: () => team(save, now) || xi(save, now), pack: () => pack(save, now), cup: () => cup(save, now), practice: () => practice(save), card: () => card(save), level: () => level(save, now) }[id];
   try { return isObj(save) && f ? f() : null; } catch { return null; }
 }
 

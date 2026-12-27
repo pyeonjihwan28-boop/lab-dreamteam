@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
+import * as TK from '../game/tickets.js';
+import { lobbyHTML } from '../game/lobby.js';
+import { buildDB } from '../game/data.js';
 import { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, isNew, look, nextLine, opened } from '../game/next-line.js';
 import { mulberry32 } from '../game/data.js';
 
@@ -55,6 +58,50 @@ test('whoever walks past a line sees the next one; what stands there does not ch
   assert.equal(id(s, NOW, { buy }), 'goal');
   look(s, NOW); assert.notEqual(id(s), 'goal'); const now = id(s);
   assert.equal(id(s, NOW, { buy }), now, 'a listing that comes in meanwhile waits for its turn');
+});
+
+/** A save after its first team and `w` won matches, everything passed but `left`. */
+function past(left, w = 1) { const s = L.newSave(); draft(s); s.lastResult = null; s.league.stat.p = Math.max(1, w); s.league.stat.w = w; s.tips = { at: '', n: 0, seen: STEPS.map((x) => x.id).filter((x) => !left.includes(x)) }; return s; }
+
+test('never to a match without its 티켓, never to a place that is shut', () => {
+  const s = L.newSave(); draft(s); assert.equal(id(s), 'match'); const XI = (l) => l.action.params.at === G.BESTXI_AT;
+  s.tk.e = 0; assert.ok(id(s) === 'match' && !XI(nextLine(s, NOW)), 'the drafted team plays without a ticket');
+  s.history = []; assert.notEqual(id(s), 'match', 'only the 베스트 VII left and no 쉬움 티켓: no match is named');
+  for (const [e, n] of [[0, 0], [0, 4], [70, 0], [70, 4]]) for (const w of [0, 1, 5]) for (const now of [NOW, DAY2]) {
+    const q = past(STEPS.map((x) => x.id), w); q.tk.e = e; q.tk.n = n; q.stats.packs = 1;
+    for (let i = 0; i < 14; i++) {
+      const l = nextLine(q, now, { away: () => true }); if (!l) break;
+      if (l.action.view === 'stadium' && l.id !== 'level' && l.id !== 'cup' && XI(l)) assert.ok(e > 0); if (l.id === 'level') assert.ok(n > 0 && w > 0);
+      if (l.action.view === 'stadium' && l.action.params.id) { const at = [...G.stadiumList(q, true), G.specialNow(q, now, true), ...G.cupList(q, now, true)].find((x) => x.id === l.action.params.id); assert.ok(at && at.open && at.canPay, `${l.id} ${l.action.params.id}`); }
+      q.tips = { at: '', n: 0, seen: [...L.cleanTips(q.tips || { seen: [] }).seen, l.id] };
+    }
+  }
+});
+
+test('the new things have a line each: 보통 once it can be won, 한 판 from the second day on and only when somebody is there', () => {
+  const s = past(['level']), l = nextLine(s, NOW);
+  assert.equal(l.id, 'level'); assert.equal(l.title, '난이도 보통에 도전'); assert.equal(l.why, '이기면 상금 1.5배'); assert.equal(l.action.params.tab, 'stadium');
+  const team = G.bestXITeam(s), def = G.stadiumList(s, true).find((x) => x.id === l.action.params.id); assert.ok(G.teamOdds(s, G.atLevel(def, 1), team).win >= 40);
+  assert.equal(id(past(['level'], 0)), null, 'nothing won yet: first that'); s.tk.n = 0; assert.equal(id(s), null); s.tk.n = 4;
+  L.setGroundLevel(s, def.id, 1); assert.equal(id(s), null, 'he has chosen one: he knows');
+  const a = past(['away']), there = { away: () => true };
+  assert.equal(id(a, NOW, there), null); assert.equal(id(a, DAY2), null); assert.equal(id(a, DAY2, { away: () => false }), null);
+  assert.deepEqual([nextLine(a, DAY2, there).title, nextLine(a, DAY2, there).action], ['한 판', { label: '한 판', view: 'day', params: { mode: 'away', down: true } }]);
+  a.away.out.push({ u: 'x', d: 1 }); assert.equal(id(a, DAY2, there), null);
+});
+
+test('one call for one thing: news on the 오늘의 드래프트 button, or no 드래프트 티켓 under 플레이, and the line is about something else', () => {
+  const s = past(['day', 'away', 'lab']), there = { away: () => true };
+  assert.equal(id(s, DAY2, there), 'day'); assert.equal(id(s, DAY2, { ...there, news: () => true }), 'lab');
+  s.tk.d = 0; s.stats.drafts = TK.T.free; s.tk.b = TK.T.tries; assert.equal(TK.canDraft(s), false); assert.equal(nextLine(s, DAY2, there), null);
+  s.tk.d = 1; assert.equal(id(s, DAY2, there), 'day');
+});
+
+test('the lobby: before the first team 플레이 says it itself, afterwards the line; the button has no light of its own while the line leads there', () => {
+  const app = (save, now) => ({ save, db: buildDB(), now: () => now, viewId: 'lobby' }), x = { cta: { label: '드림팀 드래프트', sub: '', glyph: 'play' }, away: () => true }, html = (s, now = NOW) => lobbyHTML(app(s, now), x);
+  const fresh = html(L.newSave()); assert.match(fresh, /첫 드림팀 뽑기/); assert.doesNotMatch(fresh, /lob-nx-tx/); assert.match(fresh, /lob-track-row/);
+  const s = past(['goal', 'day']), one = html(s); assert.match(one, /드림팀 드래프트/); assert.match(one, /lob-nx-tx"><b>베스트 VII 평점/); assert.equal((one.match(/lob-nx-tx/g) || []).length, 1); assert.match(one, /lob-day-dot/);
+  s.tips.seen.push('goal'); const two = html(s, DAY2); assert.match(two, /lob-nx-tx"><b>오늘의 드래프트/); assert.doesNotMatch(two, /lob-day-dot/);
 });
 
 test('a save that knows the game has no line, no field and loses nothing', () => {

@@ -232,6 +232,8 @@ function askAway(table = false, show = false) {
   T.awTop = !show && !low && safe(() => awayRows(T.app).some((r) => (table ? r.more : r.told)), false);
   loadAway(T.app).then((ok) => { if (ok && gen === T.gen && T.root && T.mode !== 'pick' && !T.show) draw(); });
 }
+/** Led here for a 한 판 (the lobby's 다음 line): its rows are brought into the window. */
+function down() { const el = T.root && T.root.querySelector('.aw'); if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'start' }); lookAway(); } }
 /** The rows are in the window: their news has been told. */
 function lookAway() {
   const el = T.root && !document.hidden && T.root.querySelector('.aw-rows');
@@ -706,8 +708,8 @@ export const dayView = {
     if (p.mode === 'table' && rowOf(p.d)) { openTable(p.d); return; }
     // (mode 'away': back from a 한 판, whose rows stand on the first screen and under the table, not beside a draft)
     if (p.mode !== 'open' && p.mode !== 'away' && st.state === 'run') { openPick(st.d); return; }
-    if (p.mode !== 'open' && st.state === 'done' && !st.last) { openTable(st.d); return; }
-    openFirst();
+    if (p.mode !== 'open' && st.state === 'done' && !st.last) { openTable(st.d); if (p.down) down(); return; }
+    openFirst(); if (p.down) down();
   },
   /** What app.js keeps when it draws the screen again. */
   place: () => ({ mode: T.mode, d: T.d }),
