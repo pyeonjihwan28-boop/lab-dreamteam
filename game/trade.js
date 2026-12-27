@@ -132,6 +132,7 @@ const S = {
   closedHow: new Map(), // offer id -> 'cancelled' | 'expired' | 'failed': how a refunded listing of mine ended, as
                         // this page saw it (최근 거래 says 거둠 / 기한 만료 before the market snapshot shows the document)
   kind: 'all',         // the market tab: 'all' | 'enh' (강화 카드) | 'plain' (일반 카드)
+  first: '',           // the listing the lobby's 다음 line named: on top while he is here
   okOnly: false,
   shown: PAGE,
   unseen: 0,
@@ -1093,6 +1094,8 @@ function marketRows(app) {
   const now = Date.now();
   const list = S.open.filter((o) => o.expiresAt > now);
   for (const [id, o] of S.pinned) if (!list.some((x) => x.id === id)) list.unshift(o);
+  const i = S.first ? list.findIndex((o) => o.id === S.first) : -1;
+  if (i > 0) list.unshift(...list.splice(i, 1));
   return list.map((o) => rowOf(app, o));
 }
 
@@ -2284,6 +2287,8 @@ export const tradeView = {
     root.classList.add('trd-view');
     const wasLive = S.viewLive;
     S.viewLive = true;
+    S.first = params && typeof params.first === 'string' ? params.first : '';
+    if (S.first && !wasLive) S.kind = 'all';
     if (S.unseen) { S.unseen = 0; saveUnseen(); }
     // the 도감's "거래소에 팔기" (params.sell) once per navigation: app.setSave() re-renders this view with the
     // same params object (already handled), the lobby tile passes {}
@@ -2329,14 +2334,14 @@ function glance(app) {
   }
   return glanced.open;
 }
-/** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
+/** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { id, name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
 export function bestBuy(app) {
   const open = S.phase !== 'online' ? null : S.sure ? S.open : glance(app);
   if (!open) return null;
   const now = Date.now(), rows = open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
   const by = (r) => (r.better.to - r.better.from) * 100 + r.better.in.ovr - r.better.out.ovr, price = (r) => Number(r.o.want.coins) || 0;
   const best = rows.sort((a, b) => by(b) - by(a) || price(a) - price(b))[0];
-  return best ? { name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
+  return best ? { id: best.o.id, name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
 }
 
 /** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
