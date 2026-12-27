@@ -13,7 +13,7 @@ const brush = (cv) => new Proxy({ canvas: cv }, { get: (t, k) => (k in t ? t[k] 
 globalThis.document = { createElement: () => { const cv = { width: 1, height: 1 }; cv.getContext = (kind) => (kind === 'webgl' ? null : (cv.b = cv.b || brush(cv))); return cv; } };
 globalThis.Path2D = class { constructor() { return new Proxy(this, { get: () => () => {} }); } };
 globalThis.ImageData = class { constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(4 * w * h); } };
-const { createPov, gazeOf } = await import('../game/view/pov.js'), { Men, PovActors, CLOSE, BALL } = await import('../game/view/pov-men.js');
+const { GAZE, createPov, gazeOf, upAt } = await import('../game/view/pov.js'), { Men, PovActors, CLOSE, BALL } = await import('../game/view/pov-men.js');
 
 const W = 1366, H = 768, eyeAt = (x, y, a, p = 0, r = 0) => new Eye().set(x, y, 1.7, a, p, r, lensOf(W, H), W, H), near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 const teams = ['KH1,SY1,KL0,PP3,KH4,SY3,KL6', 'PP0,KL2,KH0,SY6,PP5,KL4,SY0'].map((l) => { const t = liveTeam(null); l.split(',').forEach((p, i) => { t.players[i].id = `${p.slice(0, 2)}01-${p[2]}`; }); return t; }), kits = [{ id: 'DT', shirt: KIT.DT.shirt }, { id: 'KL', shirt: KIT.KL.shirt }];
@@ -85,3 +85,9 @@ test('the drawer: a goal through the eyes of its scorer, on every shape of scree
   assert.equal(JSON.stringify(goal.frames), before);
 });
 test('no name of another maker is anywhere in the game', () => { for (const f of ['pov.js', 'pov-eye.js', 'pov-men.js', 'pov-own.js', 'pov-place.js']) assert.doesNotMatch(readFileSync(new URL(`../game/view/${f}`, import.meta.url), 'utf8'), /hyper ?motion|\bEA\b|\bFC ?\d|adidas|nike/i); });
+
+test('a goal through his eyes begins with his eyes up and they are on the ball in time for the strike', () => {
+  assert.equal(upAt(0, 2), 1); assert.equal(upAt(GAZE.open.most, 2), 0); assert.equal(upAt(1.5, 2), 0);
+  for (const strike of [0.8, 1.2, 1.6, 2.4]) { let was = upAt(0, strike); for (let t = 0; t <= strike; t += 1 / 60) { const u = upAt(t, strike); assert.ok(u <= was + 1e-9 && was - u < 0.06, `no jump, ${t}`); was = u; if (t >= strike - GAZE.open.free) assert.equal(u, 0); } }
+  assert.equal(upAt(0, 0.6), 0, 'no time for it: his eyes are where they were');
+});
