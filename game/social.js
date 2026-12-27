@@ -24,6 +24,7 @@ import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onli
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 import { hiddenAccounts, hideAccount } from './world.js';
+import { awayDoor, playAway } from './away.js';
 import { avatarHTML, accountHTML, myHTML } from './avatar.js';
 import { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
 
@@ -215,6 +216,9 @@ function profileHTML(app) {
       ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="friendly">${ico('ball', 18)}<span>친선 경기</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="alias">${L.friendAlias(app.save, p.uid) ? '별명 바꾸기' : '별명 정하기'}</button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
       : friendBtnHTML(app, p.uid);
   const unhide = !me && hiddenAccounts().has(p.uid) ? ' <button type="button" class="btn btn-ghost btn-sm" data-act="show">숨김 해제</button>' : '';
+  // (a friend has 친선 경기, which is the same match when he is not there)
+  const door = me || friend ? null : awayDoor(app, p.uid);
+  const away = door ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="away">${ico('ball', 18)}<span>베스트 VII로 한 판</span></button><small class="so-away">경기력 나 <b class="num">${esc(door.mine)}</b> · 상대 <b class="num">${esc(door.theirs)}</b></small>` : '';
   const code = me && !P.myId
     ? '<p class="so-code-line">연결되면 친구 코드가 생겨요.</p>'
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
@@ -228,7 +232,7 @@ function profileHTML(app) {
         ${p.title ? `<p class="so-title">${titleBadgeHTML(p.title)}</p>` : ''}
         ${code}
       </div>
-      <div class="so-card-act">${act}${unhide}</div>
+      <div class="so-card-act">${act}${unhide}${away}</div>
     </section>
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-xi-h">
@@ -312,8 +316,8 @@ async function loadProfile(app, { fresh = false } = {}) {
 }
 
 function goBack(app, from) {
-  const to = ['friends', 'trade', 'lobby', 'rank', 'mail'].includes(from) ? from : 'lobby';
-  app.go(to);
+  const to = ['friends', 'trade', 'lobby', 'rank', 'mail', 'day'].includes(from) ? from : 'lobby';
+  if (to === 'day') app.go('day', { mode: 'away' }); else app.go(to);
 }
 
 async function onProfileClick(e, app) {
@@ -325,6 +329,7 @@ async function onProfileClick(e, app) {
   if (act === 'reconnect') { app.sfx('click'); await reconnect(b, () => loadProfile(app)); return; }
   if (act === 'show' && P.p) { hideAccount(P.p.uid, false); app.sfx('click'); app.toast('숨김을 풀었어요', { kind: 'good', icon: 'check' }); drawProfile(); return; }
   if (act === 'trade') { app.sfx('click'); app.go('trade'); return; }
+  if (act === 'away' && !P.me && P.p) { await playAway(app, P.p.uid, { from: 'profile' }); return; }
   if (act === 'rename' && P.me) {
     app.sfx('click');
     if (await renameMe(app)) { P.p = localMe(app); drawProfile(); if (app.profiles) app.profiles.publish(app.save, { force: true }).catch(() => {}); } // a new name is written at once

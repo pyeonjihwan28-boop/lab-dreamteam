@@ -24,6 +24,7 @@ import { LEAGUES, trophyText } from './league-data.js';
 import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
+import { awayNews, lobbyAway } from './away.js';
 import { lobbyDay, dayTurn } from './day-rules.js';
 
 const db = buildDB();
@@ -141,6 +142,8 @@ function parts(app, x) {
   out['lob-xi'] = safe(() => bestXIPitch(save), '');
   // 오늘의 드래프트 (day.js), under the words of the green field; read from the save alone
   const day = safe(() => lobbyDay(save, new Date(now).getTime()), { k: '오늘의 드래프트', v: '', dot: false });
+  // somebody played against my seven (away.js): after the results of a day, before everything else
+  if (!/나왔어요$/.test(day.v) && safe(() => awayNews(app), false)) Object.assign(day, { v: '내 팀이 한 판 했어요', dot: true });
   out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${day.dot ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
 
   // right column
@@ -283,6 +286,7 @@ export function tickLobby(root, app, x) {
   // midnight passed with the lobby open: 오늘의 드래프트 has new cards
   const t = safe(() => dayTurn(new Date(app.now()).getTime()), turn);
   if (t !== turn) { const first = !turn; turn = t; if (!first) refreshLobby(root, app, x); }
+  safe(() => lobbyAway(app, () => { if (root.isConnected && app.viewId === 'lobby') refreshLobby(root, app, x); }), null);
   const waiting = root.querySelectorAll('#lob-slots button.lob-slot[data-open]');
   if (waiting.length) {
     const now = safe(() => new Date(app.now()).getTime(), Date.now());
@@ -349,7 +353,7 @@ export function onLobbyClick(e, app, x) {
     case 'tile-trade': go('trade'); break;
     case 'tile-friends': go('friends'); break;
     case 'tile-arena': go('arena'); break;
-    case 'lob-day': go('day'); break;
+    case 'lob-day': go('day', safe(() => awayNews(app), false) ? { mode: 'away' } : undefined); break;   // (a draft under way opens at once otherwise)
     case 'lob-me': go('profile', { from: 'lobby' }); break;
     case 'lob-mail': go('mail'); break;
     case 'lob-rank': go('rank'); break;

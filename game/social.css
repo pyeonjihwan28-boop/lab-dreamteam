@@ -251,3 +251,4 @@
 .so-on > i { width: 9px; height: 9px; border-radius: 50%; background: #6a6a6a; flex: none; }
 .so-on.is-on { color: var(--green); }
 .so-on.is-on > i { background: var(--green); box-shadow: 0 0 0 3px rgba(30, 215, 96, .22); }
+.so-away { flex: 1 1 100%; color: var(--muted, #b3b3b3); font: 700 13px/1.3 var(--f-body); text-align: right; }

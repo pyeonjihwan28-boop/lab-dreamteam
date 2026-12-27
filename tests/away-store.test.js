@@ -1,0 +1,125 @@
+// 한 판 over the store: people with the game's own profile.js against the stand-in of Firestore and its documented rules (no network), and what the
+// 오늘의 드래프트 screen and the lobby's button make of it. node tests/away-store.test.js
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { makePage, saveOf } from './tools/page.mjs';
+const page = makePage();
+const L = await import('../game/logic.js');
+const G = await import('../game/league.js');
+const D = await import('../game/away-data.js');
+const R = await import('../game/day-rules.js');
+const A = await import('../game/away.js');
+const { buildDB } = await import('../game/data.js');
+const { createProfiles } = await import('../game/profile.js');
+const { createFirestoreDb } = await import('../game/cloud-firebase.js');
+const { createFakeFirestore, parseRules } = await import('./fake-db.js');
+const { hideAccount } = await import('../game/world.js');
+const { dayView } = await import('../game/day.js');
+const { refreshLobby, tickLobby, onLobbyClick } = await import('../game/lobby.js');
+
+const RULES = parseRules(/```\n(rules_version[\s\S]*?)```/.exec(readFileSync(new URL('../docs/02-systems/firebase.md', import.meta.url), 'utf8').replace(/\r/g, ''))[1]);
+const D0 = 20814, at = (d, h = 12, m = 0) => (D0 + d) * 864e5 - 9 * 36e5 + h * 36e5 + m * 6e4, db = buildDB();
+let n = 0, bad = 0, runs = 0;
+async function test(name, fn) { A.resetAway(); try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
+const NAMES = ['하루', '하준', '서윤', '도윤', '지우', '은우', '시아', '이안', '로아', '유나', '태오', '아린', '선우', '나래'];
+
+function world(count, clock = at(1)) {
+  const pr = createFakeFirestore({ rules: RULES, clock: { t: clock } });
+  const people = Array.from({ length: count }, (_, i) => {
+    const uid = `someone-${String(i).padStart(2, '0')}`, save = L.migrate(saveOf('mid')), box = new Map(); save.day = L.newSave().day; save.away = L.newSave().away;
+    L.setProfileName(save, NAMES[i % NAMES.length]);
+    const ps = createProfiles({ db, now: () => pr.clock.t, storage: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v); }, removeItem: (k) => { box.delete(k); } }, cloud: async () => (me.off ? null : { uid, canWrite: true, db: createFirestoreDb({ sdk: pr.forUser(uid), fs: pr.fs, serverNow: () => pr.clock.t }) }) });
+    const me = { uid, save, ps, off: false, name: NAMES[i % NAMES.length] };
+    me.write = async () => assert.equal(await ps.publish(me.save, { force: true }), 'ok');
+    /** A match of mine against him that ended so. */
+    me.plays = async (him, score, o = {}) => {
+      const day = Math.floor((pr.clock.t + 9 * 36e5) / 864e5), run = D.beginAway(me.save, { id: `run${1000 + (runs += 1)}`, uid: him.uid, day, power: [103, 108] });
+      if (o.left) { D.noteAway(me.save, run, { score, minute: o.left }); D.leaveAway(me.save, day); } else assert.ok(D.finishAway(me.save, run, { score, card: o.card || '' }, day));
+      pr.clock.t += 1000; if (o.write !== false) await me.write();
+    };
+    me.app = () => { const app = { save: me.save, db, profiles: ps, viewId: 'day', fast: true, reducedMotion: true, went: [], toasts: [], dialogs: [], commits: 0, now: () => new Date(pr.clock.t), sfx() {}, commit() { app.commits += 1; }, toast: (t) => app.toasts.push(t), dialog(o) { app.dialogs.push(o); return Promise.resolve(app.answer); }, go: (v, p) => { app.went.push([v, p]); } }; return app; };
+    return me;
+  });
+  return { pr, people };
+}
+const text = (h) => h.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const wait = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
+/** The section as he sees it on opening the screen now. */
+async function sees(p, all = false) { A.resetAway(); const app = p.app(); await A.loadAway(app, { fresh: true }); return { app, html: A.awayHTML(app, all), rows: A.awayRows(app) }; }
+
+await test('the round trip with three people: a result reaches him without a 오늘의 드래프트, he plays back, she reads that; the third sees nothing of it', async () => {
+  const { pr, people: [a, b, c] } = world(3); for (const p of [a, b, c]) await p.write();
+  const first = await sees(b); assert.equal(first.rows.length, 2); assert.ok(!first.rows.some((r) => r.text), 'nothing yet'); assert.match(text(first.html), /한 판/);
+  await a.plays(b, [1, 0]);
+  assert.equal(b.save.day.n, 0, 'he never drafted');
+  let v = await sees(b); assert.equal(v.rows[0].uid, a.uid); assert.equal(v.rows[0].text, '하루 님이 1 : 0으로 이겼어요'); assert.match(text(v.html), /하루 님이 1 : 0으로 이겼어요 되갚기/); assert.equal(A.awayNews(v.app), true);
+  assert.ok(!(await sees(c)).rows.some((r) => r.text), 'nobody else is told');
+  A.resetAway(); v = await sees(b); A.sawRows(v.app); assert.equal(v.app.commits, 1); assert.equal(A.awayNews(v.app), false); assert.match(A.awayHTML(v.app), /이겼어요/, 'it stays while he is here');
+  v = await sees(b); assert.equal(v.rows.find((r) => r.uid === a.uid).text, '맞대결 1패', 'told once');
+  await b.plays(a, [2, 1], { card: 'KHB-0.1' });
+  v = await sees(a); assert.equal(v.rows[0].text, '하준 님이 2 : 1로 이겼어요'); assert.ok(v.rows[0].back);
+  await a.plays(b, [1, 1]); v = await sees(b); assert.equal(v.rows[0].text, '하루 님과 1 : 1로 비겼어요'); assert.equal(v.rows[0].back, false);
+  await a.plays(c, [0, 1], { left: 63 }); v = await sees(c); assert.equal(v.rows[0].text, '내 팀이 63분까지 앞섰어요');
+  assert.equal(pr.refused.length, 0, 'the documented rules let everything through');
+});
+await test('nobody writes into anybody else: his own document is the only one that changed, and the rules refuse another', async () => {
+  const { pr, people: [a, b] } = world(2); await a.write(); await b.write(); const his = JSON.stringify(pr.docs.get(`profiles/${b.uid}`)); await a.plays(b, [3, 0]);
+  assert.equal(JSON.stringify(pr.docs.get(`profiles/${b.uid}`)), his);
+  assert.deepEqual([...pr.docs.keys()].filter((k) => !k.startsWith('profiles/')), [], 'no other collection');
+  await assert.rejects(async () => createFirestoreDb({ sdk: pr.forUser(a.uid), fs: pr.fs, serverNow: () => pr.clock.t }).doc(`profiles/${b.uid}`).set({ v: 1, name: 'x' }));
+});
+await test('hidden by me: not in the rows, not in the news, no side door', async () => {
+  const { people: [a, b, c] } = world(3); for (const p of [a, b, c]) await p.write(); await a.plays(b, [1, 0]);
+  hideAccount(a.uid, true);
+  try { const v = await sees(b); assert.deepEqual(v.rows.map((r) => r.uid), [c.uid]); assert.equal(A.awayNews(v.app), false); assert.equal(A.awayDoor(v.app, a.uid), null); assert.ok(A.awayDoor(v.app, c.uid)); } finally { hideAccount(a.uid, false); }
+  const v = await sees(b); assert.equal(v.rows[0].uid, a.uid); assert.ok(A.awayDoor(v.app, a.uid)); assert.equal(A.awayDoor(v.app, b.uid), null, 'not against myself');
+});
+await test('alone, without a connection, without a best seven: no section, no question', async () => {
+  const { pr, people: [a, b] } = world(2); await a.write(); assert.equal((await sees(a)).html, '', 'only me in the game');
+  await b.write(); a.off = true; assert.equal((await sees(a)).html, ''); a.off = false;
+  const bare = { ...b, save: L.newSave() }; const app = b.app(); app.save = bare.save; A.resetAway(); pr.log.length = 0;
+  assert.equal(await A.loadAway(app), false); assert.equal(A.awayHTML(app), ''); assert.equal(pr.log.length, 0);
+  await b.ps.publish(L.newSave(), { force: true }); pr.clock.t += 120000; assert.equal((await sees(a)).html, '', 'somebody without a best seven is not offered');
+});
+await test('three rows, ten with the button; news first, then the nearest strength; a time to come does not stand first', async () => {
+  const { pr, people } = world(14); for (const p of people) { pr.clock.t += 1000; await p.write(); }
+  await people[5].plays(people[0], [2, 1]); await people[6].plays(people[0], [0, 1]);
+  const liar = pr.docs.get(`profiles/${people[9].uid}`); pr.docs.set(`profiles/${people[9].uid}`, { ...liar, t: at(300) });
+  const v = await sees(people[0]); assert.equal(v.rows.length, 10); assert.equal((v.html.match(/away-play/g) || []).length, 3); assert.match(v.html, /다른 팀 보기/); assert.equal((A.awayHTML(v.app, true).match(/away-play/g) || []).length, 10);
+  assert.deepEqual(new Set(v.rows.slice(0, 2).map((r) => r.uid)), new Set([people[5].uid, people[6].uid])); assert.ok(!v.rows.some((r) => r.uid === people[9].uid));
+});
+await test('what others may write: twenty invented accounts stay behind the button, tags are text, a borrowed name shows its code', async () => {
+  const { pr, people: [me, b] } = world(2); await me.write(); await b.write(); const good = pr.docs.get(`profiles/${b.uid}`);
+  for (let i = 0; i < 20; i++) pr.docs.set(`profiles/fake-${i}`, { ...good, name: i ? `<b>x${i}` : NAMES[0], t: at(1), vs: [me.uid], vm: [`${me.uid}|${D0 + 1}|1.0.0|2.1|0|100.100|<img>.1`] });
+  const v = await sees(me); assert.ok(v.rows.length <= 10); assert.equal((v.html.match(/away-play/g) || []).length, 3); assert.ok(!/<b>x|<img>/.test(v.html));
+  const thief = v.rows.find((r) => r.uid === 'fake-0') || (await (async () => { for (let i = 1; i < 20; i++) pr.docs.delete(`profiles/fake-${i}`); return (await sees(me)).rows.find((r) => r.uid === 'fake-0'); })());
+  assert.match(thief.name, /^하루\([A-Z2-9]{6}\)$/, 'he wears my name');
+});
+await test('the 오늘의 드래프트 screen: known news over the day, once told it is stored; the button opens the match; nothing but save.away and save.day.met moved', async () => {
+  const { people: [a, b] } = world(2); await a.write(); await b.write(); await a.plays(b, [1, 0]);
+  const app = b.app(), was = JSON.parse(JSON.stringify(b.save)); await A.loadAway(app); assert.equal(A.awayNews(app), true); let seen = 2000;
+  page.root.isConnected = true; page.$('.aw-rows').getBoundingClientRect = () => ({ top: seen, bottom: seen + 200, height: 200 }); dayView.render(page.root, { mode: 'away' }, app); const said = text(page.root.innerHTML);
+  assert.ok(said.indexOf('하루 님이') > 0 && said.indexOf('하루 님이') < said.indexOf('오늘의 조건'), 'over the day'); assert.match(said, /없는 동안 컴퓨터가 내 팀을 움직였어요/);
+  assert.deepEqual(b.save.away.seen, {}, 'under the edge of the window: not read yet'); seen = 300; page.root.onscroll(); assert.deepEqual(b.save.away.seen, { [a.uid]: [0, 0, 1, D0 + 1] }); assert.ok(app.commits >= 1);
+  page.press('away-play', { uid: a.uid }); await wait(20); await wait(20);
+  assert.equal(app.went.length, 1); const [view, p] = app.went[0]; assert.equal(view, 'live'); assert.deepEqual([p.hand, p.at, p.friend.uid, p.friend.name, p.from], [true, G.BESTXI_AT, a.uid, '하루', 'day']);
+  dayView.leave(); const now = JSON.parse(JSON.stringify(b.save)); delete now.away; delete was.away; now.day.met = was.day.met; assert.deepEqual(now, was);
+});
+await test('the lobby: the button says it until it was read, after the results of a day; the press opens the screen with the rows', async () => {
+  const { people: [a, b] } = world(2); await a.write(); await b.write(); const app = b.app(), root = page.root, x = { cta: null, start() {} }, said = () => text(root.querySelector('#lob-day').innerHTML); app.viewId = 'lobby';
+  refreshLobby(root, app, x); assert.doesNotMatch(said(), /한 판/); await a.plays(b, [1, 0]);
+  tickLobby(root, app, x); await wait(30); assert.match(said(), /오늘의 드래프트 내 팀이 한 판 했어요/); assert.match(root.querySelector('#lob-day').innerHTML, /lob-day-dot/);
+  const press = () => { const el = { id: 'lob-day', classList: { contains: () => false }, dataset: {}, closest: (q) => (q === 'button' ? el : null) }; onLobbyClick({ target: el, currentTarget: { contains: () => true } }, app, x); return app.went.pop(); };
+  assert.deepEqual(press(), ['day', { mode: 'away' }]); A.sawRows(app); refreshLobby(root, app, x); assert.doesNotMatch(said(), /한 판/); assert.equal(press()[0], 'day');
+});
+await test('the seven he has gone away: the word for it, no match; offline the seven that was read is played', async () => {
+  const { pr, people: [a, b] } = world(2); await a.write(); await b.write(); let v = await sees(a);
+  b.save.bestXI = null; await b.ps.publish(L.newSave(), { force: true }); assert.equal(await A.playAway(v.app, b.uid, { from: 'day' }), false); assert.match(v.app.toasts[0], /상대의 베스트 VII가 아직 없어요/); assert.equal(v.app.went.length, 0);
+  const w = world(2); for (const p of w.people) await p.write(); v = await sees(w.people[0]); w.people[0].off = true; assert.equal(await A.playAway(v.app, w.people[1].uid, { from: 'day' }), true); assert.equal(v.app.went[0][0], 'live'); assert.ok(pr);
+});
+await test('how much is asked: two questions an opening, a read a document, kept a minute', async () => {
+  const { pr, people } = world(8); for (const p of people) await p.write(); for (const p of people.slice(1, 4)) await p.plays(people[0], [1, 0]);
+  A.resetAway(); pr.log.length = 0; const app = people[0].app(); await A.loadAway(app); await A.loadAway(app); assert.equal(pr.log.length, 2, JSON.stringify(pr.log).slice(0, 300));
+  pr.clock.t += 61000; await A.loadAway(app); assert.equal(pr.log.length, 4);
+});
+console.log(`${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

@@ -12,11 +12,12 @@ import { emblemSVG } from './art.js';
 import { avatarHTML, myHTML } from './avatar.js';
 import { headHTML, secHead, ico } from './meta.js';
 import { takeNewest } from './hub.js';
+import { awayDoor, awayHTML, awayRows, loadAway, playAway, sawRows } from './away.js';
 import * as R from './day-rules.js';
 import { topHalf, linesOf, matchOfDay, duels, keyGoal, lesson, halves, sameCards } from './day-story.js';
 import { createReel } from './view/reel.js';
 
-const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false };
+const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false };
 
 const safe = (fn, fallback) => { try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[day]', err); return fallback; } };
 const sfx = (name) => { try { T.app.sfx(name); } catch { /* no sound */ } };
@@ -159,8 +160,27 @@ function openHTML() {
   const st = status();
   return `${headHTML('오늘의 드래프트', 'DAILY DRAFT')}
     ${T.last ? lastHTML(T.last) : ''}
+    ${T.awTop ? awayPart() : ''}
     ${todayHTML(st)}
+    ${T.awTop ? '' : awayPart()}
     ${pastHTML(st)}`;
+}
+
+/* ------------------------------------------------------------------ 한 판 (away.js): the matches by hand against the best seven of those who are not there */
+
+const awayPart = () => safe(() => awayHTML(T.app, T.awAll), '');
+/** News that is known already stands over the rest; what comes while the screen is open goes under it, so that nothing moves under a finger. */
+function askAway() {
+  const gen = T.gen;
+  T.awTop = safe(() => awayRows(T.app).some((r) => r.told), false);
+  loadAway(T.app).then((ok) => { if (ok && gen === T.gen && T.root && T.mode !== 'pick' && !T.show) draw(); });
+}
+/** The rows are in the window: their news has been told. */
+function lookAway() {
+  const el = T.root && !document.hidden && T.root.querySelector('.aw-rows');
+  if (!el || typeof el.getBoundingClientRect !== 'function') return;
+  const r = el.getBoundingClientRect();
+  if (r.height > 0 && r.top < window.innerHeight - 60 && r.bottom > 60) safe(() => sawRows(T.app, T.awAll));
 }
 
 /* ------------------------------------------------------------------ pick */
@@ -431,7 +451,7 @@ function tableHTML() {
   const tail = T.wait ? (blank ? '' : '다른 팀을 불러와요') : !T.rows ? '지금은 연구실 팀과만 견줘요' : g.late ? '나중에 한 것은 나만 봐요' : final ? '최종 순위' : today ? '내일 0시에 최종 순위와 새 카드' : '곧 최종 순위';
   const again = st.state !== 'done', next = R.twistOf(st.d + 1), why = g.late ? '' : lesson(rows);
   const [x, y] = best ? R.meet(b, me.p, best.p) : [0, 0];
-  return `${head}
+  return `${head}${T.awTop ? awayPart() : ''}
     <div class="td-res">
       <section class="td-mine" aria-label="내 팀">
         <div class="td-mine-tx"><p class="td-word" role="status">${wordHTML(blank ? '순위를 불러와요' : headline(rows, !!g.late))}</p>
@@ -448,7 +468,7 @@ function tableHTML() {
         <p class="td-btns">${again ? `<button type="button" class="btn btn-primary" data-act="start" data-d="${st.d}">${st.state === 'run' ? `오늘 것 이어서 ${st.at} / ${R.ROUNDS}` : '오늘 것 하기'}</button>` : '<button type="button" class="btn btn-primary" data-act="home">로비로</button>'}
           <button type="button" class="btn btn-ghost" data-act="open">지난 7일</button></p>
       </section>
-    </div>`;
+    </div>${T.awTop ? '' : awayPart()}`;
 }
 
 /** Our matches of the last seven days up to day d: '최근 맞대결 2승 1무', '' with fewer than two. Read from the list that is there already. */
@@ -470,8 +490,9 @@ function showTeam(uid) {
   const m = r.me ? null : R.meeting(b, me.p, r.p), k = m ? duels(me, r, m.score) : null, same = m ? sameCards(me.p, r.p) : 0;
   const goals = (mine) => m.goals.filter((x) => x.mine === mine).map((x) => `<li><b class="num">${x.minute}분</b> ${esc(x.name)}</li>`).join('');
   const duel = (l, w, [x, y]) => `<div><dt>${l}</dt><dd class="num${x > y ? ' is-up' : ''}">${x}</dd><dd class="num${y > x ? ' is-up' : ''}">${y}</dd><dt>${w}</dt></div>`;
+  const door = r.lab || r.me ? null : awayDoor(T.app, r.uid);     // what is drawn here is his team of that day; the match is against his best seven, and the button says so
   sfx('click');
-  T.app.dialog({
+  const answer = T.app.dialog({
     title: r.lab ? `${r.name} · 컴퓨터` : r.name,
     body: `<div class="td-team">${m ? `<p class="td-score"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
       ${m.goals.length ? `<div class="td-goals"><ul aria-label="내 골">${goals(true)}</ul><ul aria-label="상대 골">${goals(false)}</ul></div>` : ''}
@@ -479,10 +500,13 @@ function showTeam(uid) {
       <p class="td-say">${esc(k.word)}</p>
       <p class="td-sub">${[lately(r.uid, T.d), same ? `같은 카드 ${same}장` : '다른 카드 일곱 장', r.lab ? esc(r.way) : ''].filter(Boolean).join(' · ')}</p>`
     : `<p class="td-sub">공격 <b class="num">${Math.round(r.str.atk)}</b> · 수비 <b class="num">${Math.round(r.str.def)}</b> · 케미 <b class="num">${esc(r.stats.chem)}</b></p>`}
-      <div class="td-team-pitch">${pitchHTML(b.form, r.ids, { db: T.app.db, links: r.stats.links })}</div></div>`,
-    actions: [{ label: '닫기', kind: 'primary', value: true }],
+      <div class="td-team-pitch">${pitchHTML(b.form, r.ids, { db: T.app.db, links: r.stats.links })}</div>${door ? `<p class="td-sub">베스트 VII 경기력 나 <b class="num">${door.mine}</b> · 상대 <b class="num">${door.theirs}</b></p>` : ''}</div>`,
+    actions: door ? [{ label: '닫기', kind: 'ghost', value: true }, { label: '베스트 VII로 한 판', kind: 'primary', value: 'play' }] : [{ label: '닫기', kind: 'primary', value: true }],
   });
+  if (door) Promise.resolve(answer).then((v) => { if (v === 'play') play(r.uid); });
 }
+
+const play = (uid) => playAway(T.app, uid, { from: 'day' }).catch((err) => console.error('[day] away', err));
 
 /* ------------------------------------------------------------------ going about */
 
@@ -495,6 +519,7 @@ function draw(next = false) {
   if (T.show && T.show.box && T.show.shown) showFilm(T.show);
   const to = T.mode === 'pick' ? T.root.querySelector('#td-hand [data-k]:not(:disabled)') : had ? T.root : null;
   if (to) { try { to.focus({ preventScroll: true }); } catch { /* the page has it */ } }
+  lookAway();
 }
 
 /** 0 o'clock passed with the screen open (or the table of the day before became final): drawn anew. A draft under way is let be, it still counts for its day for ten minutes. */
@@ -510,7 +535,7 @@ function openFirst() {
   const st = status(), day = T.app.save.day;
   stopShow();
   if (day && !day.met) { day.met = 1; T.app.commit(); }
-  T.mode = 'open'; T.d = st.d; T.sel = -1; T.all = false; T.last = st.last;
+  T.mode = 'open'; T.d = st.d; T.sel = -1; T.all = false; T.last = st.last; askAway();
   // the last day's table is asked for together with today's; without one a count is enough
   const ask = !!st.last || (st.state === 'done' && !T.rows);
   T.wait = ask;
@@ -521,7 +546,7 @@ function stopShow() { if (T.show) { const me = T.show; clearTimeout(me.ms); T.sh
 function openTable(d, { ask = true, show = false } = {}) {
   stopShow();
   T.mode = 'table'; T.d = d; T.sel = -1; T.all = false;
-  T.wait = true;
+  T.wait = true; askAway();
   if (show && !isStill()) startShow();
   draw();
   if (ask) load(Math.min(d, status().d - 1));
@@ -565,6 +590,9 @@ function onClick(e) {
     case 'all': sfx('click'); T.all = true; draw(); break;
     case 'skip': endShow(); break;
     case 'past': sfx('click'); T.past = true; draw(); break;
+    case 'away-play': play(b.dataset.uid); break;
+    case 'away-who': sfx('click'); app.go('profile', { uid: b.dataset.uid, from: 'day' }); break;
+    case 'away-all': sfx('click'); T.awAll = true; draw(); break;
     case 'team': if (!T.show) showTeam(b.dataset.uid); break;
     default: break;
   }
@@ -584,16 +612,17 @@ export const dayView = {
   id: 'day',
   render(root, params, app) {
     root.classList.add('mt-view');
-    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false });
+    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false, awAll: false, awTop: false });
     stopShow();
-    root.onclick = onClick; root.onkeydown = onKey;
+    root.onclick = onClick; root.onkeydown = onKey; root.onscroll = lookAway;
     T.turn = R.dayTurn(nowMs());
     clearInterval(T.tick); T.tick = setInterval(() => { if (T.root && !document.hidden) turned(); }, 15000);
     const st = status(), p = params || {};
     // drawn again (another window's save, a new day): where it stood
     if (p.mode === 'pick' && app.save.day && app.save.day.run && app.save.day.run.d === p.d) { T.mode = 'pick'; T.d = p.d; draw(); return; }
     if (p.mode === 'table' && rowOf(p.d)) { openTable(p.d); return; }
-    if (p.mode !== 'open' && st.state === 'run') { openPick(st.d); return; }
+    // (mode 'away': back from a 한 판, whose rows stand on the first screen and under the table, not beside a draft)
+    if (p.mode !== 'open' && p.mode !== 'away' && st.state === 'run') { openPick(st.d); return; }
     if (p.mode !== 'open' && st.state === 'done' && !st.last) { openTable(st.d); return; }
     openFirst();
   },
