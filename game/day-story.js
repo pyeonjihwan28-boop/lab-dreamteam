@@ -62,11 +62,11 @@ export function linesOf(b, me, rows, before = () => null) {
 }
 
 /**
- * The match of the day: the best tale, people before lab teams, a win before the rest. The row, or null. With three others or fewer it is one of theirs, whatever the lab teams' matches were like,
- * as long as a goal fell in it: with one other person the computer had the last word on 55 of 100 days (work/plus/look-days/crowd.mjs).
+ * The match of the day: the best tale, a win before the rest. The row, or null. It is one against a person, however good the lab teams' matches were, as long as a goal fell in one of those: with one other
+ * person the computer had the last word on 37 of 60 days, and under the three lines still on 13 of 60 with ten others (work/plus/look-days/crowd.mjs).
  */
 export function matchOfDay(b, me, rows, lines) {
-  const people = rows.filter((r) => !r.me && !r.lab && r.p !== me.p), near = people.length <= 3 ? people.filter((r) => meet(b, me.p, r.p).some(Boolean)) : [];
+  const near = rows.filter((r) => !r.me && !r.lab && r.p !== me.p && meet(b, me.p, r.p).some(Boolean));
   let best = null, top = -Infinity;
   for (const r of near.length ? near : rows) {
     if (r.me || r.p === me.p) continue;

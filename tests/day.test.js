@@ -232,14 +232,14 @@ await test('a save without the marks (a page of before had it): how many came, n
   const app = fakeApp({ people: () => [person('a', '가온', [8]), person('b', '나래', [8]), person('c', '다솜', [8])] }), root = fakeRoot(); app.save.day = { v: 1, run: null, got: [{ d: D0 + 8, p: teamOf(D0 + 8, (c) => c.ovr), s: R.stampOf(D0 + 8), on: at(8), late: 0, k: 1, of: 6 }], n: 1, top: 0, seen: 0, met: 1 };
   app.fast = false; app.reducedMotion = false; dayView.render(root, {}, app); await wait(20); assert.match(text(root), /그 뒤 2명이 더 했어요/); assert.ok(!/새 경기 보기/.test(text(root))); dayView.leave();
 });
-await test('with three others or fewer the match of the day is one against a person, whenever a goal fell in one', () => {
+await test('the match of the day is one against a person, whenever a goal fell in one', () => {
   const lab = { 1: 0, 2: 0, 3: 0, 9: 0 }; let blank = 0;
   for (let q = 1; q <= 60; q++) for (const N of [1, 2, 3, 9]) {
     const d = R.LINES_FROM + q, b = R.dayBoard(d), rows = R.dayTable(b, Array.from({ length: N + 1 }, (_, i) => ({ uid: `p${i}`, name: `감독${i}`, me: !i, p: teamOf(d, (c, z) => -Math.abs(c.ovr - z.fair) + ((i * 7 + q + c.ovr * (3 + (i % 4)) + z.mates) % 11)) }))), me = rows.find((r) => r.me);
     const m = S.matchOfDay(b, me, rows, S.linesOf(b, me, rows)); if (!m.lab) continue; lab[N] += 1;
-    if (N < 4) { blank += 1; for (const r of rows) if (!r.me && !r.lab) assert.deepEqual(R.meet(b, me.p, r.p), [0, 0]); }
+    { blank += 1; for (const r of rows) if (!r.me && !r.lab) assert.deepEqual(R.meet(b, me.p, r.p), [0, 0]); }
   }
-  assert.ok(lab[1] <= 9 && lab[2] <= 4 && lab[3] <= 3, JSON.stringify([lab, blank]));
+  assert.ok(lab[1] <= 9 && lab[2] <= 4 && lab[3] <= 3 && !lab[9], JSON.stringify([lab, blank]));
 });
 
 await test('what a match tells is what was played; the lines of a day differ', () => {
