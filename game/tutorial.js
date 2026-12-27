@@ -38,7 +38,7 @@ export const TUTORIAL_STEPS = Object.freeze([
       '승리: 상금 코인, 트로피, 승리 팩 · 무승부: 입장료 반환',
       '트로피가 쌓이면 더 높은 리그, 경기장, 토너먼트 개방',
     ]),
-    tip: '패배: 입장료와 트로피 손실 · 경기장별 추천 오버롤을 보고 선택',
+    tip: '패배: 입장료와 트로피 손실 · 추천 오버롤을 보고 경기장과 난이도 선택',
   }),
   Object.freeze({
     id: 'album', title: '도감과 강화', en: 'ALBUM', scene: 'enhance',

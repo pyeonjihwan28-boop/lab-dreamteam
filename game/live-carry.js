@@ -116,7 +116,7 @@ function withHim(v, x, y, t) {
  */
 export function options(st, side, c, x, y, { held = false, first = false } = {}) {
   const S = CARRY, v = viewOf(st, side), o = ordersNow(st, side), me = st.players[c], f = sgnOf(side), l = [];
-  const lose = costAt(x, y) * o.fear, near = roomAt(v, x, y), gk = me.pos === 'GK';
+  const mind = mindOf(st, side), lose = costAt(x, y) * o.fear, near = roomAt(v, x, y), gk = me.pos === 'GK';
   const add = (k, u, p, mx, my, to = -1, pw = 70) => l.push({ k, u, p, mx, my, to, pw });
 
   // a shot: how far, from what side, who stands in it
@@ -134,7 +134,7 @@ export function options(st, side, c, x, y, { held = false, first = false } = {})
     // (what is there now: a chance passed on seldom comes back, so it counts whole)
     // (held right across the way to the goal the stick bends the ball: now and then)
     const bends = whim(st, c, Math.floor(st.tick / 40), 6) < 0.25;
-    add('shoot', p * o.greed - (1 - p) * lose * 0.35, p, bends ? 0.35 : 0.7, up * (bends ? 0.9 : 0.66), -1, Math.round(clamp(52 + d * 1.1, 55, 88)));
+    add('shoot', p * o.greed * (mind.greed ?? 1) - (1 - p) * lose * 0.35, p, bends ? 0.35 : 0.7, up * (bends ? 0.9 : 0.66), -1, Math.round(clamp(52 + d * 1.1, 55, 88)));
   }
 
   // the team-mates
@@ -200,7 +200,7 @@ export function options(st, side, c, x, y, { held = false, first = false } = {})
       if (q >= 0) {
         const s = v.Y[q] > y ? -1 : 1, ux = 0.9, uy = 0.42 * (y < 6 ? 1 : y > H - 6 ? -1 : s), tx = Math.min(W - 6, x + S.beyond * ux), ty = y + S.beyond * uy;
         const p = clamp(S.past + (me.ovr - st.players[q].ovr) * 0.006 - 0.25 * (1 - between(roomAt(v, tx, ty, 0.4), 1, 5)), 0.2, 0.92);
-        add('dribble', p * (withHim(v, tx, ty, 0.5) + 0.012) - (1 - p) * lose, p, ux, uy);
+        add('dribble', p * (withHim(v, tx, ty, 0.5) + 0.012 + (mind.trick ?? 0)) - (1 - p) * lose, p, ux, uy);
       }
     }
   }

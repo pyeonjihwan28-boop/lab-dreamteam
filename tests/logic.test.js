@@ -6273,12 +6273,13 @@ if (failed) process.exitCode = 1;
   assert.ok(!('shake' in L.migrate({ settings: { shake: 'false' } }).settings), 'only a real false is kept');
 }
 
-// 전술과 연습 난이도 (2026-12-23): kept only while they are not the usual ones, so a save of before stays letter by letter as it was
+// 전술과 연습 난이도 (2026-12-23): the plan is kept only while it is not the usual one, so a save of before stays letter by letter as it was; the level
+// from its first choice on (2026-12-27: 연습 begins on 쉬움 now, so 보통 is a choice like the others)
 {
   const s = L.newSave(1);
   assert.ok(!('plan' in s.settings) && !('level' in s.settings), 'a new save says nothing of them');
-  assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [121, 'normal'], 'an even plan against an ordinary computer');
-  for (const x of [undefined, null, {}, { settings: null }]) assert.deepEqual([L.settingPlan(x), L.settingLevel(x)], [121, 'normal']);
+  assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [121, 'easy'], 'an even plan against the easy computer');
+  for (const x of [undefined, null, {}, { settings: null }]) assert.deepEqual([L.settingPlan(x), L.settingLevel(x)], [121, 'easy']);
   const old = JSON.stringify(L.migrate(JSON.parse(JSON.stringify(s))));
   assert.ok(L.setSetting(s, 'plan', 190) && L.setSetting(s, 'level', 'hard'));
   const back = L.migrate(JSON.parse(JSON.stringify(s)));
@@ -6286,6 +6287,7 @@ if (failed) process.exitCode = 1;
   for (const [k, v] of [['plan', -1], ['plan', 243], ['plan', 1.5], ['plan', '7'], ['plan', true], ['level', 'x'], ['level', 1], ['level', '__proto__']]) assert.equal(L.setSetting(s, k, v), false, `${k} ${v}`);
   assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [190, 'hard']);
   assert.ok(L.setSetting(s, 'plan', 121) && L.setSetting(s, 'level', 'normal'));
+  assert.equal(L.migrate(JSON.parse(JSON.stringify(s))).settings.level, 'normal'); delete s.settings.level;
   assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(s)))), old, 'back to the usual ones: nothing is left of them');
   for (const bad of [{ plan: '190', level: 'boss' }, { plan: 999, level: {} }, { plan: null, level: null }]) { const m = L.migrate({ settings: bad }); assert.ok(!('plan' in m.settings) && !('level' in m.settings)); }
 }

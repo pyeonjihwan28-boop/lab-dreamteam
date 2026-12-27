@@ -221,6 +221,19 @@ export const REC_WINS = freeze(LEGACY ? {} : { 1: 70, 2: 70, 3: 60, 4: 55, 5: 55
 export const RIVAL_FROM = LEGACY ? Infinity : 2;
 /** ... the opponent takes back this share of what a team stands above the 추천 오버롤. */
 export const RIVAL_FOLLOW = 0.8;
+/**
+ * 난이도 of the automatic matches (league.js atLevel; the owner, 2026-12-27): 쉬움 is the ground as it is, 보통 as hard as the next stadium, 어려움 as the one
+ * after it. LEVEL_STEP: what lies between two stadiums. LEVEL_KEEP: this share of it stays for a team the opponents follow (0 = nothing but the next
+ * stadium, where a strong team wins as often; 1 = the whole step, where nobody above the 추천 오버롤 wins much). LEVEL_TOP_STEP: above the last stadium,
+ * where no team is strong enough for steps of five.
+ */
+export const LEVEL_STEP = 5;
+export const LEVEL_KEEP = 0.4;
+export const LEVEL_TOP_STEP = 3;
+/** The levels by their number (the save keeps it as v; none = 쉬움). */
+export const LEVEL_NAMES = freeze(['쉬움', '보통', '어려움']);
+/** A level's number from the outside: 0, 1 or 2. */
+export const levelNo = (v) => (v === 1 || v === 2 ? v : 0);
 
 /**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19; the 트로피 in today's unit: tuneMatch,
@@ -403,6 +416,9 @@ const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Dates a day book keeps beside its own (league.js turnDay). */
 export const DAYS_KEPT = 40;
 
+/** The 난이도 of a stored match or run: v 1 or 2, absent on 쉬움 and in everything from before 2026-12-27. */
+const putLevel = (out, raw) => { const v = levelNo(get(raw, 'v')); if (v) out.v = v; };
+
 /** `old`: the row's 트로피 are still in the unit of 2026-12-22. */
 function normLog(raw, old = false) {
   if (!isObj(raw)) return null;
@@ -425,6 +441,7 @@ function normLog(raw, old = false) {
   if (Array.isArray(pk) && pk.length === 2) out.pk = [int(pk[0], 0, 0, 99), int(pk[1], 0, 0, 99)];
   if (old && out.dt) out.dt = out.dt > 0 ? gainOf(out.dt) : -lossOf(-out.dt);
   if (k === 'c' || k === 'o') out.rd = int(get(raw, 'rd'), 1, 1, CUP_ROUNDS.length);
+  if (k !== 'o' && k !== 'd') putLevel(out, raw);
   return out;
 }
 
@@ -449,6 +466,7 @@ function normRun(raw, teamOk) {
   // how much stronger this run's opponents are (a further run on one day, CUP_DAY_STEP); absent for the first
   const up = int(get(raw, 'up'), 0, 0, CUP_UP_MAX);
   if (up > 0) out.up = up;
+  putLevel(out, raw);
   return out;
 }
 
@@ -545,6 +563,7 @@ function normPk(raw, teamOk, run, on) {
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), opp, gf, ga: gf, fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), my, op,
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  if (k === 's' || k === 'x') putLevel(out, raw);
   if (get(raw, 'fm') === 1) out.fm = 1;   // kicked off since the opponents have a form (league.js opponent)
   return out;
 }
@@ -567,6 +586,7 @@ function normHand(raw, teamOk, run) {
     g: (Array.isArray(g) ? g : []).filter(Array.isArray).slice(0, 60).map((x) => [x[0] === 1 ? 1 : 0, int(x[1], 0, -7, 6), int(x[2], 1, 1, 90)]),
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  if (k !== 'c') putLevel(out, raw);
   return out;
 }
 

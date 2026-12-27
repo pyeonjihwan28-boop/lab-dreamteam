@@ -64,7 +64,7 @@ test('a goal against is told in about five seconds until the ball is live again'
   const h = F.firstMatch(db, 1), t = (x) => S.liveTeam({ formation: x.formation, players: x.players });
   let st = null, from = 0;
   for (let seed = 1; !from && seed < 40; seed++) {   // (nobody plays for him: sooner or later one goes in)
-    st = S.createMatch({ home: t(h.team), away: t(h.opp), seed, ai: [false, true], seconds: h.seconds, level: h.level });
+    st = S.createMatch({ home: t(h.team), away: t(h.opp), seed, ai: [false, true], seconds: h.seconds, level: 'normal' });   // (쉬움 lets a side that does nothing alone since 2026-12-27; the time is the same)
     for (let x = 0; !(from && st.phase === 'play') && st.phase !== 'over';) {
       if (st.phase === 'goal' && !from) { assert.equal(st.goals[0].side, 1); from = st.tick; }
       if (from && st.phase === 'goal' && st.tick - from > F.AGAINST_S * S.TICK_HZ) x = 1;   // live.js firstGoes

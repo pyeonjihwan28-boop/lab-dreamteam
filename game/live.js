@@ -38,7 +38,7 @@ import { bestPlayer, ratingsOf } from './live-stats.js';
 import { FORMATIONS, LAB } from './data.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
 import { feltOf, padMenus, rumble } from './live-pad.js';
-import { PLANS, planSay } from './live-tactics.js';
+import { PLANS, isLevel, planSay } from './live-tactics.js';
 import { Film, GuestFilm } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
 import { cpuFaces } from './faces.js';
@@ -1632,6 +1632,7 @@ export const liveView = {
     if (params && params.hand) {
       // (always from the save: what was handed over may be an old one after a step back in the browser)
       const h = params.friend ? G.handFriendly(app.save, params.at, params.friend) : G.handMatch(app.save);
+      if (h && h.ok && params.friend && isLevel(params.level)) h.level = params.level;   // (the choice in the question before it, stadium.js how)
       if (!h || !h.ok || (!params.friend && !params.open)) { root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기장으로 이동</p></div>'; setTimeout(() => { if (root.isConnected) app.go('stadium'); }, 0); return; }
       params.open = false;
       screen = new LiveScreen(root, { ...params, hand: h, practice: true }, app);

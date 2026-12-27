@@ -13,7 +13,7 @@
 import { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import * as L from './logic.js';
 import { dreamTeam, squadTeam, simulateMatch, strength, matchOdds } from './sim.js';
-import { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM, OPP_FORM, RIVAL_FROM, RIVAL_FOLLOW, REC_WINS, CUP_DAY_STEP, OPP_1221, SEASON, SEASON_LOG_MAX, DAYS_KEPT, trophyText, trophyChange } from './league-data.js';
+import { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM, OPP_FORM, RIVAL_FROM, RIVAL_FOLLOW, REC_WINS, CUP_DAY_STEP, OPP_1221, SEASON, SEASON_LOG_MAX, DAYS_KEPT, trophyText, trophyChange, LEVEL_STEP, LEVEL_KEEP, LEVEL_TOP_STEP, LEVEL_NAMES, levelNo } from './league-data.js';
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -542,8 +542,8 @@ function earned(save, n) {
 }
 const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, winner: m.winner, scorers: m.scorers, mom: m.mom });
 
-/** What a kick-off at a stadium / special asks for, with nothing changed: { ok: true, kind, def, t (the team), half, fee } or the refusal. */
-function stadiumEntry(save, at, id, now) {
+/** What a kick-off at a stadium / special asks for, with nothing changed: { ok: true, kind, def (on the level v), v, t (the team), half, fee } or the refusal. */
+function stadiumEntry(save, at, id, now, level = 0) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   if (waits(save)) return { ok: false, reason: waits(save) };
   let kind = 's';
@@ -563,12 +563,14 @@ function stadiumEntry(save, at, id, now) {
   if (!st.open) return { ok: false, reason: st.lockText };
   if (half && bestXIDay(save, now).left <= 0) return { ok: false, reason: BESTXI_DAY_MSG };
   if (!st.canPay) return { ok: false, reason: '코인이 부족해요' };
-  return { ok: true, kind, def, t, half, fee: st.fee };
+  const v = levelNo(level);
+  return { ok: true, kind, def: atLevel(def, v), v, t, half, fee: st.fee };
 }
 
 /**
  * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
  * (BESTXI_AT = the 베스트 VII: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
+ * level = the 난이도 (atLevel: 0 쉬움, 1 보통, 2 어려움); the result's `v` says it.
  * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
  * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
  * Else the whole result is settled in the save and returned:
@@ -577,10 +579,10 @@ function stadiumEntry(save, at, id, now) {
  *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered),
  *   season (the season rank it reached), seasonEnd (syncSeason: the season that was over when it was booked) }
  */
-export function playStadium(save, at, id, rng = Math.random, now) {
-  const e = stadiumEntry(save, at, id, now);
+export function playStadium(save, at, id, rng = Math.random, now, level = 0) {
+  const e = stadiumEntry(save, at, id, now, level);
   if (!e.ok) return e;
-  const g = lg(save), { kind, def, t, half, fee } = e;
+  const g = lg(save), { kind, def, v, t, half, fee } = e;
   if (half) countBestXI(g, now); // the match is played from here on (a shootout too)
 
   const seed = newSeed(rng);
@@ -592,11 +594,12 @@ export function playStadium(save, at, id, rng = Math.random, now) {
     if (!half) markUsed(g, t.at);
     g.pk = { k: kind, id: def.id, at: half ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), seed, opp: c.opp.squad, gf: c.m.goals.DT, ga: c.m.goals.OP, fee, my: [], op: [] };
     if (half) g.pk.bx = true;
+    if (v) g.pk.v = v;
     if (OPP_FORM) g.pk.fm = 1; // the opponent was drawn with its form (opponent): the rebuilt match draws it too
     return pendingMatch(save);
   }
   const result = c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D';
-  return settleStadium(save, { def, kind, at: t.at, formation: t.formation, ids: t.ids, half, fee, feePaid: false, result, match: publicMatch(c.m), mine: c.mine, opp: c.opp }, now);
+  return settleStadium(save, { def, kind, at: t.at, formation: t.formation, ids: t.ids, half, v, fee, feePaid: false, result, match: publicMatch(c.m), mine: c.mine, opp: c.opp }, now);
 }
 
 /**
@@ -629,21 +632,43 @@ function chase(team, base, rec, twist = '') {
   return t;
 }
 const follows = (def) => def.lv >= RIVAL_FROM && !def.still;
+/**
+ * 난이도 (2026-12-27, the owner's "경기장 1 보통은 경기장 2랑 난이도 같게 그리고 어려움은 경기장 3", "난이도별로 차이 많이 크게"): 0 쉬움 = the ground as it is,
+ * 1 보통 = as the next stadium, 2 어려움 = as the one after that. Because the opponents follow a strong team, the next stadium is hardly harder for it:
+ * at least LEVEL_KEEP of the step to the level below stays for every team. Above the last stadium (no team is stronger than 117) the row goes on in steps of LEVEL_TOP_STEP.
+ * `like` = the ground whose strength it has, `below` = the level under it; fee, name, twist and prizes stay the ground's own. 쉬움 is the very same object.
+ */
+export function atLevel(def, k = 0) {
+  if (!def || !(k > 0)) return def;
+  const top = STADIUMS[STADIUMS.length - 1].opp, up = LEVEL_STEP * k, i = STADIUMS.findIndex((d) => d.id === def.id);
+  const lift = (o) => { const to = o + up, over = Math.max(0, to - Math.max(top, o)); return to - over + (over * LEVEL_TOP_STEP) / LEVEL_STEP; };
+  const n = i >= 0 && STADIUMS[i + k] ? STADIUMS[i + k] : { lv: i >= 0 ? LEAGUE_MAX : def.lv, opp: Array.isArray(def.opp) ? def.opp.map(lift) : i >= 0 ? top + LEVEL_TOP_STEP * (i + k - STADIUMS.length + 1) : lift(def.opp) };
+  return { ...def, level: k, below: atLevel(def, k - 1), like: { lv: n.lv, opp: n.opp, twist: def.twist || '', up: def.up || 0 } };
+}
+/** A ground's or cup's name with its level behind it: '연구동 앞 잔디밭 · 어려움'; 쉬움 is not said. */
+export const placeName = (def) => `${def.name}${def.level ? ` · ${LEVEL_NAMES[def.level]}` : ''}`;
+const stepOf = (def, i = -1) => { const a = def.like.opp, b = (def.below.like || def.below).opp; return LEVEL_KEEP * (i < 0 ? a - b : a[i] - b[i]); };
+const stepped = (def, f) => Math.max(f(def.like), f(def.below) + stepOf(def));
+const steppedCup = (def, f) => { const low = f(def.below); return f(def.like).map((x, i) => Math.max(x, low[i] + stepOf(def, i))); };
 /** The strength this team (as it plays) meets at a stadium / special. */
-const targetFor = (def, team) => (follows(def) ? chase(team, Number(def.opp) || 0, recOvr(def), def.twist || '') : Number(def.opp) || 0);
+const targetFor = (def, team) => (def.like ? stepped(def, (d) => targetFor(d, team))
+  : follows(def) ? chase(team, Number(def.opp) || 0, recOvr(def), def.twist || '') : Number(def.opp) || 0);
 /** The strengths it meets in the three rounds of a tournament: raised together, by what the last one follows. */
 function cupTargets(def, team) {
+  if (def.like) return steppedCup(def, (d) => cupTargets(d, team));
   const top = Math.max(...def.opp);
   const more = (Number(def.up) || 0) + (follows(def) ? chase(team, top, cupRec({ opp: def.opp }), 'nodraw') - top : 0);
   return def.opp.map((o) => o + more);
 }
 /** The strength of the opponent a team of 경기력 `power` meets at a stadium / special (def.opp without a league or a team). */
 export function oppFor(def, power) {
+  if (def && def.like) return stepped(def, (d) => oppFor(d, power));
   const base = Number(def && def.opp) || 0;
   return def && follows(def) ? base + raiseFor(recOvr(def), power) : base;
 }
 /** The three strengths a team of 경기력 `power` meets in a tournament (def.up: how much stronger today's further runs are, cupDay). */
 export function cupOppFor(def, power) {
+  if (def && def.like) return steppedCup(def, (d) => cupOppFor(d, power));
   const up = Math.max(0, Number(def && def.up) || 0);
   const list = def && Array.isArray(def.opp) ? def.opp.map((o) => (Number(o) || 0) + up) : [];
   // followed from the day's first 추천 오버롤, so that a further run is `up` stronger for every team
@@ -660,7 +685,7 @@ function stadiumCtx(save, def, formation, ids, seed, form = true) {
   const r = mulberry32(seed);
   const mine = teamPower(save, formation, ids, twist);
   const target = targetFor(def, mine.team);
-  const opp = opponent(r, target, twist, def.lv, isRaised(target, def.opp), form);
+  const at = def.like || def, opp = opponent(r, target, twist, at.lv, isRaised(target, at.opp), form);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
 }
@@ -673,7 +698,7 @@ function stadiumCtx(save, def, formation, ids, seed, form = true) {
  */
 export function trialMatch(def, formation, ids, seed, save = null, ko = false) {
   const sv = isObj(save) ? save : {};
-  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '', lv: Number(def && def.lv) || 0 };
+  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '', lv: Number(def && def.lv) || 0, like: (def && def.like) || null, below: (def && def.below) || null };
   const c = stadiumCtx(sv, d, formation, ids, seed >>> 0);
   return { shown: teamPower(sv, formation, ids).power, result: c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D' };
 }
@@ -681,7 +706,7 @@ export function trialMatch(def, formation, ids, seed, save = null, ko = false) {
 /** Books a finished stadium / special match (c.result 'W' | 'D' | 'L') and returns playStadium's result. */
 function settleStadium(save, c, now) {
   const g = lg(save);
-  const { def, kind, half, fee, result } = c;
+  const { def, kind, half, fee, result, v = 0 } = c;
   const seasonEnd = syncSeason(save, now);
   const before = leagueInfo(save);
   const prize = half ? halfPrize(def.coins) : def.coins;
@@ -727,14 +752,14 @@ function settleStadium(save, c, now) {
 
   if (!half) markUsed(g, c.at);
   const m = c.match;
-  pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: c.opp.squad, r: result, gf: m.gf, ga: m.ga, pk: m.pk, dc: coins, dt: trophies });
+  pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: c.opp.squad, r: result, gf: m.gf, ga: m.ga, pk: m.pk, dc: coins, dt: trophies, ...(v ? { v } : {}) });
   const goals = L.noteLeagueMatch(save, result === 'W', now, { kind, id: def.id, formation: c.formation, ids: c.ids, gf: m.gf, drafted: !half });
 
   return {
     ok: true, kind, def, twist: def.twist || '',
     team: { at: c.at, formation: c.formation, ids: c.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
     opp: { squad: c.opp.squad, lab: c.opp.lab, short: c.opp.short, label: c.opp.label, power: c.opp.power, players: c.opp.team.players },
-    match: m, result, fee, coins, trophies, half, prize,
+    match: m, result, fee, coins, trophies, half, v, prize,
     before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack, season, seasonEnd, goals,
   };
 }
@@ -788,7 +813,7 @@ function pkOf(save) {
   } else if (pk.k === 'o') {
     def = pk.id === ONLINE.id && onlineState(save) ? ONLINE : null;   // an 온라인 토너먼트's opponent is a seat, not a squad
   } else {
-    def = (pk.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === pk.id) || null;
+    def = atLevel((pk.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === pk.id) || null, levelNo(pk.v));
   }
   if (!def || !validIds(pk.ids) || !Array.isArray(pk.my) || !Array.isArray(pk.op) || (pk.k !== 'o' && !hasOwn(DB.squadById, pk.opp))) {
     g.pk = null;
@@ -854,7 +879,7 @@ export function pendingMatch(save) {
   const { pk, def } = p;
   const c = pkCtx(save, p);
   const base = {
-    ok: true, shootout: true, def, half: pk.bx === true,
+    ok: true, shootout: true, def, half: pk.bx === true, v: levelNo(def.level),
     team: { at: pk.at, formation: pk.formation, ids: pk.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
     opp: oppOut(c.opp),
     match: pkMatch(pk, c, null),
@@ -873,7 +898,7 @@ function settlePk(save, p, res, now) {
   g.pk = null;
   if (pk.k === 'c') return settleCup(save, { run: c.run, def, k: c.k, r: c.r, opp: c.opp, mine: c.mine, match, won: res === 'W' }, now);
   if (pk.k === 'o') return settleOnline(save, { run: c.run, k: c.k, opp: c.opp, mine: c.mine, match, won: res === 'W' }, now);
-  return settleStadium(save, { def, kind: pk.k, at: pk.bx === true ? BESTXI_AT : pk.at, formation: pk.formation, ids: pk.ids, half: pk.bx === true, fee: pk.fee, feePaid: true, result: res, match, mine: c.mine, opp: c.opp }, now);
+  return settleStadium(save, { def, kind: pk.k, at: pk.bx === true ? BESTXI_AT : pk.at, formation: pk.formation, ids: pk.ids, half: pk.bx === true, v: levelNo(pk.v), fee: pk.fee, feePaid: true, result: res, match, mine: c.mine, opp: c.opp }, now);
 }
 
 /** One kick: the keeper goes `dive`, the ball `aim`; a side kick may miss wide. */
@@ -989,7 +1014,7 @@ function lmOf(save) {
   const lm = g && isObj(g.lm) ? g.lm : null;
   if (!lm) return null;
   const run = lm.k === 'c' ? cupRun(save) : null;
-  const def = lm.k === 'c' ? (run && run.def.id === lm.id ? run.def : null) : (lm.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === lm.id) || null;
+  const def = lm.k === 'c' ? (run && run.def.id === lm.id ? run.def : null) : atLevel((lm.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === lm.id) || null, levelNo(lm.v));
   if (!def || !validIds(lm.ids)) { delete g.lm; return null; }
   return { lm, def, run };
 }
@@ -1052,7 +1077,7 @@ export function handMatch(save) {
 }
 
 /** Kick-off of a match played by hand: at a stadium / special (playStadium's checks), or with id null the next round of the tournament. handMatch() or a refusal. */
-export function startHandMatch(save, at, id = null, rng = Math.random, now) {
+export function startHandMatch(save, at, id = null, rng = Math.random, now, level = 0) {
   if (id === null) {
     if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
     if (waits(save)) return { ok: false, reason: waits(save) };
@@ -1063,14 +1088,15 @@ export function startHandMatch(save, at, id = null, rng = Math.random, now) {
     lg(save).lm = lm;
     return handMatch(save);
   }
-  const e = stadiumEntry(save, at, id, now);
+  const e = stadiumEntry(save, at, id, now, level);
   if (!e.ok) return e;
-  const g = lg(save), { kind, def, t, half, fee } = e;
+  const g = lg(save), { kind, def, v, t, half, fee } = e;
   if (half) countBestXI(g, now);
   addCoins(save, -fee);
   if (!half) markUsed(g, t.at);
   g.lm = { k: kind, id: def.id, at: half ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), seed: newSeed(rng), fee, t: toDate(now).getTime(), n: 1, c: 0, e: 0, g: [] };
   if (half) g.lm.bx = true;
+  if (v) g.lm.v = v;
   return handMatch(save);
 }
 
@@ -1142,7 +1168,7 @@ export function finishHandMatch(save, live, now, forfeit = '') {
   delete lg(save).lm;
   const out = lm.k === 'c'
     ? settleCup(save, { run, def, k: c.k, r: c.r, opp: c.opp, mine: c.mine, match, won: winner === 'DT' }, now)
-    : settleStadium(save, { def, kind: lm.k, at: lm.bx === true ? BESTXI_AT : lm.at, formation: lm.formation, ids: lm.ids, half: lm.bx === true, fee: lm.fee, feePaid: true, result: winner === 'DT' ? 'W' : winner === 'OP' ? 'L' : 'D', match, mine: c.mine, opp: c.opp }, now);
+    : settleStadium(save, { def, kind: lm.k, at: lm.bx === true ? BESTXI_AT : lm.at, formation: lm.formation, ids: lm.ids, half: lm.bx === true, v: levelNo(lm.v), fee: lm.fee, feePaid: true, result: winner === 'DT' ? 'W' : winner === 'OP' ? 'L' : 'D', match, mine: c.mine, opp: c.opp }, now);
   out.hand = true;
   if (forfeit) out.forfeit = 'loss';
   return out;
@@ -1264,7 +1290,7 @@ export function cupOffers(cupId, n = 0, half = false) {
 
 const offerNo = (g, cupId) => Math.max(0, Math.trunc(Number(g.cups[cupId])) || 0);
 
-/** The tournament in progress: { def, at, bx (the 베스트 VII's run: half prizes), formation, ids, won, round (1..3, the next one), roundName, offers, power } or null. */
+/** The tournament in progress: { def, at, bx (the 베스트 VII's run: half prizes), formation, ids, won, round (1..3, the next one), roundName, offers, power, v (its level) } or null. */
 export function cupRun(save) {
   const g = isObj(save) && isObj(save.league) ? save.league : null;
   const run = g && isObj(g.run) ? g.run : null;
@@ -1273,7 +1299,7 @@ export function cupRun(save) {
   const won = Math.max(0, Math.min(CUP_ROUNDS.length - 1, Math.trunc(Number(run.won)) || 0));
   const bx = run.bx === true;
   return {
-    def: run.up > 0 ? { ...def, up: run.up } : def, at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
+    def: atLevel(run.up > 0 ? { ...def, up: run.up } : def, levelNo(run.v)), v: levelNo(run.v), at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
     offers: cupOffers(def.id, run.n, bx), power: teamPower(save, run.formation, run.ids).power,
   };
 }
@@ -1340,11 +1366,11 @@ export function refreshCup(save, cupId, now) {
 }
 
 /**
- * Enters a tournament with the finished team `at`: pays the fee, marks the team used and stores the run.
+ * Enters a tournament with the finished team `at`: pays the fee, marks the team used and stores the run. level = its 난이도, for all three rounds.
  * { ok: true, run (cupRun) } | { ok: false, reason }: '없는 토너먼트예요' · '진행 중인 토너먼트를 먼저 끝내 주세요' ·
  * '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'.
  */
-export function startCup(save, at, cupId, rng = Math.random, now) {
+export function startCup(save, at, cupId, rng = Math.random, now, level = 0) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
   const def = cupDef(cupId);
@@ -1369,6 +1395,7 @@ export function startCup(save, at, cupId, rng = Math.random, now) {
   }
   const up = cupDay(save, def.id, now).up;
   if (up) g.run.up = up;
+  if (levelNo(level)) g.run.v = levelNo(level);
   countCup(g, def.id, now);
   return { ok: true, run: cupRun(save) };
 }
@@ -1428,7 +1455,7 @@ function cupCtx(save, run, seed, form = true) {
   const r = mulberry32(seed);
   const mine = teamPower(save, run.formation, run.ids);
   const target = cupTargets(run.def, mine.team)[run.won];
-  const opp = opponent(r, target, '', run.def.lv, isRaised(target, run.def.opp[run.won]), form);
+  const like = run.def.like || run.def, opp = opponent(r, target, '', like.lv, isRaised(target, like.opp[run.won]), form);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
   return { r, opp, mine, m };
 }
@@ -1461,7 +1488,7 @@ function settleCup(save, c, now) {
   } else {
     g.run.won = k + 1;
   }
-  pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -feeOf(def, !!run.bx) : 0, dt: trophies, rd: k + 1 });
+  pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -feeOf(def, !!run.bx) : 0, dt: trophies, rd: k + 1, ...(run.v ? { v: run.v } : {}) });
   const season = noteSeason(save, now);
   const goals = L.noteLeagueMatch(save, won, now, { kind: 'c', id: def.id, formation: run.formation, ids: run.ids, gf: m.gf, drafted: !run.bx, champion });
 
@@ -1469,7 +1496,7 @@ function settleCup(save, c, now) {
     ok: true, def, round: k + 1, roundName: CUP_ROUNDS[k],
     team: { at: run.at, formation: run.formation, ids: run.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
-    match: m, won, prize, trophies, half: run.bx, done, champion,
+    match: m, won, prize, trophies, half: run.bx, v: run.v, done, champion,
     before, after: leagueInfo(save), promoted, season, seasonEnd, goals,
   };
 }
@@ -1633,16 +1660,20 @@ export function teamCupOdds(save, def, team) {
 }
 /** { lo, hi, up }: the 상대 전력 this team may meet at a stadium / special (null: any team up to the 추천 오버롤); up = raised to keep up with it. */
 export function oppRange(save, def, team = null) {
-  const twist = def.twist || '', target = team ? targetFor(def, teamPower(save, team.formation, team.ids, twist).team) : def.opp;
+  const twist = def.twist || '', like = def.like || def, target = team ? targetFor(def, teamPower(save, team.formation, team.ids, twist).team) : like.opp;
   let lo = Infinity, hi = 0;
   for (const q of squadStrengths()) {
     const shown = (day) => Math.round((twist === 'five' ? q.fiveMean : q.mean) + Math.round(target + day - q.mean));
     lo = Math.min(lo, shown(-OPP_FORM));
     hi = Math.max(hi, shown(OPP_FORM));
   }
-  return { lo, hi, up: isRaised(target, def.opp) };
+  return { lo, hi, up: isRaised(target, like.opp) };
 }
 export function recOvr(def) {
+  if (isObj(def) && def.like) {
+    const kind = curveKind(def.twist), goal = REC_WINS[def.like.lv] || REC_WIN;
+    for (let p = Math.round(def.like.opp); p < 200; p++) if (curveAt(WIN_CURVES[kind].win, p - oppFor(def, p)) >= goal) return p;
+  }
   const d = recDef(def);
   const c = (WIN_CURVES[curveKind(d.twist)] || WIN_CURVES.plain).win;
   const goal = (isObj(def) && REC_WINS[def.lv]) || REC_WIN;
@@ -1657,6 +1688,7 @@ export function cupOdds(def, power) {
   return Math.round(p * 100);
 }
 export function cupRec(def) {
+  if (isObj(def) && def.like) for (let p = Math.round(def.like.opp[2]); p < 200; p++) if (cupOdds(def, p) >= CUP_REC_WIN) return p;
   const up = isObj(def) ? Math.max(0, Number(def.up) || 0) : 0;
   const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => (Number(o) || 0) + up) : [0];
   const top = Math.round(Math.max(...opp));
@@ -2089,7 +2121,7 @@ export function leagueSummary(save) {
     const sq = hasOwn(DB.squadById, e.opp) ? DB.squadById[e.opp] : null;
     const pk = Array.isArray(e.pk) ? ` (PK ${e.pk[0]}:${e.pk[1]})` : '';
     return {
-      t: e.t, when: whenText(e.t), kind: e.k, name: def.name, round: e.k === 'c' || e.k === 'o' ? CUP_ROUNDS[(e.rd | 0) - 1] || '' : '',
+      t: e.t, when: whenText(e.t), kind: e.k, name: placeName({ ...def, level: levelNo(e.v) }), round: e.k === 'c' || e.k === 'o' ? CUP_ROUNDS[(e.rd | 0) - 1] || '' : '',
       opp: sq ? `${LAB[sq.lab].short} ${sq.label}` : e.k === 'o' || e.k === 'd' ? '다른 플레이어' : '', result: e.r, word: RESULT_WORD[e.r] || '',
       score: `${e.gf | 0}:${e.ga | 0}${pk}`, coins: Number(e.dc) || 0, trophies: Number(e.dt) || 0,
     };
@@ -2116,9 +2148,9 @@ export function matchShareText(res) {
     const isCup = typeof res.round === 'number';
     const word = isCup ? (res.won ? (res.champion ? '우승' : '승') : '패') : RESULT_WORD[res.result];
     const head = res.online === true ? `${res.def.name} · ${res.roundName}`
-      : isCup ? `토너먼트 · ${res.def.name} ${res.roundName}`
+      : isCup ? `토너먼트 · ${placeName(res.def)} ${res.roundName}`
         : res.friendly === true || res.duel === true ? res.def.name
-          : `${res.kind === 'x' ? '스페셜 경기장' : '경기장 리그'} · ${res.def.name}`;
+          : `${res.kind === 'x' ? '스페셜 경기장' : '경기장 리그'} · ${placeName(res.def)}`;
     const mom = isObj(m.mom) && typeof m.mom.name === 'string' && m.mom.name ? ` · MOM ${m.mom.name}` : '';
     const gains = [];
     if (res.friendly !== true && (!isCup || res.online === true)) gains.push(`코인 ${signed(res.coins)}`);

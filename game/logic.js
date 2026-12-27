@@ -28,10 +28,10 @@
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LABS, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
 import { VOLUMES, VOLUME_MID } from './snd/volumes.js'; // how loud: the four volumes (no DOM, no imports)
-import { newLeague, normalizeLeague, storedLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
-import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
+import { newLeague, normalizeLeague, storedLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS, STADIUMS, SPECIALS, CUPS, LEVEL_NAMES } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
+import { LEVELS, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
 import { newDay, normalizeDay } from './day-data.js'; // 오늘의 드래프트: save.day
-import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, joinGoals, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
+import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, joinGoals, lastByHand, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
 
 export const SAVE_VERSION = 1;
 
@@ -1564,7 +1564,22 @@ export function clearNewIds(save, cardId) {
 
 /** The plan my team begins a 직접 조작 경기 with (a code of live-tactics.js), and how strong the computer plays in 연습 (a LEVELS id). */
 export const settingPlan = (save) => (save && isObj(save.settings) && isPlan(save.settings.plan) ? save.settings.plan : PLAN_EVEN);
-export const settingLevel = (save) => (save && isObj(save.settings) && isLevel(save.settings.level) ? save.settings.level : LEVEL_EVEN);
+export function settingLevel(save) {
+  if (save && isObj(save.settings) && isLevel(save.settings.level)) return save.settings.level;
+  const last = save ? lastByHand(save.goals)[0] : null;   // nothing chosen yet: the level of the last match by hand, 쉬움 for whoever has played none (2026-12-27)
+  return last ? last.level : LEVELS[0].id;
+}
+/** 난이도 of an automatic match, by ground or cup: the number chosen there last (league-data.js LEVEL_NAMES), 쉬움 at the beginning. */
+const LEVEL_PLACES = [...STADIUMS, ...SPECIALS, ...CUPS].map((d) => d.id);
+const isGroundLevel = (v) => Number.isInteger(v) && v >= 0 && v < LEVEL_NAMES.length;
+export const groundLevel = (save, id) => { const v = save && isObj(save.settings) && isObj(save.settings.lv) ? save.settings.lv[id] : 0; return LEVEL_PLACES.includes(id) && isGroundLevel(v) ? v : 0; };
+export function setGroundLevel(save, id, v) {
+  if (!save || !isObj(save.settings) || !LEVEL_PLACES.includes(id) || !isGroundLevel(v)) return false;
+  const lv = {};
+  for (const p of LEVEL_PLACES) { const x = p === id ? v : groundLevel(save, p); if (x) lv[p] = x; }   // (쉬움 is not written: a save without a choice keeps its shape)
+  if (Object.keys(lv).length) save.settings.lv = lv; else delete save.settings.lv;
+  return true;
+}
 const isPlan = (v) => Number.isInteger(v) && v >= 0 && v < PLAN_CODES;
 /** How loud the songs, the crowd, the match and the screens are (snd/volumes.js): 0..100, 50 = as the game is meant. */
 export const settingVolume = (save, key) => (save && isObj(save.settings) && isObj(save.settings.vol) && isVolume(key, save.settings.vol[key]) ? save.settings.vol[key] : VOLUME_MID);
@@ -1578,11 +1593,12 @@ export function setSetting(save, key, value) {
     if (value) delete save.settings.shake; else save.settings.shake = false;
     return true;
   }
-  // ... and so are the plan and the 연습 level (2026-12-23): only while they are not the usual ones
-  if ((key === 'plan' && isPlan(value)) || (key === 'level' && isLevel(value))) {
-    if (value === (key === 'plan' ? PLAN_EVEN : LEVEL_EVEN)) delete save.settings[key]; else save.settings[key] = value;
+  // ... and so is the plan (2026-12-23): only while it is not the usual one. The 연습 level is kept from the first choice on (settingLevel)
+  if (key === 'plan' && isPlan(value)) {
+    if (value === PLAN_EVEN) delete save.settings.plan; else save.settings.plan = value;
     return true;
   }
+  if (key === 'level' && isLevel(value)) { save.settings.level = value; return true; }
   // ... and the volumes (2026-12-23), each only while its slider does not stand in the middle
   if (key === 'vol' && isObj(value) && Object.keys(value).length && Object.keys(value).every((k) => isVolume(k, value[k]))) {
     const vol = {};
@@ -2872,7 +2888,7 @@ function noteGoals(save, ev, now) {
       countWin(g, ev);
       if (stamps().length > before.length) tell('stamp', ev.id, ev.champion && ev.kind === 'c' ? `${LAB[ev.lab].mark} 연구실로 우승` : `${FORMATIONS[ev.formation].name}로 첫 승`);
     }
-    if (ev.k === 'hand' && ev.level) for (const t of countHand(g, ev.level, ev)) tell('task', t.id, t.text);
+    if (ev.k === 'hand' && ev.level) for (const t of countHand(g, ev.level, ev)) tell('task', t.id, `연습 과제 · ${t.text}`);   // (its 보통 and 어려움 are those of 연습, not of a stadium)
     COUNT_ROWS.forEach((r, i) => { const s = stepOf(r, goalValue(g, r.id)); if (s > was[i]) tell('step', r.id, `${r.name} ${fmtKo(r.steps[s - 1])}${r.unit}`); });
     for (const t of titlesOf(save)) if (!had.includes(t)) tell('title', t, `칭호 ${t}`);
     writeNote(save);
@@ -3277,6 +3293,7 @@ export function migrate(raw) {
         if (get(st, 'shake') === false) s.settings.shake = false;
         setSetting(s, 'plan', get(st, 'plan'));
         setSetting(s, 'level', get(st, 'level'));
+        for (const id of LEVEL_PLACES) setGroundLevel(s, id, get(get(st, 'lv'), id));
         const vol = get(st, 'vol');
         for (const { key } of VOLUMES) setSetting(s, 'vol', { [key]: get(vol, key) });
       }

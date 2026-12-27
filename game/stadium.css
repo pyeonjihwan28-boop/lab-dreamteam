@@ -203,6 +203,18 @@
 .st-noteam:hover { border-color: var(--green); }
 .st-noteam u { color: var(--paper); text-underline-offset: 3px; }
 .st-noteam ~ .st-go { margin-top: 0; }
+/* 난이도: three in a row, as wide as the button under it. On a phone the card gives the room for it: 출전 stays in the first window */
+@media (max-width: 599px) {
+  .st-list:not(.st-list-low, .st-list-sp) .st-card-art { aspect-ratio: 16 / 3.4; }
+  .st-list:not(.st-list-low) .st-card-body { gap: 6px; }
+  .st-list:not(.st-list-low) .st-kv { gap: 1px; }
+}
+.st-lv { display: flex; flex-wrap: nowrap; margin-top: auto; }
+.st-lv > button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
+.st-lv ~ .st-go, .st-lv ~ .st-cup-acts, .st-lv ~ .st-lock { margin-top: 0; }
+.st-prac { display: grid; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--sep); }
+.st-how { display: grid; gap: 6px; margin-top: 12px; }
+.st-how > span { color: var(--muted); font-size: calc(14px * var(--fz)); font-weight: 700; }
 /* not open yet: a low card, the picture beside the words */
 .st-list-low .st-card { flex-direction: row; }
 .st-list-low .st-card-art { flex: 0 0 34%; max-width: 150px; aspect-ratio: auto; }
@@ -214,7 +226,7 @@
 .st-list-low .st-kv { gap: 0; }
 .st-list-low .st-kv dt { font-size: calc(13px * var(--fz)); }
 .st-list-low .st-kv dd .num, .st-list-low .st-tr b { font-size: calc(15px * var(--fz)); }
-@media (max-width: 599px) { .st-list:not(.st-list-low, .st-list-sp) .st-card-art { aspect-ratio: 16 / 4.6; } .st-list:not(.st-list-low) .st-card-body { padding-top: 10px; } }
+@media (max-width: 599px) { .st-list:not(.st-list-low) .st-card-body { padding-top: 10px; } }
 
 /* special */
 .st-sp { border-color: var(--green); }

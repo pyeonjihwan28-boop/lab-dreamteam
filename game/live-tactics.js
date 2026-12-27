@@ -60,13 +60,14 @@ export const MOOD_S = 30;
 /** The mood of a side that is `lead` goals ahead (< 0: behind) with `left` seconds to play. */
 export const moodOf = (lead, left) => (left > MOOD_S || lead === 0 ? '' : lead < 0 ? 'push' : 'hold');
 
+const NOTHING = Object.freeze({ m: 0, l: 0, h: 0, t: 0 });
 /**
  * What a plan and a mood ask of a team: metres, seconds and shares. Every step of an axis moves its own line and costs
  * something: MATCH_CONTRACT.md chapter 15 says what a step is worth at least.
  */
-export function ordersOf(code, mood = '') {
+export function ordersOf(code, mood = '', own = null) {
   const p = planOf(code), push = mood === 'push' ? 1 : mood === 'hold' ? -1 : 0;
-  const m = Math.max(-1.5, Math.min(1.5, p.mentality - 1 + push)), l = p.line - 1 + push * 0.6, h = Math.max(-1, Math.min(1, p.press - 1 + push * 0.6)), w = p.width - 1, t = Math.max(-1, Math.min(1, p.tempo - 1 + push * 0.5));
+  const e = own || NOTHING, m = Math.max(-1.5, Math.min(1.5, p.mentality - 1 + push + e.m)), l = p.line - 1 + push * 0.6 + e.l, h = Math.max(-1, Math.min(1, p.press - 1 + push * 0.6 + e.h)), w = p.width - 1, t = Math.max(-1, Math.min(1, p.tempo - 1 + push * 0.5 + e.t));
   return {
     m, h, t,
     // with the ball: the block goes up so far (m), so many stay behind it, half the width of the team (m), a run behind their line every so many s, the box is
@@ -100,9 +101,14 @@ export const isLevel = (id) => LEVELS.some((l) => l.id === id);
  * ball, plays it on after settle times the usual wait, misjudges what an option is worth by err (one gauss, share of it) and its foot by
  * aim (rad), puts `wide` of its shots where it did not mean them, waits patience s at a man before it goes for the ball, stands
  * so much further off (m), is so many times slower to start a run in behind (runs), and goes at them from so far up only (zone, share of the plan's).
+ * Only some have: greed (a shot counts so many times as much), trick (what going past a man is worth besides), own (steps added to its plan: a careful, slow
+ * side), cover ([within so far of its goal, m; the second man stands so deep behind the first, m]). 보통 has none of them: it plays as it did before 2026-12-27.
+ * The two others stand far from it (the owner's "난이도별로 차이 많이 크게").
  */
 export const MINDS = Object.freeze([
-  { react: 0.4, spread: 0.12, look: 0.5, settle: 3, err: 2.2, aim: 0.25, wide: 1, patience: 1.3, off: 3, runs: 5, zone: 0.6 },
+  { react: 0.5, spread: 0.15, look: 0.5, settle: 3, err: 4, aim: 0.45, wide: 1, patience: 2.2, off: 5, runs: 6, zone: 0.6, greed: 0.5, own: Object.freeze({ m: -1, l: 0, h: 0, t: -1 }) },
   { react: 0.27, spread: 0.1, look: 0.27, settle: 1.2, err: 0.85, aim: 0.06, wide: 0.5, patience: 0.4, off: 0.5, runs: 2, zone: 1 },
-  { react: 0.18, spread: 0.08, look: 0.17, settle: 1, err: 0.2, aim: 0.02, wide: 0.2, patience: 0.15, off: 0, runs: 1, zone: 1 },
+  { react: 0.15, spread: 0.05, look: 0.1, settle: 0.7, err: 0.05, aim: 0, wide: 0, patience: 0, off: -0.4, runs: 0.6, zone: 1, greed: 0.8, trick: 0.05, cover: Object.freeze([105, 5]) },
 ]);
+/** The heads of the team-mates of somebody who plays by hand, whatever the level: the best there was until 2026-12-27. */
+export const MATES = Object.freeze({ react: 0.18, spread: 0.08, look: 0.17, settle: 1, err: 0.2, aim: 0.02, wide: 0.2, patience: 0.15, off: 0, runs: 1, zone: 1 });
