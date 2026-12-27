@@ -88,7 +88,7 @@ export const LAB_TOPICS = Object.freeze([
     a: `추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전 · 난이도를 올리면 추천 오버롤도 올라감 (보통 = 다음 경기장, 어려움 = 그다음 경기장) · 추천 오버롤보다 강하면 상대도 조금 강해짐 · 상대 전력은 경기마다 ${OPP_FORM}까지 달라짐` },
   { id: 'ticket', q: '티켓은 어디서 나와요?',
     keys: ['티켓은', '경기장티켓', '쉬움티켓', '보통티켓', '어려움티켓', '드래프트티켓', '횟수제한', '몇판', '몇번'],
-    a: (save) => `경기장 한 경기 = 고른 난이도의 티켓 1장 · 매일 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${TK.T.day[k]}장`).join(', ')} · 팩, 드래프트, 출석, 미션, 이번 주 도전, 토너먼트 우승에서도 · 쉬움 티켓이 ${TK.T.low.e}장보다 적으면 드래프트할 때마다 ${TK.T.draft.e}장 · 드래프트 티켓이 ${TK.T.low.d}장보다 적으면 경기할 때마다 1장 · 지금 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${num(TK.count(save, k))}장`).join(', ')}`,
+    a: (save) => `경기장 한 경기 = 고른 난이도의 티켓 1장 · ${TK.everyDay() ? `매일 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${TK.T.day[k]}장`).join(', ')} · 팩, 드래프트, 출석, 미션, 이번 주 도전, 토너먼트 우승에서도` : '승리 팩과 드래프트에서'} · 쉬움 티켓이 ${TK.T.low.e}장보다 적으면 드래프트할 때마다 ${TK.T.draft.e}장 · 드래프트 티켓이 ${TK.T.low.d}장보다 적으면 경기할 때마다 1장 · 지금 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${num(TK.count(save, k))}장`).join(', ')}`,
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'league', q: '리그는 어떻게 올라가요?', chip: true,
     keys: ['리그', '트로피', '승격', '강등', '티어올'],

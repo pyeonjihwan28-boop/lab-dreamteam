@@ -179,6 +179,12 @@ await test('after 되갚기 the row says how it stands between the two, stands w
   pr.clock.t += 864e5; A.resetAway(); await A.loadAway(app, { fresh: true }); assert.match(openBox(app), /하루 어제 · 경기력 \d+ · 나 \d+ 맞대결 1승 1패 한 판/); mailView.leave();
   await b.plays(a, [0, 2], { left: 40 }); assert.match(openBox(app), /맞대결 1승 2패 한 판/); mailView.leave(); await b.plays(a, [2, 2]); assert.match(openBox(app), /맞대결 1승 1무 2패 한 판/); mailView.leave();
 });
+await test('난이도 and 되갚기 together: lost on 쉬움, answered on 어려움, the 우편함 tells how it stands and no 난이도; the other one reads mine', async () => {
+  const { people: [a, b] } = world(2); await a.write(); await b.write(); await a.plays(b, [2, 1], { level: 0 }); const app = b.app(); await A.loadAway(app, { fresh: true });
+  assert.match(openBox(app), /하루 님이 쉬움에서 2 : 1로 이겼어요 되갚기/); mailView.leave(); await b.plays(a, [1, 0], { level: 2 });
+  const said = openBox(app); assert.match(said, /맞대결 1승 1패 한 판/); assert.doesNotMatch(said, /쉬움에서|어려움에서/); mailView.leave();
+  let v = await sees(a); assert.equal(v.rows[0].text, '하준 님이 어려움에서 1 : 0으로 이겼어요'); A.sawRows(v.app); await b.plays(a, [0, 1], { level: 0, left: 63 }); v = await sees(a); assert.equal(v.rows[0].text, '하준 님이 쉬움에서 63분에 나가서 내 팀이 이겼어요');
+});
 await test('read in the 우편함 and not answered, the 오늘의 드래프트 screen says 되갚기 too', async () => {
   const { people: [a, b] } = world(2); await a.write(); await b.write(); await a.plays(b, [1, 0]); const app = b.app(); await A.loadAway(app); openBox(app); mailView.leave();
   assert.match(text(A.awayHTML(app)), /맞대결 1패 되갚기/); assert.doesNotMatch(A.awayHTML(app), /is-ask|btn-primary/, 'a quiet button: it is no news'); await b.plays(a, [0, 0]); assert.match(text(A.awayHTML(app)), /맞대결 1무 1패 한 판/);

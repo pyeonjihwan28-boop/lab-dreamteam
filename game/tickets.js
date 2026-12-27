@@ -44,7 +44,11 @@ export const ON = !OFF;
 
 /** Where 보통 and 어려움 come from, in one line for somebody who has none. */
 const ELSE = { n: '미션, 출석, 승리 팩', h: '이번 주 도전, 토너먼트 우승' };
-export const sources = (k) => `매일 ${T.day[k]}장, ${ELSE[k]}`;
+// (without a server that says the date, as in the one-file game, the tickets that go by the day come once and never again: no text promises them there)
+let served = true;
+export function setServed(on) { served = !!on; }
+export const everyDay = () => served;
+export const sources = (k) => (served ? `매일 ${T.day[k]}장, ${ELSE[k]}` : '승리 팩, 드래프트');
 
 /** How many of a kind there are. */
 export const count = (save, k) => (isObj(save) && isObj(save.tk) ? whole(save.tk[k], 0, MAX, 0) : 0);

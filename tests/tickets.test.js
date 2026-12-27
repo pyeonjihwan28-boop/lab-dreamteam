@@ -6,6 +6,8 @@ import * as G from '../game/league.js';
 import * as T from '../game/league-data.js';
 import * as D from '../game/data.js';
 import * as TK from '../game/tickets.js';
+import { tomorrow } from '../game/advice.js';
+import { answer } from '../game/lab.js';
 
 const tests = [], test = (name, fn) => tests.push([name, fn]);
 const clone = (x) => JSON.parse(JSON.stringify(x)), rng = (n) => D.mulberry32(n), DAY = 864e5;
@@ -61,6 +63,14 @@ test('every day some, once a day, at most three days together; what is not used 
   assert.equal(TK.daily(s, truth(0)), null); assert.deepEqual(TK.daily(s, truth(1)), one); assert.equal(TK.daily(s, truth(1)), null);
   assert.deepEqual(hold(s), sum(1)); assert.deepEqual(TK.daily(s, truth(3)), { e: 100, n: 4, h: 2, d: 6 }); TK.daily(s, truth(40)); assert.deepEqual(hold(s), sum(6));
   TK.setTruth(null);
+});
+
+test('without a server that says the date (the one-file game) no text promises tickets every day, with one it does', () => {
+  const s = ready(), said = () => [TK.sources('n'), TK.sources('h'), answer('티켓은 어디서 나와요?', s).text, tomorrow(s, at(0)).map((y) => y.id).join()];
+  let [n, h, lab, next] = said(); assert.match(n, /^매일 2장, /); assert.match(h, /^매일 1장, /); assert.match(lab, /매일 쉬움 티켓 50장/); assert.match(next, /bestxi/);
+  TK.setServed(false);
+  try { [n, h, lab, next] = said(); for (const t of [n, h, lab]) { assert.doesNotMatch(t, /매일|미션|출석|주/); assert.match(t, /승리 팩/); assert.match(t, /드래프트/); } assert.doesNotMatch(next, /bestxi/); } finally { TK.setServed(true); }
+  assert.ok(TK.T.find.some(([k]) => k === 'n') && TK.T.find.some(([k]) => k === 'h') && TK.T.pack[5].some(([k]) => k === 'h'), 'and a draft and a pack that was won do bring them');
 });
 
 test('a clock that is set gives nothing: forward it brings tomorrow\'s today and none tomorrow, back none, and the server\'s date ends it', () => {

@@ -24,7 +24,7 @@ import { syncSeason, seasonEndText } from './league.js';
 import { startPresence } from './presence.js';
 import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { watchFaces } from './avatar.js';
-import { startUpdates } from './update.js';
+import { shouldCheck, startUpdates } from './update.js';
 import * as TK from './tickets.js';
 import { ticketMessage, withTickets } from './ticket-view.js';
 import { VERSION } from './version.js';
@@ -1443,6 +1443,7 @@ async function boot(d) {
   await modulesReady;
   if (store.unreadable()) await askUnreadable();
   tookSave();
+  TK.setServed(shouldCheck(window));   // (a game without a server has no tickets of the day after its first ones: its texts promise none)
   // The game always opens on the main screen (the user's "새로고침 하면 요거말고 메인화면 뜨게", 2026-12-20; until
   // then a draft in progress or a waiting result opened first). The 플레이 button says 이어하기 or 결과 보기 and
   // leads back: nothing of the draft is lost.

@@ -10228,7 +10228,7 @@ const { syncSeason, seasonEndText } = __req("./league.js");
 const { startPresence } = __req("./presence.js");
 const { createProfiles, SEEN_BEAT_MS } = __req("./profile.js");
 const { watchFaces } = __req("./avatar.js");
-const { startUpdates } = __req("./update.js");
+const { shouldCheck, startUpdates } = __req("./update.js");
 const TK = __req("./tickets.js");
 const { ticketMessage, withTickets } = __req("./ticket-view.js");
 const { VERSION } = __req("./version.js");
@@ -11647,6 +11647,7 @@ async function boot(d) {
   await modulesReady;
   if (store.unreadable()) await askUnreadable();
   tookSave();
+  TK.setServed(shouldCheck(window));   // (a game without a server has no tickets of the day after its first ones: its texts promise none)
   // The game always opens on the main screen (the user's "새로고침 하면 요거말고 메인화면 뜨게", 2026-12-20; until
   // then a draft in progress or a waiting result opened first). The 플레이 button says 이어하기 or 결과 보기 and
   // leads back: nothing of the draft is lost.
@@ -16287,7 +16288,11 @@ const ON = !OFF;
 
 /** Where 보통 and 어려움 come from, in one line for somebody who has none. */
 const ELSE = { n: '미션, 출석, 승리 팩', h: '이번 주 도전, 토너먼트 우승' };
-const sources = (k) => `매일 ${T.day[k]}장, ${ELSE[k]}`;
+// (without a server that says the date, as in the one-file game, the tickets that go by the day come once and never again: no text promises them there)
+let served = true;
+function setServed(on) { served = !!on; }
+const everyDay = () => served;
+const sources = (k) => (served ? `매일 ${T.day[k]}장, ${ELSE[k]}` : '승리 팩, 드래프트');
 
 /** How many of a kind there are. */
 const count = (save, k) => (isObj(save) && isObj(save.tk) ? whole(save.tk[k], 0, MAX, 0) : 0);
@@ -16457,7 +16462,7 @@ function readTickets(raw, seen, drafts, now) {
   return t;
 }
 
-return { T, KINDS, NAME, MAX, SHOWN_MAX, kindOf, ON, sources, count, shown, words, sum, setTruth, dayNo, trueTime, fresh, isFirst, give, daily, claimed, waiting, roll, canPlay, pay, freeDraft, begin, canDraft, played, drafted, again, isNote, noteOf, readTickets };
+return { T, KINDS, NAME, MAX, SHOWN_MAX, kindOf, ON, setServed, everyDay, sources, count, shown, words, sum, setTruth, dayNo, trueTime, fresh, isFirst, give, daily, claimed, waiting, roll, canPlay, pay, freeDraft, begin, canDraft, played, drafted, again, isNote, noteOf, readTickets };
 });
 
 // ---- ./trade-net.js ----
@@ -52816,7 +52821,7 @@ function tomorrow(save, now) {
   if (sp.when === '내일' && sp.open) out.push({ id: 'special', when: '내일', text: sp.name });
   if (weekStatus(s, t).state === 'taken') out.push({ id: 'week', when: next.getDay() === 1 ? '내일' : '월요일', text: '새 주간 도전' });
   if (!L.dailyStatus(s, t).canClaim) out.push({ id: 'daily', when: '내일', text: `출석 ${fmt(L.dailyStatus(s, next).reward)}코인` });
-  if (TK.ON && L.bestXIView(s)) out.push({ id: 'bestxi', when: '내일', text: `쉬움 티켓 ${TK.T.day.e}장` });
+  if (TK.ON && TK.everyDay() && L.bestXIView(s)) out.push({ id: 'bestxi', when: '내일', text: `쉬움 티켓 ${TK.T.day.e}장` });
   out.push({ id: 'missions', when: '내일', text: '새 미션 3개' });
   return out;
 }
@@ -53303,7 +53308,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'e8e2b99e16a8';
+const VERSION = 'f883bf04a5c9';
 
 return { VERSION };
 });
@@ -53705,7 +53710,7 @@ const LAB_TOPICS = Object.freeze([
     a: `추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전 · 난이도를 올리면 추천 오버롤도 올라감 (보통 = 다음 경기장, 어려움 = 그다음 경기장) · 추천 오버롤보다 강하면 상대도 조금 강해짐 · 상대 전력은 경기마다 ${OPP_FORM}까지 달라짐` },
   { id: 'ticket', q: '티켓은 어디서 나와요?',
     keys: ['티켓은', '경기장티켓', '쉬움티켓', '보통티켓', '어려움티켓', '드래프트티켓', '횟수제한', '몇판', '몇번'],
-    a: (save) => `경기장 한 경기 = 고른 난이도의 티켓 1장 · 매일 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${TK.T.day[k]}장`).join(', ')} · 팩, 드래프트, 출석, 미션, 이번 주 도전, 토너먼트 우승에서도 · 쉬움 티켓이 ${TK.T.low.e}장보다 적으면 드래프트할 때마다 ${TK.T.draft.e}장 · 드래프트 티켓이 ${TK.T.low.d}장보다 적으면 경기할 때마다 1장 · 지금 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${num(TK.count(save, k))}장`).join(', ')}`,
+    a: (save) => `경기장 한 경기 = 고른 난이도의 티켓 1장 · ${TK.everyDay() ? `매일 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${TK.T.day[k]}장`).join(', ')} · 팩, 드래프트, 출석, 미션, 이번 주 도전, 토너먼트 우승에서도` : '승리 팩과 드래프트에서'} · 쉬움 티켓이 ${TK.T.low.e}장보다 적으면 드래프트할 때마다 ${TK.T.draft.e}장 · 드래프트 티켓이 ${TK.T.low.d}장보다 적으면 경기할 때마다 1장 · 지금 ${TK.KINDS.map((k) => `${TK.NAME[k]} ${num(TK.count(save, k))}장`).join(', ')}`,
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'league', q: '리그는 어떻게 올라가요?', chip: true,
     keys: ['리그', '트로피', '승격', '강등', '티어올'],
@@ -65153,6 +65158,8 @@ class Screen {
         text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : `${TK.NAME[TK.kindOf(level)]} 1장 사용`) : '이 팀은 한 번만 출전'}${down}${HARD(G.teamOdds(app.save, s, cur).win)}`,
         ok: '출전', cancel: '취소',
       });
+      // (another window saved while the question stood open: the screen under it is a new one, and what was asked may no longer be so)
+      if (ok && !this.root.isConnected && app.viewId === 'stadium') app.toast('다른 탭에서 진행 상황이 바뀌었어요 · 경기장을 다시 골라 주세요', { kind: 'bad', icon: 'info' });
       if (!ok || !this.root.isConnected) return;
       this.peek = null;
       const res = G.playStadium(app.save, cur.at, id, Math.random, app.now(), level);
