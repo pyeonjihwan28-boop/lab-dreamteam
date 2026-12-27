@@ -117,8 +117,8 @@ export class Director {
   get shows() { return !!this.base && !this.back; }
   /** The shots that are still to come, the one that is on now first. */
   get ahead() { return this.shows ? this.list.slice(this.n) : []; }
-  /** So long (s) until the last of them is over. */
-  get rest() { return this.shows ? this.list.slice(this.n).reduce((s, q) => s + q.s, 0) - this.t : 0; }
+  /** So long (s) until the last of them is over. (Its name was that of the method below until 2026-12-27, which took its place: the blade never came in before the end of a story, the picture went black at one blow.) */
+  get remains() { return this.shows ? this.list.slice(this.n).reduce((s, q) => s + q.s, 0) - this.t : 0; }
 
   /** Tells `list` from the frame f on. open = the picture of the match goes over into it: no cut, the camera goes to the man from where it is. lead = afterwards the last so many seconds of the match are seen once more, up to f itself (a match that waits); done() when it is over. */
   tell(list, f, { lead = 0, done = null, open = false } = {}) {

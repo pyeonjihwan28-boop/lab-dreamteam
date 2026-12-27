@@ -17,7 +17,10 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (t) => { const 
 /** The measure of his skin is not here yet. */
 const waits = (id) => { const s = skinOf(personOf(id)); return !!s && !!s.wait; };
 /** The eyes of who has the ball: when he looks up at the goal once (s before the strike: from, to), from when they are down on the ball, how long after it they stay there; how far down they are while he runs (rad). */
-export const GAZE = Object.freeze({ glance: [1.2, 0.66], down: 0.56, stay: 0.09, run: -0.4 });
+//  open: a goal through his eyes begins with his eyes up, so high (rad) and so far (0..1) to the goal: one sees where he is before he looks at the ball. For so long (s of the match) at the most, over `s` they go to it, `free` s before the strike they are there
+export const GAZE = Object.freeze({ glance: [1.2, 0.66], down: 0.56, stay: 0.09, run: -0.4, open: Object.freeze({ up: -0.13, to: 0.45, most: 1.05, s: 0.5, free: 0.5 }) });
+/** How far his eyes are still up, 0 .. 1, t seconds after the piece began, when the strike comes at `strike` (s). */
+export const upAt = (t, strike) => { const o = GAZE.open, end = Math.min(o.most, strike - o.free); return end < 0.2 ? 0 : 1 - smooth((t - end + o.s) / o.s); };
 
 /**
  * Where the man `who` turns his eyes in the frame f: out = { a, p (rad, as an Eye has them), quick (0..1: they hang on a ball that flies), soft (0..1: they float) }. e = his eyes now { x, y, z, a }, b = the
@@ -70,6 +73,10 @@ export function createPov({ venue = 'night', kits, teams, me = 0, reduced = () =
       state.hit = piece.strike === undefined || piece.keep ? -1 : (f.tick - piece.strike) / 60; state.joy = piece.turn !== undefined && goalAt === goalAt ? smooth((t - goalAt - 0.12) / 0.45) : 0; own.joy = state.joy; own.joyT = state.joy > 0 ? t - goalAt : 0; own.hit = state.hit;
       { const k = cut ? 1 : 1 - Math.exp(-dt / 0.5); way.x += (state.vx - way.x) * k; way.y += (state.vy - way.y) * k; }
       gazeOf(look, f, who, cut ? { x: m.wx0, y: m.wy0, z: HEAD.tall, a: m.a } : head, men.at, way, piece.strike === undefined ? null : { tick: piece.strike, side: piece.side }, piece.keep, Math.atan(w / 2 / eye.f), Math.atan(h / 2 / eye.f));
+      if (piece.turn !== undefined && piece.strike !== undefined && !piece.keep) {
+        const up = upAt((f.tick - piece.from) / 60, (piece.strike - piece.from) / 60);
+        if (up > 0) { const ga = Math.atan2(PITCH.mid - m.wy0, (piece.side ? PITCH.w : 0) - m.wx0); look.a += wrap(ga - look.a) * GAZE.open.to * up; look.p = lerp(look.p, GAZE.open.up, up); }
+      }
       // (승부차기, before he has struck the ball: he stands behind it and looks at the goal, the ball at the lower edge of what he sees - reel.js stand)
       if (piece.aim && piece.strike === undefined) { look.a = Math.atan2(PITCH.mid - m.wy0, (piece.side ? PITCH.w : 0) - m.wx0); look.p = -0.29; look.quick = 0; look.soft = 0; }
       // (the last moment of a goal: he turns his head away to run off, the way his body goes, and there the piece is cut: show.js POV_NET)
