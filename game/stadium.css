@@ -365,6 +365,7 @@
 .st-g-ball { display: inline-grid; opacity: .8; }
 #st-result { width: 100%; max-width: 640px; scroll-margin: 8px 0 68px; }
 #st-result .btn-lg { scroll-margin-bottom: 14px; }
+#st-result .st-res-acts > :last-child:not(.btn-lg) { scroll-margin-bottom: 68px; }
 /* upright phones have the song's name and the 랩 button at their foot */
 @media (max-width: 560px) { #st-result .btn-lg { scroll-margin-bottom: 68px; } }
 body:not(.has-tagbar) #st-result .btn-lg { scroll-margin-bottom: 68px; }   /* the song's tag is at the foot */

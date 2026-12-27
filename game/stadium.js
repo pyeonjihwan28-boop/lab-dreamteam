@@ -1488,9 +1488,11 @@ class Screen {
   /** The whole result in the window, clear of what floats at its foot (scroll-margin in stadium.css); one that is taller than the window from its first word. */
   seeResult(box) {
     if (!box || !box.scrollIntoView) return;
-    const big = box.querySelector('.btn-lg'), see = big ? big.getBoundingClientRect().bottom - box.getBoundingClientRect().top : 0;
-    const fits = see + 72 <= this.root.clientHeight;
-    try { (fits && big ? big : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
+    const at = (e) => e.getBoundingClientRect(), whole = (e) => at(e).bottom - at(box).top + 72 <= this.root.clientHeight;
+    const big = box.querySelector('.btn-lg'), last = box.querySelector('.st-res-acts > :last-child');
+    // on the narrowest phones 로비로 reaches into the corner of 랩's button: there it stands clear of it too, if the result still fits
+    const see = last && at(last).right > this.root.clientWidth - 64 && whole(last) ? last : big, fits = !see || whole(see);
+    try { (fits && see ? see : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
   }
 
   /* ----- 승부차기 ----- */
