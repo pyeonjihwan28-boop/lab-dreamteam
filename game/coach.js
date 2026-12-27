@@ -121,8 +121,9 @@ export const COACH_STEPS = Object.freeze([
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
     text: '방금 뽑은 팀은 티켓 없이 한 번 출전 · 그다음은 베스트 VII로, 한 경기에 난이도 티켓 1장',
-    target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
-    done: () => !!q('.st-team.is-bx') || inMatch(),
+    // (nobody chooses here since 2026-12-26: the draft's own button brings its team along, and the step waited for ever for the other one)
+    target: '.st-team', dim: true, tag: '출전할 팀',
+    next: '다음', gone: () => inMatch(),
   },
   {
     id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전 누르기',

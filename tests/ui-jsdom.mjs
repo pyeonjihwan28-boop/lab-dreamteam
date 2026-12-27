@@ -1338,7 +1338,7 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   assert.ok(bx, 'the 베스트 VII is on the list');
   sel.value = bx.value; sel.dispatchEvent(new t.w.Event('change', { bubbles: true })); await sleep(120);
   assert.ok(t.$('.st-team.is-bx'), 'the 베스트 VII is chosen');
-  await at('enter');
+  t.click('#coach-next'); await at('enter');   // (nobody has to choose: 다음)
   t.click('.st-card[data-id="s1"] .st-go'); await t.dialogOk(); await sleep(120);
   assert.ok(t.$('.st-match'), 'the match is on screen');
   assert.ok(await until(() => step() === 'watch' || step() === 'matchdone'));
@@ -1934,7 +1934,7 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.equal(t.$('#lv-kcap-shift').hidden, true);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
   {
-    const end = Date.now() + 25000;
+    const end = Date.now() + 45000;   // (such a 연습 lasts up to 31 s)
     while (Date.now() < end && t.$('#lv-end').hidden) await sleep(100);
   }
   assert.equal(t.$('#lv-end').hidden, false, 'the 연습 ended on the screen');

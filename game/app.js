@@ -17,7 +17,7 @@ import * as A from './art.js';
 import * as C from './components.js';
 import { warmMen, watchMen } from './card-men.js';
 import * as LB from './lobby.js';
-import { look } from './next-line.js';
+import { buyDue, look } from './next-line.js';
 import { awayRows } from './away.js';
 import { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } from './ui.js';
 import { syncSeason, seasonEndText } from './league.js';
@@ -33,7 +33,7 @@ import { openTutorial, tutorialDue } from './tutorial.js';
 import { mountLab, openLab, labOpen } from './lab.js';
 import { mountWorld } from './world.js';
 import { playIntro, introDue } from './intro.js';
-import { noteOffer, offerDue } from './first.js';
+import { handDone, noteOffer, offerDue } from './first.js';
 import { COACH_BY_ITSELF, startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive, askLeave, callBusy } from './live.js';
@@ -1104,6 +1104,7 @@ function lobbyCtx() {
     buy: () => (mods.trade && typeof mods.trade.bestBuy === 'function' ? mods.trade.bestBuy(app) : null), // for the 다음 line (next-line.js)
     away: () => awayRows(app).length > 0,   // ... is there somebody for a 한 판
     news: () => LB.dayNews(app),            // ... does the 오늘의 드래프트 button call by itself
+    hand: () => handDone(safe(() => window.localStorage, null)),
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');
@@ -1115,6 +1116,7 @@ function lobbyCtx() {
 function refreshLobby() {
   const root = $('#view > .view[data-view="lobby"]');
   if (!root) return;
+  if (buyDue(save)) lobbyCtx().buy();   // (the 거래소's listings are read before their line has its turn; newcomers only)
   LB.refreshLobby(root, app, lobbyCtx());
 }
 
@@ -1175,7 +1177,7 @@ const lobbyView = {
     root.classList.add('lob-view');
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
-    try { if (look(save, app.now(), lobbyCtx())) commit(); } catch (err) { console.error('[shell] next', err); }   // the 다음 line has its turn (newcomers only)
+    try { if (buyDue(save)) lobbyCtx().buy(); if (look(save, app.now(), lobbyCtx())) commit(); } catch (err) { console.error('[shell] next', err); }   // the 다음 line has its turn (newcomers only)
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     paintLobbyOnline();
     try { worldStop(); } catch (err) { /* ignore */ }

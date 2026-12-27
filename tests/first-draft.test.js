@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../game/logic.js';
-import { COACH_BY_ITSELF } from '../game/coach.js';
+import { COACH_BY_ITSELF, COACH_STEPS } from '../game/coach.js';
 import { firstEver } from '../game/draft.js';
 
 let n = 0, bad = 0;
@@ -28,6 +28,11 @@ test('the tutorial does not start by itself, in both places; one switch brings i
   assert.match(src('live.js'), /if \(COACH_BY_ITSELF\) \{[^\n]*app\.startCoach\(\)/);
   assert.match(src('app.js'), /set-tutorial/);
   assert.match(src('lab.js'), /modal: 'tutorial'/);
+});
+
+test('the tutorial of 설정 does not stop for ever at the team of the 경기장: nobody can choose there any more, so it goes on with 다음', () => {
+  const s = COACH_STEPS.find((x) => x.id === 'pickxi');
+  assert.equal(s.next, '다음'); assert.equal(typeof s.done, 'undefined'); assert.equal(typeof s.gone, 'function');
 });
 
 console.log(`\nfirst-draft.test: ${n}/${n + bad} passed`);

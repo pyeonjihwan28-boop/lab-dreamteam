@@ -1,7 +1,8 @@
 // next-line.js - the lobby's "다음" line for somebody new (the owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처음오는 사람들이 게임 기능을 효율적으로
 // 이해하면", 2026-12-27): one thing of the game he has not done yet, with its reason, in the place of the five leagues above 플레이; a press goes there.
 // No DOM here. A line is gone for good once the thing is done or was opened, or when he has walked past it twice; there is never more than one, it closes by
-// itself and it says nothing of what waits or is lost. After FEW_DRAFTS teams, or when all is known, the lobby is as it always was.
+// itself and it says nothing of what waits or is lost. When nothing else is left, the 평점 he works for (90) stands there until it is reached: the line is never used up
+// before that (on the third day it said nothing, one point short of the goal). After FEW_DRAFTS teams, or once that is reached, the lobby is as it always was.
 // What was opened or passed stands in save.tips { at, n, seen }; a save that never had a line has no such field. A new thing of the game = one more row in STEPS.
 
 import * as L from './logic.js';
@@ -38,37 +39,43 @@ export const STEPS = Object.freeze([
   } },
   { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: {} } } : null; } },
   { id: 'cup', known: (s) => stat(s, 'cp') > 0, make: (s, now) => stepOf(s, now, 'cup') },
-  { id: 'practice', known: () => false, make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
+  // (whoever has played 바로 한 경기 to its end has had the ball under his own fingers: x.hand)
+  { id: 'practice', known: (s, x) => !!(x && x.hand && x.hand()), make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
   // (난이도 and its 티켓 stand on every ground's card: told once, when a win on 보통 is within reach)
   { id: 'level', known: (s) => Object.keys((s.settings && s.settings.lv) || {}).length > 0, make: (s, now) => stepOf(s, now, 'level') },
   { id: 'day', known: (s) => !!(s.day && s.day.met), make: (s, now, x) => (laterDay(s, now) && !s.current && !(x.news && x.news()) && dayStatus(s, new Date(now).getTime()).state === 'new' ? { title: '오늘의 드래프트', why: '모두 같은 카드로', action: { label: '오늘의 드래프트', view: 'day', params: {} } } : null) },
   { id: 'away', known: (s) => !!(s.away && s.away.out && s.away.out.length), make: (s, now, x) => (laterDay(s, now) && !(x.news && x.news()) && x.away && x.away() ? { title: '한 판', why: '다른 사람의 팀과 직접', action: { label: '한 판', view: 'day', params: { mode: 'away', down: true } } } : null) },
   { id: 'card', known: (s) => count(s.metrics, 'enhTries') > 0, make: (s, now) => stepOf(s, now, 'card') },
-  { id: 'lab', known: () => false, make: (s) => (stat(s, 'p') ? { title: '더 궁금하면 랩', why: '무엇이든 물어보세요', action: { label: '랩', lab: true } } : null) },
+  // (the last word waits for the ones before it that need a second match or a second day)
+  { id: 'lab', known: () => false, make: (s) => (stat(s, 'p') > 1 && did(s, 'day') ? { title: '더 궁금하면 랩', why: '무엇이든 물어보세요', action: { label: '랩', lab: true } } : null) },
 ]);
 const IDS = STEPS.map((x) => x.id);
 
 export const isNew = (save) => count(save && save.stats, 'drafts') <= FEW_DRAFTS && stat(save || {}, 'p') <= FEW_MATCHES;
 const tipsOf = (save) => L.cleanTips(save.tips) || { at: '', n: 0, seen: [] };
+const did = (s, id) => tipsOf(s).seen.includes(id) || STEPS.find((r) => r.id === id).known(s);
+/** May the 거래소's line come up soon? Then its listings are looked at once (app.js; trade.js bestBuy), so that it stands there without his having been in the 거래소. */
+export const buyDue = (save) => !!save && isNew(save) && !!save.bestXI && stat(save, 'p') > 0 && !did(save, 'buy');
 
-/** The line for now: { id, title, why, action } or null (then the lobby is as it always was). What stands there stays until it is done, opened or passed. */
+/** The line for now: { id, title, why, action } or null (then the lobby is as it always was). What stands there stays until it is done, opened or passed; back: the goal, once more. */
 export function nextLine(save, now, x = {}) {
   if (!save || !isNew(save)) return null;
   // (no 드래프트 티켓: the words under 플레이 say where the next one comes from, and that is the one thing to do)
   if (!save.current && !save.lastResult && !TK.canDraft(save)) return null;
   const { at, seen } = tipsOf(save);
-  for (const id of [at, ...IDS]) {
+  const of = (id) => {
     const s = STEPS.find((r) => r.id === id);
-    if (!s || seen.includes(id)) continue;
-    try { if (s.known(save)) continue; const m = s.make(save, now, x); if (m) return { ...m, id }; } catch (err) { /* not this one */ }
-  }
-  return null;
+    try { const m = s && !s.known(save, x) ? s.make(save, now, x) : null; return m && { ...m, id }; } catch (err) { return null; /* not this one */ }
+  };
+  for (const id of [at, ...IDS]) { const m = seen.includes(id) ? null : of(id); if (m) return m; }
+  const goal = of('goal');
+  return goal && { ...goal, back: true };
 }
 
 /** The lobby has come up. True when the save changed (to be written). The first line of all waits as long as it takes and is not counted. */
 export function look(save, now, x = {}) {
   const line = nextLine(save, now, x);
-  if (!line || line.id === 'first') return false;
+  if (!line || line.id === 'first' || line.back) return false;
   const t = tipsOf(save);
   if (line.id !== t.at) { save.tips = { ...t, at: line.id, n: 1 }; return true; }
   if (t.n < LOOKS) { save.tips = { ...t, n: t.n + 1 }; return true; }

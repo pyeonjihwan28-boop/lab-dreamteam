@@ -304,6 +304,23 @@ async def _(p):
     await p.wait(1500)
 
 
+# somebody new with the line "다음" (next-line.js): 보상, 미션, the packs, the line and 플레이 can all be pressed, on the lowest phones too
+# (2026-12-27: 플레이 lay on the others at 390x664). --only lobby-next --sizes 320x640,360x640,390x664,412x732,390x844
+@state("lobby-next", change="""(s) => { s.current = null; s.lastResult = null; s.stats.drafts = 2; s.league.stat.p = 1; s.tips = { at: 'practice', n: 1, seen: [] }; return s; }""")
+async def _(p):
+    await p.wait(1500)
+    await p.seen("#lob-track.is-next")
+    free = """(l) => l.filter((q) => { const e = document.querySelector(q), r = e.getBoundingClientRect();
+      return [[.5, .5], [.1, .15], [.9, .85]].some(([a, b]) => { const h = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b); return !h || !(h === e || e.contains(h)); }); })"""
+    bad = await p.js(free, ["#tile-rewards", "#tile-missions", "#lob-track", "#btn-start"])
+    # (the packs' row may begin behind 플레이 there, as it does without the line: a finger's push brings it up)
+    await p.down(3)
+    bad += await p.js(free, ["#lob-slots", "#lob-track", "#btn-start"])
+    await p.down(-3)
+    if bad:
+        raise RuntimeError("cannot be pressed: " + ", ".join(bad))
+
+
 @state("lobby-end")
 async def _(p):
     await p.wait(1000)

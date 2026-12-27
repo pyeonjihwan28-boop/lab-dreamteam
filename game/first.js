@@ -33,6 +33,9 @@ export function noteOffer(win, how) { try { const s = win.localStorage; if (s.ge
 /** Is 바로 한 경기 still to be offered to somebody who has seen the intro? Never to a save from before the offer: it has no mark. */
 export function offerDue(save, storage) { try { return firstOpen(save) && !!storage && storage.getItem(OFFER_KEY) === 'open'; } catch { return false; } }
 
+/** Has this browser seen the end of it? Then the ball has been under his own fingers. */
+export function handDone(storage) { try { return !!storage && storage.getItem(OFFER_KEY) === 'done'; } catch { return false; } }
+
 /** The match has run its course at the frame f: his goal has been told to its end, or it came early and enough has been played since. */
 export function firstDone(f) {
   const mine = f.goals.filter((g) => g.side === 0).length, last = f.goals[f.goals.length - 1];

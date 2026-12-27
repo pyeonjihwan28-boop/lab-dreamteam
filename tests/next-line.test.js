@@ -6,7 +6,7 @@ import * as G from '../game/league.js';
 import * as TK from '../game/tickets.js';
 import { lobbyHTML } from '../game/lobby.js';
 import { buildDB } from '../game/data.js';
-import { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, isNew, look, nextLine, opened } from '../game/next-line.js';
+import { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, buyDue, isNew, look, nextLine, opened } from '../game/next-line.js';
 import { mulberry32 } from '../game/data.js';
 
 let n = 0, bad = 0;
@@ -39,24 +39,42 @@ test('the way through the first days, each thing only until it is done, opened o
   assert.equal(id(s, NOW, { buy }), 'buy'); assert.equal(nextLine(s, NOW, { buy }).title, '거래소의 천서준 88'); assert.equal(nextLine(s, NOW, { buy }).why, '김현빈 85 대신');
   assert.notEqual(id(s, NOW, { buy: () => null }), 'buy', 'no listing for him: no word of it');
   opened(s, 'buy');
+  s.league.stat.p = 2;
   const seen = [];
-  for (let i = 0; i < 20; i++) { const l = nextLine(s, DAY2); if (!l) break; assert.ok(!seen.includes(l.id), l.id); seen.push(l.id); assert.ok(l.title && l.why && l.action, l.id); if (!opened(s, l.id)) break; }
+  for (let i = 0; i < 20; i++) { const l = nextLine(s, DAY2); if (!l || l.back) break; assert.ok(!seen.includes(l.id), l.id); seen.push(l.id); assert.ok(l.title && l.why && l.action, l.id); if (!opened(s, l.id)) break; }
   assert.equal(seen[seen.length - 1], 'lab', String(seen)); assert.ok(seen.includes('practice') && seen.includes('day'));
-  assert.equal(nextLine(s, DAY2), null, 'then the lobby is as it always was');
-  assert.equal(look(s, DAY2), false);
+  // the goal he works for is the resting word: it stands there until it is reached and is not counted, whatever was opened
+  const was = JSON.stringify(s.tips), r = nextLine(s, DAY2);
+  assert.equal(r.id, 'goal'); assert.equal(r.back, true);
+  for (let i = 0; i < 5; i++) assert.equal(look(s, DAY2), false);
+  assert.equal(opened(s, 'goal'), false); assert.equal(JSON.stringify(s.tips), was); assert.equal(id(s, DAY2), 'goal');
+});
+
+test('the last word waits for a second match and a second day; 직접 조작 연습 is nothing new to whoever has played 바로 한 경기', () => {
+  const s = L.newSave(); draft(s); s.league.stat.p = 1; s.tips = { at: '', n: 0, seen: ['goal', 'buy'] };
+  assert.equal(id(s, DAY2), 'practice'); assert.notEqual(id(s, DAY2, { hand: () => true }), 'practice'); assert.equal(id(s, DAY2, { hand: () => false }), 'practice');
+  s.tips.seen.push('practice', 'day', 'card'); assert.equal(nextLine(s, DAY2).back, true, 'one match only: 랩 waits, the goal stands there');
+  s.league.stat.p = 2; s.tips.seen.push('cup'); assert.equal(id(s, DAY2), 'lab');
+  s.tips.seen = s.tips.seen.filter((x) => x !== 'day'); s.current = null; assert.notEqual(id(s, NOW), 'lab', 'the first day');
+});
+
+test('the listings of the 거래소 are asked for only while its line may still come, and never for whoever knows the game', () => {
+  const s = L.newSave(); assert.equal(buyDue(s), false); draft(s); assert.equal(buyDue(s), false); s.league.stat.p = 1; assert.equal(buyDue(s), true);
+  opened(s, 'buy'); assert.equal(buyDue(s), false);
+  for (const f of ['mid', 'late', 'pk']) assert.equal(buyDue(old(f)), false, f);
 });
 
 test('오늘의 드래프트 not on the first day', () => {
   const s = L.newSave(); draft(s); s.league.stat.p = 3; s.tips = { at: '', n: 0, seen: STEPS.map((x) => x.id).filter((x) => x !== 'day') };
-  assert.equal(id(s, NOW), null); assert.equal(id(s, DAY2), 'day');
-  s.day.met = 1; assert.equal(id(s, DAY2), null);
+  assert.equal(nextLine(s, NOW).back, true); assert.equal(id(s, DAY2), 'day');
+  s.day.met = 1; assert.equal(nextLine(s, DAY2).back, true);
 });
 
 test('whoever walks past a line sees the next one; what stands there does not change under his finger', () => {
   const s = L.newSave(); draft(s); s.league.stat.p = 1;
   for (let i = 0; i < LOOKS; i++) { assert.equal(look(s, NOW), true); assert.equal(id(s), 'goal'); }
   assert.equal(id(s, NOW, { buy }), 'goal');
-  look(s, NOW); assert.notEqual(id(s), 'goal'); const now = id(s);
+  look(s, NOW); const now = id(s); assert.equal(now, 'practice');
   assert.equal(id(s, NOW, { buy }), now, 'a listing that comes in meanwhile waits for its turn');
 });
 
@@ -78,21 +96,21 @@ test('never to a match without its 티켓, never to a place that is shut', () =>
   }
 });
 
-test('the new things have a line each: 보통 once it can be won, 한 판 from the second day on and only when somebody is there', () => {
+test('the new things have a line each (when nothing is left the 평점 stands there): 보통 once it can be won, 한 판 from the second day on and only when somebody is there', () => {
   const s = past(['level']), l = nextLine(s, NOW);
   assert.equal(l.id, 'level'); assert.equal(l.title, '난이도 보통 도전'); assert.equal(l.why, '이기면 상금 1.5배'); assert.equal(l.action.params.tab, 'stadium');
   const team = G.bestXITeam(s), def = G.stadiumList(s, true).find((x) => x.id === l.action.params.id); assert.ok(G.teamOdds(s, G.atLevel(def, 1), team).win >= 40);
-  assert.equal(id(past(['level'], 0)), null, 'nothing won yet: first that'); s.tk.n = 0; assert.equal(id(s), null); s.tk.n = 4;
-  L.setGroundLevel(s, def.id, 1); assert.equal(id(s), null, 'he has chosen one: he knows');
+  assert.equal(id(past(['level'], 0)), 'goal', 'nothing won yet: first that'); s.tk.n = 0; assert.equal(id(s), 'goal'); s.tk.n = 4;
+  L.setGroundLevel(s, def.id, 1); assert.equal(id(s), 'goal', 'he has chosen one: he knows');
   const a = past(['away']), there = { away: () => true };
-  assert.equal(id(a, NOW, there), null); assert.equal(id(a, DAY2), null); assert.equal(id(a, DAY2, { away: () => false }), null);
+  assert.equal(id(a, NOW, there), 'goal'); assert.equal(id(a, DAY2), 'goal'); assert.equal(id(a, DAY2, { away: () => false }), 'goal');
   assert.deepEqual([nextLine(a, DAY2, there).title, nextLine(a, DAY2, there).action], ['한 판', { label: '한 판', view: 'day', params: { mode: 'away', down: true } }]);
-  a.away.out.push({ u: 'x', d: 1 }); assert.equal(id(a, DAY2, there), null);
+  a.away.out.push({ u: 'x', d: 1 }); assert.equal(id(a, DAY2, there), 'goal');
 });
 
 test('one call for one thing: news on the 오늘의 드래프트 button, or no 드래프트 티켓 under 플레이, and the line is about something else', () => {
-  const s = past(['day', 'away', 'lab']), there = { away: () => true };
-  assert.equal(id(s, DAY2, there), 'day'); assert.equal(id(s, DAY2, { ...there, news: () => true }), 'lab');
+  const s = past(['day', 'away', 'card']), there = { away: () => true };
+  assert.equal(id(s, DAY2, there), 'day'); assert.equal(id(s, DAY2, { ...there, news: () => true }), 'card');
   s.tk.d = 0; s.stats.drafts = TK.T.free; s.tk.b = TK.T.tries; assert.equal(TK.canDraft(s), false); assert.equal(nextLine(s, DAY2, there), null);
   s.tk.d = 1; assert.equal(id(s, DAY2, there), 'day');
 });

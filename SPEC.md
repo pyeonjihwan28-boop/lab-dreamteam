@@ -3812,32 +3812,34 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
   `data.LABS` as its highest card (`data.js topCard(code)`: the highest OVR, of equals the first of `db.cards`), a card of the game as it is, the lab's name under it.
   The rule reads the data; no name stands in the code and nobody is called the head of a lab. One press on a card starts the draft (as many presses as before),
   고르지 않기 and X start it without one. The words promise only what the draw does ("★ 카드가 두 배로" = 1 / `DRAFT_STAR_K`); the card shown comes no
-  sooner than any other. Two rows of two, four in a row from 600 px and on a phone lying down; no scrolling at 320x640, 390x844, 844x390, 1440x900.
+  sooner than any other. Two rows of two, four in a row from 600 px and on a phone lying down; no scrolling at 375x553, 320x640, 360x640, 390x664, 390x844, 844x390, 1440x900.
 - The last choice ("지난번", focused) is `settings.favLab`; `migrate` keeps it (it was lost with every reload) and drops a code that is no lab.
 - When the 선호 연구실 comes in a spin, its emblem on the reel has a green ring (`.dr-reel.is-fav`). The small line `#dr-fav` under the cards is gone.
 - Tests: `tests/lab-pick.test.js`.
 - **A team that gets stronger says so** (`team-gain.js`: `lineup(save)`, `gain(before, after)`, `gainWith(save, id, stars)`, `gainWords`, `gainHTML`). The 베스트 VII sets itself
   (`syncBestXI`), so a new card used to change it in silence. Where cards come in, the line that said how many went into the 도감 now says
   "내 베스트 VII가 세졌어요 / 김태경 77 → 이백호 80 / 팀 86 → 87": the 승리 팩 (`shop.js winPackModal`), the shop's packs and 오늘의 스카우트 (`revealDialog`, once every card
-  lies open), and the band at the end of a draft (`draft.js bestXINoticeHTML`; the team before is remembered from the start of the draft, not over a reload). The two men are
+  lies open), and the band at the end of a draft (`draft.js bestXINoticeHTML`; the team before stands in `save.current.was`, `pack` / `unpack`, so that a draft that was loaded again knows it too). The two men are
   the greatest change ("외 1명" for more; a 티켓 of the same pack stands under it, on a phone lying down small beside it); the 평점 stands there only when it rose. Nothing stronger, no team yet, a line-up set by hand: the lines are as before. No dialog and no press more.
 - **What a card of the 거래소 is good for**: a listing that would play for me says so in the place of the line about copies (`trade.js meLine`, `.trd-sale-me.is-team`, also in the
   question before buying and in the message after it): "내 팀에서 · 김현빈 85 → 천서준 88", and "· 팀 88 → 89" only when the 평점 rises. It is asked with `gainWith`, the
   same rule that sets the 베스트 VII, for the rows that are drawn, and remembered while cards and team stay the same. Every other listing reads as before.
   Tests: `tests/team-gain.test.js` (for every card: what is said is what buying does).
 - **The first draft is free of the tutorial** (`coach.js COACH_BY_ITSELF = false`). The hands-on tutorial used to start by itself (the owner's wish of 2026-12-21); its card lay
-  over the pitch and the buttons of the first draft and led past "드림팀 완성". It stands in 설정, in the 우편함's 공지 and with 랩 as before; `COACH_BY_ITSELF = true` brings
+  over the pitch and the buttons of the first draft and led past "드림팀 완성". It stands in 설정, in the 우편함's 공지 and with 랩 as before (its step `pickxi` goes on with 다음: nobody can choose a team there since 2026-12-26, and it waited for ever); `COACH_BY_ITSELF = true` brings
   the old start back. In its place the draft says two things, each at the place where it is needed and never both at once (`draft.js firstEver`: not one card owned, no
   tutorial open): 스핀 glows until it is pressed, and beside 리롤 stands "숫자가 클수록 잘해요" until the first card is picked. Whoever owns a card never sees them.
-- 랩's speech bubble does not come up during a draft and on its result (`lab.js labSay`): it lay over the buttons.
+- 랩's speech bubble does not come up during a draft and on its result (`lab.js labSay`), nor in the shop: it lay over the buttons and the packs' names.
 - **다음, the lobby's line for somebody new** (`next-line.js`, tested in `tests/next-line.test.js`). In the place of the five leagues above 플레이 (`#lob-track.is-next`; on the low
-  upright phones, where the leagues are hidden, beside 플레이 as on a phone lying down: a row of its own lay over 보상, 미션 and the packs) stands one thing of the game he has not done yet, with its reason in one short line; a press goes
+  upright phones, where the leagues are hidden, left of 플레이 in the same row, as on a phone lying down, so that nothing above it is covered; `tests/screens.py` lobby-next) stands one thing of the game he has not done yet, with its reason in one short line; a press goes
   there. In this order: 첫 드림팀, the first match (ground and reason from `advice.js stepOf`), the first 승리 팩 once it is ready, the next goal of the 베스트 VII's 평점 up to 90,
   a listing of the 거래소 that would make his team stronger and that he can buy now (`trade.js bestBuy`; none, no word of it), the first tournament with a fair chance, a match by
-  hand, 난이도 보통 (once he has won, has a 보통 티켓 and a ground where its chance is fair; `advice.js level`), 오늘의 드래프트 from the second day on, a 한 판 (second day, once
-  somebody is there to be played; its rows are brought into the window), the first 강화, and at last "더 궁금하면 랩".
+  hand (not to whoever has played 바로 한 경기 to its end), 난이도 보통 (once he has won, has a 보통 티켓 and a ground where its chance is fair; `advice.js level`), 오늘의 드래프트 from the second day on,
+  a 한 판 (second day, once somebody is there to be played; its rows are brought into the window), the first 강화, and at last "더 궁금하면 랩" (after two matches, and once 오늘의 드래프트 was
+  shown). When nothing is left, the 평점 up to 90 stands there again until it is reached.
   - Never to a match without its 티켓, never to a ground that is shut. The line for the first team is not drawn: 플레이 says "첫 드림팀 뽑기" itself.
   - A line is gone for good once the thing is done, once it was opened, or after two visits of the lobby without a press (`LOOKS`); 첫 드림팀 alone waits as long as it takes. What
-    stands there does not change by itself. Rewards are not named, the 보상 button says them. No count of days, nothing that runs out.
+    stands there does not change by itself. The listings of the 거래소 are read once (again after ten minutes at the earliest) while its line may still come (`buyDue`, `trade.js glance`);
+    before that it came only to somebody who had been in the 거래소. Nobody else's lobby reads anything more. Rewards are not named, the 보상 button says them. No count of days, nothing that runs out.
   - Up to 8 teams and 30 matches (`FEW_DRAFTS`, `FEW_MATCHES`), or until all is known; then, and for every save that is past that, the lobby is as it always was.
   - It is kept in `save.tips` { at, n, seen } (`logic.cleanTips`), a field that only a save that had such a line has. A new thing of the game is one more row in `STEPS`.
