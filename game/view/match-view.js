@@ -91,7 +91,7 @@ export function createMatchView(box, options = {}) { return new MatchView(box, o
 class MatchView {
   constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null, man = 0, named = false } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
-    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.man = man; this.named = named; this.roof = 0; this.roofed = '';
+    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.least = man; this.named = named; this.roof = 0; this.roofed = '';
     this.teams = null; this.f = null; this.cues = []; this.noises = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
     this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
@@ -167,7 +167,7 @@ class MatchView {
     if (!this.ctx || !W || !H) return;
     this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr);
     this.words.clear();
-    this.k0 = Math.max(W / CAM.w, H / CAM.h, Math.max(this.man, MAN_PX[W >= ROOM ? 1 : 0]) / MAN);
+    this.k0 = Math.max(W / CAM.w, H / CAM.h, Math.max(this.least, MAN_PX[W >= ROOM ? 1 : 0]) / MAN);
     this.scenery.fit(this.k0 * dpr, dpr);
     if (this.f) { this.look(this.f, this.t); this.paint(); }
   }
