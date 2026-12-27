@@ -3456,6 +3456,13 @@ dialog.dlg:has(> .dlg-body > .dr-lpick) { width: min(720px, calc(100% - 32px)); 
   .dlg:has(> .dlg-body > .dr-lpick) .dlg-en { display: none; }
   .dlg:has(> .dlg-body > .dr-lpick) .dlg-x { margin-left: auto; }
 }
+@media (max-width: 599.98px) and (max-height: 679px) { .dr-lpick { --lc: min(104px, 30vw); } }   /* a phone with the browser's bars open: still without scrolling */
+@media (max-width: 599.98px) and (max-height: 599px) {
+  .dr-lpick { --lc: 84px; }
+  .dr-lpick-t { margin-bottom: 8px; }
+  .dr-lopts { gap: 8px; }
+  .dr-lopt { padding: 6px 2px 5px; gap: 4px; }
+}
 @media (min-width: 600px) {
   .dr-lpick { --lc: 150px; }
   .dr-lopts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -7410,11 +7417,23 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-track { display: none; }
   .lob-go { grid-template-rows: max(60px, 60 * var(--k)); }
   .lob-go:has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) auto; }
-  /* the 다음 line has its own row there, under 플레이 */
-  .lob-track.is-next { display: grid; order: 1; --nx-h: 44px; }
-  .lob-go:has(.is-next) { grid-template-rows: max(60px, 60 * var(--k)) 44px; }
-  .lob-go:has(.is-next):has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) 44px auto; }
-  .lob-sub { order: 2; }
+  /* the 다음 line stands beside 플레이 there, as on a phone lying down: the row grows no higher, so 보상, 미션 and the packs stay free above it */
+  .lob-track.is-next { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; padding: 0 6px 0 8px; }
+  .lob-track.is-next > svg { display: none; }
+  .lob-nx-k { padding: 3px 7px; }
+  .lob-nx-tx b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; letter-spacing: -.03em; white-space: normal; word-break: keep-all; }
+  .lob-nx-tx small { letter-spacing: -.04em; }
+  .lob-go:has(.is-next) { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); }
+  .lob-go:has(.is-next) .lob-sub { grid-column: 1 / 3; }
+  .lob-go:has(.is-next) .lob-play { padding: 0 8px; }
+}
+@media (max-width: 599px) and (min-height: 520px) and (max-height: 779px) { .lob-go:has(.is-next) .lob-play-ic { display: none; } }   /* the words need its room */
+@media (max-width: 379px) and (min-height: 520px) and (max-height: 779px) {
+  .lob-go:has(.is-next) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .lob-go:has(.is-next) .lob-play-tx small { font-size: 13px; letter-spacing: -.06em; }
+  .lob-track.is-next { gap: 5px; padding: 0 4px 0 6px; }
+  .lob-nx-k { padding: 3px 5px; }
+  .lob-nx-tx small { letter-spacing: -.06em; }
 }
 /* ... then every row is a little lower */
 @media (max-width: 899px) and (min-height: 520px) and (max-height: 719px) {
@@ -9947,7 +9966,7 @@ const A = __req("./art.js");
 const C = __req("./components.js");
 const { warmMen, watchMen } = __req("./card-men.js");
 const LB = __req("./lobby.js");
-const { look } = __req("./next-line.js");
+const { buyDue, look } = __req("./next-line.js");
 const { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } = __req("./ui.js");
 const { syncSeason, seasonEndText } = __req("./league.js");
 const { startPresence } = __req("./presence.js");
@@ -9960,7 +9979,7 @@ const { openTutorial, tutorialDue } = __req("./tutorial.js");
 const { mountLab, openLab, labOpen } = __req("./lab.js");
 const { mountWorld } = __req("./world.js");
 const { playIntro, introDue } = __req("./intro.js");
-const { noteOffer, offerDue } = __req("./first.js");
+const { handDone, noteOffer, offerDue } = __req("./first.js");
 const { COACH_BY_ITSELF, startCoach, resumeCoach, coachActive } = __req("./coach.js");
 const { startHub } = __req("./hub.js");
 const { liveView, startLive, askLeave, callBusy } = __req("./live.js");
@@ -11013,6 +11032,7 @@ function lobbyCtx() {
   return {
     tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
     buy: () => (mods.trade && typeof mods.trade.bestBuy === 'function' ? mods.trade.bestBuy(app) : null), // for the 다음 line (next-line.js)
+    hand: () => handDone(safe(() => window.localStorage, null)),
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');
@@ -11024,6 +11044,7 @@ function lobbyCtx() {
 function refreshLobby() {
   const root = $('#view > .view[data-view="lobby"]');
   if (!root) return;
+  if (buyDue(save)) lobbyCtx().buy();   // (the 거래소's listings are read before their line has its turn; newcomers only)
   LB.refreshLobby(root, app, lobbyCtx());
 }
 
@@ -11084,7 +11105,7 @@ const lobbyView = {
     root.classList.add('lob-view');
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
-    try { if (look(save, app.now(), lobbyCtx())) commit(); } catch (err) { console.error('[shell] next', err); }   // the 다음 line has its turn (newcomers only)
+    try { if (buyDue(save)) lobbyCtx().buy(); if (look(save, app.now(), lobbyCtx())) commit(); } catch (err) { console.error('[shell] next', err); }   // the 다음 line has its turn (newcomers only)
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     paintLobbyOnline();
     try { worldStop(); } catch (err) { /* ignore */ }
@@ -15368,6 +15389,11 @@ function migrateCurrent(rc) {
     spins: int(get(rc, 'spins'), 0, 0, MAX),
   };
   { let fav = null; try { fav = get(rc, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) cur.fav = fav; }
+  // the 베스트 VII before this draft (team-gain.js pack); a draft of an older build has none
+  attempt(() => {
+    const w = get(rc, 'was'), men = isObj(w) && Array.isArray(w.men) ? w.men : [], f = formationOf(isObj(w) ? w.formation : null);
+    if (f && men.length === 7 && men.every((m) => Array.isArray(m) && cardOf(m[0]))) cur.was = { formation: f, rating: int(w.rating, 0, 0, 200), men: men.map((m) => [m[0], int(m[1], 0, 0, 200)]) };
+  });
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).
@@ -37527,6 +37553,13 @@ function lineup(save) {
   return men.every(Boolean) ? { formation: v.formation, men, rating: v.stats.rating } : null;
 }
 
+/** A lineup() in few words for save.current.was (logic.js migrateCurrent cleans it), so that a draft that is loaded again in the middle still knows the team before it; and back. */
+const pack = (v) => (v ? { formation: v.formation, rating: v.rating, men: v.men.map((m) => [m.id, m.ovr]) } : null);
+function unpack(w) {
+  const men = w ? w.men.map(([id, ovr]) => { const c = cardOf(id); return c && { id, name: c.name, pos: c.pos, ovr }; }) : [];
+  return men.length && men.every(Boolean) ? { formation: w.formation, men, rating: w.rating } : null;
+}
+
 /** Those of `a` that `b` does not have, a card counted as often as it stands there; the strongest first. */
 function without(a, b) {
   const left = b.map((m) => m.id);
@@ -37575,7 +37608,7 @@ function gainHTML(g) {
   return `<p class="tg" role="status"><small>내 베스트 VII가 세졌어요</small><span>${esc(w.men)}</span>${w.team ? `<span>${esc(w.team)}</span>` : ''}</p>`;
 }
 
-return { lineup, gain, gainWith, gainWords, gainHTML };
+return { lineup, pack, unpack, gain, gainWith, gainWords, gainHTML };
 });
 
 // ---- ./goal-rules.js ----
@@ -38124,7 +38157,8 @@ __def("./next-line.js", function () {
 // next-line.js - the lobby's "다음" line for somebody new (the owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처음오는 사람들이 게임 기능을 효율적으로
 // 이해하면", 2026-12-27): one thing of the game he has not done yet, with its reason, in the place of the five leagues above 플레이; a press goes there.
 // No DOM here. A line is gone for good once the thing is done or was opened, or when he has walked past it twice; there is never more than one, it closes by
-// itself and it says nothing of what waits or is lost. After FEW_DRAFTS teams, or when all is known, the lobby is as it always was.
+// itself and it says nothing of what waits or is lost. When nothing else is left, the 평점 he works for (90) stands there until it is reached: the line is never used up
+// before that (on the third day it said nothing, one point short of the goal). After FEW_DRAFTS teams, or once that is reached, the lobby is as it always was.
 // What was opened or passed stands in save.tips { at, n, seen }; a save that never had a line has no such field. A new thing of the game = one more row in STEPS.
 
 const L = __req("./logic.js");
@@ -38157,32 +38191,38 @@ const STEPS = Object.freeze([
   } },
   { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: {} } } : null; } },
   { id: 'cup', known: (s) => stat(s, 'cp') > 0, make: (s, now) => stepOf(s, now, 'cup') },
-  { id: 'practice', known: () => false, make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
+  // (whoever has played 바로 한 경기 to its end has had the ball under his own fingers: x.hand)
+  { id: 'practice', known: (s, x) => !!(x && x.hand && x.hand()), make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
   { id: 'day', known: (s) => !!(s.day && s.day.met), make: (s, now) => (laterDay(s, now) && !s.current && dayStatus(s, new Date(now).getTime()).state === 'new' ? { title: '오늘의 드래프트', why: '모두 같은 카드로', action: { label: '오늘의 드래프트', view: 'day', params: {} } } : null) },
   { id: 'card', known: (s) => count(s.metrics, 'enhTries') > 0, make: (s, now) => stepOf(s, now, 'card') },
-  { id: 'lab', known: () => false, make: (s) => (stat(s, 'p') ? { title: '더 궁금하면 랩', why: '무엇이든 물어보세요', action: { label: '랩', lab: true } } : null) },
+  // (the last word waits for the ones before it that need a second match or a second day)
+  { id: 'lab', known: () => false, make: (s) => (stat(s, 'p') > 1 && did(s, 'day') ? { title: '더 궁금하면 랩', why: '무엇이든 물어보세요', action: { label: '랩', lab: true } } : null) },
 ]);
 const IDS = STEPS.map((x) => x.id);
 
 const isNew = (save) => count(save && save.stats, 'drafts') <= FEW_DRAFTS && stat(save || {}, 'p') <= FEW_MATCHES;
 const tipsOf = (save) => L.cleanTips(save.tips) || { at: '', n: 0, seen: [] };
+const did = (s, id) => tipsOf(s).seen.includes(id) || STEPS.find((r) => r.id === id).known(s);
+/** May the 거래소's line come up soon? Then its listings are looked at once (app.js; trade.js bestBuy), so that it stands there without his having been in the 거래소. */
+const buyDue = (save) => !!save && isNew(save) && !!save.bestXI && stat(save, 'p') > 0 && !did(save, 'buy');
 
-/** The line for now: { id, title, why, action } or null (then the lobby is as it always was). What stands there stays until it is done, opened or passed. */
+/** The line for now: { id, title, why, action } or null (then the lobby is as it always was). What stands there stays until it is done, opened or passed; back: the goal, once more. */
 function nextLine(save, now, x = {}) {
   if (!save || !isNew(save)) return null;
   const { at, seen } = tipsOf(save);
-  for (const id of [at, ...IDS]) {
+  const of = (id) => {
     const s = STEPS.find((r) => r.id === id);
-    if (!s || seen.includes(id)) continue;
-    try { if (s.known(save)) continue; const m = s.make(save, now, x); if (m) return { ...m, id }; } catch (err) { /* not this one */ }
-  }
-  return null;
+    try { const m = s && !s.known(save, x) ? s.make(save, now, x) : null; return m && { ...m, id }; } catch (err) { return null; /* not this one */ }
+  };
+  for (const id of [at, ...IDS]) { const m = seen.includes(id) ? null : of(id); if (m) return m; }
+  const goal = of('goal');
+  return goal && { ...goal, back: true };
 }
 
 /** The lobby has come up. True when the save changed (to be written). The first line of all waits as long as it takes and is not counted. */
 function look(save, now, x = {}) {
   const line = nextLine(save, now, x);
-  if (!line || line.id === 'first') return false;
+  if (!line || line.id === 'first' || line.back) return false;
   const t = tipsOf(save);
   if (line.id !== t.at) { save.tips = { ...t, at: line.id, n: 1 }; return true; }
   if (t.n < LOOKS) { save.tips = { ...t, n: t.n + 1 }; return true; }
@@ -38201,7 +38241,7 @@ function pass(save, id) {
   return true;
 }
 
-return { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, isNew, nextLine, look, opened };
+return { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, isNew, buyDue, nextLine, look, opened };
 });
 
 // ---- ./advice.js ----
@@ -38892,7 +38932,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '0b7fb6488610';
+const VERSION = '721820c4e9a2';
 
 return { VERSION };
 });
@@ -39533,7 +39573,7 @@ function setOpen(on) {
 /**
  * 말풍선 (the user's "랩이 가끔씩 말풍선으로 말하게", 2026-12-21): now and then a short line comes up over 랩's button -
  * a tip, or a word on how the player's own game stands - stays LAB_SAY_SHOW_MS and goes. A press on it opens 랩
- * with the question that belongs to it. Not while 랩 is open, not in a draft (it lay over the buttons of the result), not in a hand-played match or the tutorial (the
+ * with the question that belongs to it. Not while 랩 is open, not in a draft (it lay over the buttons of the result) nor in the shop (over the packs' names), not in a hand-played match or the tutorial (the
  * button is away there), not in the play-through tests. q = the question a press asks.
  */
 const LAB_SAY_SHOW_MS = 7000;
@@ -39583,7 +39623,7 @@ function labSay(line) {
   if (!b || M.open || !line || !line.t) return false;
   try {
     const view = document.body.getAttribute('data-view');
-    if (view === 'live' || view === 'draft' || document.getElementById('coach') || document.querySelector('dialog[open]')) return false;
+    if (view === 'live' || view === 'draft' || view === 'shop' || document.getElementById('coach') || document.querySelector('dialog[open]')) return false;
   } catch { return false; }
   M.sayQ = line.q || '';
   b.querySelector('span').textContent = line.t;
@@ -49981,6 +50021,9 @@ function noteOffer(win, how) { try { const s = win.localStorage; if (s.getItem(O
 /** Is 바로 한 경기 still to be offered to somebody who has seen the intro? Never to a save from before the offer: it has no mark. */
 function offerDue(save, storage) { try { return firstOpen(save) && !!storage && storage.getItem(OFFER_KEY) === 'open'; } catch { return false; } }
 
+/** Has this browser seen the end of it? Then the ball has been under his own fingers. */
+function handDone(storage) { try { return !!storage && storage.getItem(OFFER_KEY) === 'done'; } catch { return false; } }
+
 /** The match has run its course at the frame f: his goal has been told to its end, or it came early and enough has been played since. */
 function firstDone(f) {
   const mine = f.goals.filter((g) => g.side === 0).length, last = f.goals[f.goals.length - 1];
@@ -50097,7 +50140,7 @@ function endHTML(score, goals, men, best) {
     <div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="first-draft" id="lv-first-go">내 팀 뽑기</button><button type="button" class="btn btn-ghost" data-act="first-again">한 번 더 뛰기</button></div>`;
 }
 
-return { FIRST_S, FIRST_LEVEL, FIRST_REST, FIRST_LEAST, FIRST_MORE, AGAINST_S, firstOpen, OFFER_KEY, noteOffer, offerDue, firstDone, firstMatch, NEAR_GOAL, PRESSED, WORD_MS, LEARNT, wordFor, sayOf, Guide, endWords, endHTML };
+return { FIRST_S, FIRST_LEVEL, FIRST_REST, FIRST_LEAST, FIRST_MORE, AGAINST_S, firstOpen, OFFER_KEY, noteOffer, offerDue, handDone, firstDone, firstMatch, NEAR_GOAL, PRESSED, WORD_MS, LEARNT, wordFor, sayOf, Guide, endWords, endHTML };
 });
 
 // ---- ./coach.js ----
@@ -50226,8 +50269,9 @@ const COACH_STEPS = Object.freeze([
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
     text: '경기장은 베스트 VII로 출전 · 하루 50경기 · 온라인 대전은 횟수 제한 없음',
-    target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
-    done: () => !!q('.st-team.is-bx') || inMatch(),
+    // (nobody chooses here since 2026-12-26: the draft's own button brings its team along, and the step waited for ever for the other one)
+    target: '.st-team', dim: true, tag: '출전할 팀',
+    next: '다음', gone: () => inMatch(),
   },
   {
     id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전 누르기',
@@ -55998,7 +56042,7 @@ const G = __req("./league.js");
 const { playWalkout, rollPick, warmWalkout } = __req("./walkout.js");
 const { createReel } = __req("./view/reel.js");
 const { calmHands } = __req("./ui.js");
-const { gain, gainWords, lineup } = __req("./team-gain.js");
+const { gain, gainWords, lineup, pack, unpack } = __req("./team-gain.js");
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -56248,7 +56292,6 @@ const firstEver = (save, coach = false) => !coach && L.ownedCount(save) === 0;
 /* ---------- view object ---------- */
 
 let live = null; // the DraftScreen currently mounted
-let teamWas = null; // the 베스트 VII before this draft (team-gain.js lineup); not kept over a reload: then the end says what it always said
 
 const draftView = {
   id: 'draft',
@@ -57396,7 +57439,7 @@ class DraftScreen {
     const slots = cur.slots.slice();
     const result = r.complete ? L.finishDraft(save, app.now()) : null;
     app.commit();
-    if (result) { this.better = gain(teamWas, lineup(app.save)); teamWas = null; }
+    if (result) this.better = gain(unpack(cur.was), lineup(app.save));
     this.sel = null;
     this.busy = 'place';
     this.revealed = false;
@@ -58063,9 +58106,10 @@ function startWith(app, fid, fav = null) {
     // (inside a 드래프트 대회 the 선호 연구실 is the run's)
     const run = G.draftCup(save);
     if (run && !run.done && run.fav) fav = run.fav;
-    teamWas = lineup(save);
+    const was = pack(lineup(save));
     if (save.lastResult) L.clearResult(save);
     L.startDraft(save, fid, undefined, { fav });
+    if (was && save.current) save.current.was = was;   // the 베스트 VII before this draft: its end says what became of it
     if (fav && save.settings) save.settings.favLab = fav;
     if (!save.current) throw new Error('startDraft did not start a draft');
     if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'formation', fid)) {
@@ -66557,16 +66601,31 @@ const tradeView = {
 // the lobby tile and the background sync
 // ---------------------------------------------------------------------------
 
-/** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
+const GLANCE_MS = 600000;
+let glanced = { t: 0, open: null };
+/** The listings for somebody who has not been in the 거래소 since the page opened: one read (answered: the lobby is drawn again), asked again after GLANCE_MS at the earliest. */
+function glance(app) {
+  const now = Date.now();
+  if (now - glanced.t > GLANCE_MS) {
+    glanced = { t: now, open: glanced.open };
+    (async () => {
+      const c = S.cloud || await cloudOf(app), r = c ? await netFor(app, c).listOpen() : null;
+      if (r && r.ok && !r.fromCache && Array.isArray(r.offers)) { glanced.open = r.offers; refreshTile(app); }
+    })().catch((err) => console.error('[trade] glance', err));
+  }
+  return glanced.open;
+}
 /** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
 function bestBuy(app) {
-  if (S.phase !== 'online' || !S.sure) return null;
-  const now = Date.now(), rows = S.open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
+  const open = S.phase !== 'online' ? null : S.sure ? S.open : glance(app);
+  if (!open) return null;
+  const now = Date.now(), rows = open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
   const by = (r) => (r.better.to - r.better.from) * 100 + r.better.in.ovr - r.better.out.ovr, price = (r) => Number(r.o.want.coins) || 0;
   const best = rows.sort((a, b) => by(b) - by(a) || price(a) - price(b))[0];
   return best ? { name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
 }
 
+/** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
 function tradeTile(app) {
   // the store may have come since the phase was set (bootTrade looks for it)
   const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase === 'none' ? 'idle' : S.phase;
