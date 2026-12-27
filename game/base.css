@@ -533,6 +533,20 @@ claude-header.is-tighter .hdr-name { display: none; }
 .switch > span { font-weight: 800; }
 
 /* segmented group: labels with radios, or buttons with aria-pressed / aria-selected / .is-on */
+/* 티켓 (ticket-view.js): the four kinds in one line, and a hand full of them */
+.tk-line { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: calc(14px * var(--fz)); font-weight: 700; line-height: 1.5; }
+.tk-one { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--ink); }
+.tk-one .icon { flex: none; color: var(--muted); }
+.tk-one b { color: var(--green); font-weight: 900; }
+.tk-one.is-out b { color: var(--danger); }
+@media (max-width: 599px) { .tk-line { gap: 2px 7px; } }
+@media (max-width: 379px) { .tk-line { font-size: calc(13px * var(--fz)); gap: 2px 8px; } .tk-line .icon { display: none; } }
+.tk-row { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; }
+.tk-row.is-mid { display: flex; justify-content: center; }
+.mt-day-tk { display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--green); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
+.tk-got { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tk-got .icon { flex: none; color: var(--green); }
+
 .seg {
   display: inline-flex;
   flex-wrap: wrap;

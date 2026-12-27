@@ -25,6 +25,7 @@
 // 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
 // an older save's `exch` key is dropped by migrate.
 
+import * as TK from './tickets.js'; // 쉬움 / 보통 / 어려움 / 드래프트 티켓 (no DOM, no imports)
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LABS, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
 import { VOLUMES, VOLUME_MID } from './snd/volumes.js'; // how loud: the four volumes (no DOM, no imports)
@@ -237,6 +238,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     social: newSocial(),  // 계정: { name, friends: [{ id, name, at }] }, see "계정" below
     goals: newGoals(),    // 감독 수첩 and 이번 주 도전 (goal-data.js): wins per lab and formation, stamps, matches by hand, the week's set
     day: newDay(),        // 오늘의 드래프트 (day-data.js): the draft under way, the last finished days
+    tk: TK.fresh(TK.T.start, now), // 티켓 (tickets.js)
   };
 }
 
@@ -338,6 +340,7 @@ function readNote(raw) {
   }
   return null;
 }
+const isTickets = (t) => isObj(t) && Number.isFinite(t.day);
 /** Writes the note when it says something else than before (after everything that moves the 트로피, after every claim, and on loading). */
 export function writeNote(save) {
   if (RANK_BASIS < 22) return; // the first tables of the rule tests
@@ -346,8 +349,8 @@ export function writeNote(save) {
   const best = int(get(get(g, 'sn'), 'best'), 0, 0, SEASON.ranks.length);
   const bits = NOTE_GOALS.reduce((n, id, i) => n + (claimed.includes(id) ? 1 << i : 0), 0);
   const note = peak > 1 || int(get(g, 'tr'), 0, 0, MAX) > 0 || best || bits ? `ln22-l${lv}-p${peak}-s${best}-g${bits}` : '';
-  const want = [note, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak'))].filter(Boolean);
-  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || isGoalNote(id);
+  const want = [note, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak')), isTickets(save.tk) ? TK.noteOf(save) : ''].filter(Boolean);
+  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || isGoalNote(id) || TK.isNote(id);
   if (so.noticeSeen.filter(mine).join() !== want.join()) so.noticeSeen = [...so.noticeSeen.filter((id) => !mine(id)), ...want].slice(-NOTICES_SEEN_MAX);
 }
 
@@ -1990,9 +1993,10 @@ function statsOf(formationId, slotIds, ovrOf, cap) {
  * result.spinSpent = the coins this draft's spins cost (current.spinSpent), for the result screen;
  * coins / total stay the reward alone (the penalty bonus and stats.coinsEarned are computed from it).
  */
-export function finishDraft(save, now) {
+export function finishDraft(save, now, rng = Math.random) {
   const cur = save && save.current;
   if (!usable(cur) || !cur.slots.every((id) => cardOf(id))) return null;
+  const free = TK.freeDraft(save); // (asked before the team is counted)
   const at = toDate(now).getTime();
   const formation = cur.formation;
   const ids = cur.slots.slice();
@@ -2061,6 +2065,8 @@ export function finishDraft(save, now) {
   if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
   if (typeof cur.fav === 'string' && LAB[cur.fav]) result.fav = cur.fav;   // the 선호 연구실 of the draft (league.js startDraftCup)
+  const tickets = free ? null : TK.drafted(save, rng);
+  if (tickets) result.tickets = tickets;
   save.lastResult = result;
   save.current = null;
   return result;
@@ -2365,7 +2371,8 @@ export function buy(save, itemId, rng = Math.random, now) {
     track(save, 'sp', 1, now);
     notePack(save, item.pack); // playtest data (H6, H5)
     noteDay(save, now);
-    return { ok: true, pack, grade: item.pack };
+    const tickets = TK.roll(save, TK.T.shop, rng);   // (after the cards: their chances are what they were)
+    return { ok: true, pack, grade: item.pack, ...(tickets ? { tickets } : {}) };
   }
   return { ok: true };
 }
@@ -2460,8 +2467,9 @@ export function claimDaily(save, now) {
   if (!st.canClaim) return { ok: false, reward: 0, day: st.day, reason: '오늘은 이미 받았어요' };
   save.daily = { last: todayKey(now), streak: st.streak };
   earn(save, st.reward);
+  const tickets = TK.claimed(save, TK.T.attend[st.day], 'a', now);
   writeNote(save);
-  return { ok: true, reward: st.reward, day: st.day };
+  return { ok: true, reward: st.reward, day: st.day, ...(tickets ? { tickets } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2526,7 +2534,8 @@ export function claimMission(save, id, now) {
   if (!item.done) return { ok: false, reward: 0, reason: '아직 완료하지 않았어요' };
   m.claimed.push(id);
   earn(save, item.reward);
-  return { ok: true, reward: item.reward };
+  const tickets = TK.claimed(save, TK.T.mission, 'm', now);
+  return { ok: true, reward: item.reward, ...(tickets ? { tickets } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2922,8 +2931,9 @@ export function claimWeek(save, now) {
   w.got = true;
   w.n += 1;
   for (const [key, n] of Object.entries(WEEK_REWARD)) invAdd(save, key, n);
+  const tickets = TK.claimed(save, TK.T.week, 'w', now);
   writeNote(save);
-  return { ok: true, ...rewardOf({ rewardItems: WEEK_REWARD, rewardTitle: titlesOf(save).find((t) => !had.includes(t)) }), n: w.n };
+  return { ok: true, ...rewardOf({ rewardItems: WEEK_REWARD, rewardTitle: titlesOf(save).find((t) => !had.includes(t)) }), n: w.n, ...(tickets ? { tickets } : {}) };
 }
 
 /** Things to claim now: { daily (0|1), missions, achievements, week (0|1), total }. */
@@ -3466,6 +3476,7 @@ export function migrate(raw) {
 
     attempt(() => { s.day = normalizeDay(get(raw, 'day')); });
 
+    attempt(() => { s.tk = TK.readTickets(get(raw, 'tk'), s.social.noticeSeen, s.stats.drafts + s.history.length); });
     attempt(() => { writeNote(s); });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
@@ -3598,6 +3609,8 @@ function migrateResult(lr) {
   const spent = toNum(get(lr, 'spinSpent'));
   if (spent >= 0) out.spinSpent = Math.min(SPIN_SPENT_MAX, Math.floor(spent)) || 0;
   { let fav = null; try { fav = get(lr, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) out.fav = fav; }
+  const tk = get(lr, 'tickets'), had = isObj(tk) ? TK.sum(Object.fromEntries(TK.KINDS.map((k) => [k, int(get(tk, k), 0, 0, 99)])), null) : null;
+  if (had) out.tickets = had; // what the draft brought (tickets.js)
   return out;
 }
 

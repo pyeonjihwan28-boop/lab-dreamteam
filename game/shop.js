@@ -3,6 +3,8 @@
 
 import { TIERS, LAB } from './data.js';
 import * as logic from './logic.js';
+import * as TK from './tickets.js';
+import { gotTicketsHTML, ticketChances } from './ticket-view.js';
 import * as art from './art.js';
 import * as ui from './components.js';
 import * as league from './league.js';
@@ -377,7 +379,7 @@ function packReveal(app, res, itemId) {
       const base = p.isNew ? '새 카드' : `한 장 더 · ×${fmt(copies)}`;
       return { id: p.id, isNew: !!p.isNew, copies, note: p.stars ? `★${p.stars} 강화 카드 · ${base}` : base };
     }),
-    summary,
+    summary: res.tickets ? `${summary} · ${TK.words(res.tickets)}` : summary,
     actions,
     open: came,
   });
@@ -400,7 +402,7 @@ function winPackModal(app, res) {
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
-    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
+    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>${res.tickets ? `<p class="dlg-text tk-row is-mid">${gotTicketsHTML(res.tickets)}</p>` : ''}`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();
@@ -465,6 +467,12 @@ function codesModal(app) {
 }
 
 /** "강화 카드: ★1 3% · ..." under a pack's odds (pillar P3: no hidden odds); '' where packs give none. */
+/** The 티켓 that come on top of the cards, with their chances (tickets.js). */
+function packTicketsLine(grade) {
+  const own = ticketChances(TK.T.shop), won = ticketChances(TK.T.pack[grade]);
+  return own ? `<p class="mt-odds-desc mt-pkstars" id="mt-pktickets"><b>상점 팩</b> · ${esc(own)}<br><b>승리 팩, 토너먼트 팩</b> · ${esc(won)}</p>` : '';
+}
+
 function packStarsLine() {
   const odds = Array.isArray(logic.PACK_STAR_ODDS) ? logic.PACK_STAR_ODDS : [];
   if (!odds.length) return '';
@@ -622,7 +630,7 @@ function packOddsModal(app, grade = 1) {
       : '<b class="mt-pkodds-p is-zero" aria-hidden="true">–</b><span class="mt-sr">0%</span>');
     body.innerHTML = `
       <p class="mt-odds-desc mt-pkodds-desc"><b>${esc(it.name)}</b> · ${coin(it.price)}<br>${esc(it.desc)}</p>
-      ${packStarsLine()}
+      ${packStarsLine()}${packTicketsLine(cur)}
       <table class="mt-pkodds-t">
         <caption class="mt-sr">${esc(it.name)} 등급별 확률</caption>
         <thead><tr><th scope="col">등급</th><th scope="col">확정 1장</th><th scope="col">나머지 2장</th></tr></thead>

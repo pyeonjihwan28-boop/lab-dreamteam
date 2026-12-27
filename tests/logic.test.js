@@ -197,6 +197,8 @@ const NEW_METRICS = {
   enhTries: 0, enhWins: 0,
 };
 
+const TICKET_DAY = Math.floor(Date.UTC(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate()) / 86400000);
+
 test('newSave is the SPEC starting save', () => {
   assert.equal(L.SAVE_VERSION, 1);
   const s = L.newSave(TODAY);
@@ -225,10 +227,11 @@ test('newSave is the SPEC starting save', () => {
     },
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list
     goals: { lab: {}, fm: {}, gr: {}, cup: {}, hand: { w: {}, last: '', done: 0 }, week: null }, // 감독 수첩, 이번 주 도전 (2026-12-23; tests/goals.test.js)
-    day: { v: 1, run: null, got: [], n: 0, top: 0, seen: 0, met: 0 }, // 오늘의 드래프트 (2026-12-26; tests/day-rules.test.js), the last key
+    day: { v: 1, run: null, got: [], n: 0, top: 0, seen: 0, met: 0 }, // 오늘의 드래프트 (2026-12-26; tests/day-rules.test.js)
+    tk: { e: 70, n: 4, h: 2, d: 8, day: TICKET_DAY, o: 1, a: 0, m: 0, w: 0 }, // 티켓 (2026-12-27; tests/tickets.test.js), the last key
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
-    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals', 'day'], 'key order (byte-identical round trips)');
+    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals', 'day', 'tk'], 'key order (byte-identical round trips)');
   assert.deepEqual(Object.keys(s.inv), ['reroll', 'charm', 'mom', 'pick']);
   assert.equal('vault' in s, false, 'the 영구 소유 vault is gone: the 도감 is the permanent collection');
   assert.equal(L.newSave().settings.formation, D.DEFAULT_FORMATION);
@@ -1895,7 +1898,7 @@ test('카드 팩 5종 (루키 팩 ~ 레전드 팩): 3 different cards, the guara
     for (let k = 0; k < N; k++) {
       const before = { coins: s.coins, total: L.totalCopies(s), owned: L.ownedCount(s), copies: copiesMap(s) };
       const r = L.buy(s, id, rng, TODAY);
-      assert.deepEqual(Object.keys(r), ['ok', 'pack', 'grade'], 'no refund field any more');
+      assert.deepEqual(Object.keys(r).filter((k) => k !== 'tickets'), ['ok', 'pack', 'grade'], 'no refund field any more');   // (tickets: now and then one on top, tests/tickets.test.js)
       assert.deepEqual([r.ok, r.grade, r.pack.length], [true, g, 3]);
       const ids = r.pack.map((p) => p.id);
       assert.equal(new Set(ids).size, 3, 'a pack never holds the same card twice');
@@ -4081,9 +4084,10 @@ test('migrate: garbage and partial saves', () => {
     metrics: NEW_METRICS,
     trade: { v: 1, entries: [] },
     league: L.newSave().league, // 경기장 리그: a save without it starts a fresh league
-    social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정: a save without it starts with no name and no friends
+    social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [m.social.noticeSeen[0]] }, // 계정: a save without it starts with no name and no friends (the one id: its tickets, noted)
     goals: L.newSave().goals, // 감독 수첩: a save without it starts counting now
     day: L.newSave().day, // 오늘의 드래프트: an old save begins with none
+    tk: { ...L.newSave().tk, e: 100, n: 7, h: 3, d: 23 }, // 티켓: what a save from before them begins with
   });
   byteSame(L.migrate(clone(m)), m, 'a migrated save migrates to itself, byte for byte');
   assert.deepEqual(Object.keys(m), Object.keys(L.newSave()), 'the same key order as newSave');

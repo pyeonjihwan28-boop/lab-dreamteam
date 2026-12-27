@@ -28,18 +28,19 @@ const TEAMS = [ready(5, 0), ready(5, 2), ready(5, 5)];
 const xiOf = (s) => ({ formation: s.bestXI.formation, ids: s.bestXI.slots });
 
 test('쉬움 plays as before 2026-12-27: the same opponents, goals, coins and 트로피 for the same dice', () => {
+  const book = (x) => ({ ...x.league, bxd: undefined }), noTk = (p) => p && { ...p, tickets: undefined };   // (the count of a day is gone, a pack may have a ticket on top)
   const out = [], sp = G.currentSpecial(NOW).def.id;
   for (const [k, base] of TEAMS.entries()) for (const id of [...T.STADIUMS.map((d) => d.id), sp]) for (let n = 0; n < 6; n++) {
     const s = clone(base);
     let r = G.playStadium(s, G.BESTXI_AT, id, rng(1000 * k + n), NOW);
     if (!r.ok) { out.push([id, r.reason]); continue; }
     if (r.shootout) r = G.autoShootout(s, rng(n), NOW);
-    out.push([id, r.opp.squad, r.opp.power, r.match, r.result, r.coins, r.trophies, s.coins, s.league]);
+    out.push([id, r.opp.squad, r.opp.power, r.match, r.result, r.coins, r.trophies, s.coins, book(s)]);
   }
-  for (const c of T.CUPS) { const s = clone(TEAMS[1]); s.league.lv = 5; G.startCup(s, G.BESTXI_AT, c.id, rng(5), NOW); for (let n = 0; G.cupRun(s); n++) { let r = G.playCupRound(s, rng(n), NOW); if (r.shootout) r = G.autoShootout(s, rng(n), NOW); out.push([c.id, r.opp.power, r.match, r.prize, r.trophies]); } out.push(s.league); }
+  for (const c of T.CUPS) { const s = clone(TEAMS[1]); s.league.lv = 5; G.startCup(s, G.BESTXI_AT, c.id, rng(5), NOW); for (let n = 0; G.cupRun(s); n++) { let r = G.playCupRound(s, rng(n), NOW); if (r.shootout) r = G.autoShootout(s, rng(n), NOW); out.push([c.id, r.opp.power, r.match, noTk(r.prize), r.trophies]); } out.push(book(s)); }
   for (const s of TEAMS) out.push([...T.STADIUMS, ...T.SPECIALS].map((d) => [G.teamOdds(s, d, xiOf(s)), G.oppRange(s, d, xiOf(s)), G.recOvr(d)]), T.CUPS.map((d) => [G.teamCupOdds(s, d, xiOf(s)), G.cupRec(d)]));
   assert.ok(out.filter((x) => x[2] !== undefined).length > 150);
-  assert.equal(digest(out), 'd2ac2339');   // (made with the version of before, 159c09bb6c80)
+  assert.equal(digest(out), '285e3993');   // (made with the version of before, 159c09bb6c80)
 });
 
 test('보통 of a stadium is the next one, 어려움 the one after it; the last three go on above it; specials and tournaments by the same steps', () => {

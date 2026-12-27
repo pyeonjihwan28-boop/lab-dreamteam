@@ -31,10 +31,10 @@ function legend(over = 0) {
   return s;
 }
 const play = (s, now, r = rng(1), id = 's9') => { let x = G.playStadium(s, G.BESTXI_AT, id, r, now); if (x.shootout) x = G.autoShootout(s, r, now); assert.equal(x.ok, true, x.reason); return x; };
-/** `n` matches at that moment (the day's limit is not what is tested here); at the small stadium the 트로피 hardly move. */
+/** `n` matches at that moment (the tickets are not what is tested here); at the small stadium the 트로피 hardly move. */
 function month(s, now, n = T.SEASON.least, id = 's9', r = rng(now.getTime() % 1e6)) {
   let x = null;
-  for (let k = 0; k < n; k++) { delete s.league.bxd; x = play(s, now, r, id); }
+  for (let k = 0; k < n; k++) { s.tk.e = 9; x = play(s, now, r, id); }
   return x;
 }
 const over = (s) => s.league.tr - LINE;

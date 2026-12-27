@@ -406,8 +406,14 @@ function starD(cx, cy, ro, ri) {
   return `${d}Z`;
 }
 
+const BALL = '<circle cx="12" cy="12" r="9.2"/>';
 const ICONS = {
   ticket: '<path d="M4 6.5h16V10a2 2 0 0 0 0 4v3.5H4V14a2 2 0 0 0 0-4z"/><path d="M14.5 8v1.6M14.5 11.2v1.6M14.5 14.4V16" stroke-width="1.8"/>',
+  // 티켓 of matches and drafts (tickets.js): a ball with one, two, three dots for 쉬움, 보통, 어려움, and two cards. (리롤 and MOM 티켓 keep their own pictures.)
+  'tk-e': `${BALL}<circle cx="12" cy="12" r="2.1" ${FILL}/>`,
+  'tk-n': `${BALL}<circle cx="8.7" cy="12" r="2.1" ${FILL}/><circle cx="15.3" cy="12" r="2.1" ${FILL}/>`,
+  'tk-h': `${BALL}<circle cx="12" cy="8.4" r="2.1" ${FILL}/><circle cx="8.4" cy="14.4" r="2.1" ${FILL}/><circle cx="15.6" cy="14.4" r="2.1" ${FILL}/>`,
+  'tk-d': `<rect x="9.4" y="6.4" width="10.8" height="14" rx="1.8" ${FILL}/><path d="M6.4 17.2H5.6a1.8 1.8 0 0 1-1.8-1.8V5.4a1.8 1.8 0 0 1 1.8-1.8h7.2a1.8 1.8 0 0 1 1.8 1.6"/>`,
   charm: `<circle cx="12" cy="7.4" r="3.3" ${FILL}/><circle cx="16.6" cy="12" r="3.3" ${FILL}/><circle cx="7.4" cy="12" r="3.3" ${FILL}/><circle cx="12" cy="16.2" r="3" ${FILL}/><circle cx="12" cy="12" r="2" ${FILL}/><path d="M13.4 17.6c1 2 2.6 3.2 5 3.6"/>`,
   mom: `<path d="M8 2.8l2.6 6.4M16 2.8l-2.6 6.4"/><circle cx="12" cy="15" r="6.4"/><path d="${starD(12, 15.2, 3.4, 1.5)}" ${FILL}/>`,
   pack: '<path d="M5 4.4l1.75 1.5 1.75-1.5 1.75 1.5 1.75-1.5 1.75 1.5 1.75-1.5 1.75 1.5 1.75-1.5v15.2l-1.75-1.5-1.75 1.5-1.75-1.5-1.75 1.5-1.75-1.5-1.75 1.5-1.75-1.5L5 19.6z"/><path d="M8.6 15l2-6M11.6 15l2-6M14.6 15l2-6" stroke-width="1.9"/>',

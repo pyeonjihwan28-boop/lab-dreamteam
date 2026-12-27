@@ -33,7 +33,7 @@ export function shouldCheck(win) {
   }
 }
 
-/** What the server has now: { v, files } or null (not reachable, not a stamp). */
+/** What the server has now: { v, files, at (the server's clock in ms, from the head of its answer; 0 = not said) } or null (not reachable, not a stamp). */
 export async function latestVersion(fetchFn, now = Date.now()) {
   try {
     const r = await fetchFn(`version.json?t=${now}`, { cache: 'no-store' });
@@ -41,7 +41,9 @@ export async function latestVersion(fetchFn, now = Date.now()) {
     const j = await r.json();
     if (!j || typeof j.v !== 'string' || !VERSION_RE.test(j.v)) return null;
     const files = Array.isArray(j.files) ? j.files.filter((f) => typeof f === 'string' && NAME_RE.test(f)).slice(0, 200) : [];
-    return { v: j.v, files };
+    let at = 0;
+    try { at = (Date.parse(r.headers.get('date')) || 0) + (Number(r.headers.get('age')) || 0) * 1000; } catch { at = 0; }   // (an answer that a relay kept is `age` seconds old)
+    return { v: j.v, files, at: at > 1e12 ? at : 0 };
   } catch {
     return null;
   }
@@ -58,7 +60,7 @@ export async function refreshFiles(fetchFn, files) {
 
 /**
  * Starts the checks. o = { win, version?, canReload?: () => boolean, onNotice?: (text, kind) => void,
- * intervalMs?, retryMs?, fetchFn?, reload?: () => void }.
+ * onTime?: (ms) => void (the server's clock, with every answer: tickets.js), intervalMs?, retryMs?, fetchFn?, reload?: () => void }.
  * Returns { check({ boot }): Promise<'off' | 'none' | 'same' | 'tried' | 'wait' | 'reload'>, stop() }.
  */
 export function startUpdates(o = {}) {
@@ -91,6 +93,7 @@ export function startUpdates(o = {}) {
       const info = await latestVersion(fetchFn);
       if (stopped) return 'off';
       if (!info) { again(intervalMs); return 'none'; }
+      if (info.at) { try { if (typeof o.onTime === 'function') o.onTime(info.at); } catch { /* the check goes on */ } }
       if (info.v === version) { again(intervalMs); return 'same'; }
       if (triedFor() === info.v) {
         // this tab already reloaded for that version and still runs other files: say so once, do not loop

@@ -3,10 +3,13 @@
 import * as logic from './logic.js';
 import { weekStatus } from './goal-rules.js';
 import { WEEK_REWARD } from './goal-data.js';
+import * as TK from './tickets.js';
+import { ticketRewardHTML, ticketDayHTML, ticketToast } from './ticket-view.js';
 import { takeNewest } from './hub.js';
 import { esc, fmt, coin, ico, pct, clamp, num, untilMidnight, sfx, whole, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, headHTML, secHead, mount, rerender, bind, modals } from './meta.js';
 
-function misRowHTML(m, kind) {
+/** tickets: what a claim would bring on top (오늘의 미션, tickets.js), or null. */
+function misRowHTML(m, kind, tickets = null) {
   const target = Math.max(1, num(m.target, 1));
   const prog = clamp(num(m.prog), 0, target);
   const p = pct(prog, target);
@@ -17,7 +20,7 @@ function misRowHTML(m, kind) {
   // an achievement may give items and a 칭호 instead of coins (DEC-0014: the 베스트 VII goals past 95)
   const r = rewardOf(m, kind !== 'm');
   const items = !!(r.mom || r.pick || r.title);
-  const words = kind === 'm' ? `${fmt(r.coins)} 코인` : rewardText(m).replace(/^\+/, '');
+  const words = kind === 'm' ? `${fmt(r.coins)} 코인${tickets ? ` · ${TK.words(tickets)}` : ''}` : rewardText(m).replace(/^\+/, '');
   return `<li class="mt-mis ${state}${items ? ' has-items' : ''}">
     <span class="mt-mis-ic" aria-hidden="true">${ico(m.claimed ? 'check' : kind === 'm' ? 'mission' : 'trophy', 22)}</span>
     <div class="mt-mis-body">
@@ -25,7 +28,7 @@ function misRowHTML(m, kind) {
       <div class="mt-mis-prog"><span class="mt-meter" aria-hidden="true"><i style="width:${p}%"></i></span><span class="mt-mis-n">${fmt(prog)} / ${fmt(target)}</span></div>
     </div>
     <div class="mt-mis-side">
-      <span class="mt-mis-rw">${items || !r.coins ? rewardHTML(r) || esc(rewardText(m, kind !== 'm')) : coin(r.coins)}</span>
+      <span class="mt-mis-rw">${items || !r.coins ? rewardHTML(r) || esc(rewardText(m, kind !== 'm')) : coin(r.coins)}${ticketRewardHTML(tickets)}</span>
       <button type="button" class="btn ${can ? 'btn-primary' : 'btn-ghost'} btn-sm mt-claim" ${attr}="${esc(m.id)}"${can ? '' : ' disabled'} aria-label="${esc(m.text)} 보상 ${esc(words)} ${label}">${m.claimed ? ico('check', 16) : ''}<span>${label}</span></button>
     </div>
   </li>`;
@@ -34,7 +37,7 @@ function misRowHTML(m, kind) {
 /** The week's prize as a row like an 업적's, for the sums. */
 const WEEK_ROW = { rewardItems: WEEK_REWARD };
 /** 이번 주 도전: the three goals of the week and their one prize. It has no end, so nothing here counts days down. */
-function weekHTML(w) {
+function weekHTML(w, tickets = null) {
   if (!w) return '';
   const can = w.state === 'ready', taken = w.state === 'taken';
   return `<section class="mt-sec mt-week${can ? ' is-ready' : taken ? ' is-taken' : ''}" aria-labelledby="mt-week-h">
@@ -46,8 +49,8 @@ function weekHTML(w) {
       </li>`).join('')}</ul>
       <div class="mt-week-foot">
         <p class="mt-week-say">${taken ? esc(w.say) : `<span class="mt-slant mt-slant-sm"><span>${w.done} / ${w.of} 달성</span></span> <span class="mt-dim">기한 없음</span>`}</p>
-        <span class="mt-mis-rw">${rewardHTML(rewardOf(WEEK_ROW))}</span>
-        <button type="button" class="btn ${can ? 'btn-primary' : 'btn-ghost'} btn-sm mt-claim" data-act="claim-week"${can ? '' : ' disabled'} aria-label="${esc(w.name)} 보상 ${esc(w.reward)} ${taken ? '받음' : can ? '받기' : '진행 중'}">${taken ? ico('check', 16) : ''}<span>${taken ? '받음' : can ? '받기' : '진행 중'}</span></button>
+        <span class="mt-mis-rw">${rewardHTML(rewardOf(WEEK_ROW))}${ticketRewardHTML(tickets)}</span>
+        <button type="button" class="btn ${can ? 'btn-primary' : 'btn-ghost'} btn-sm mt-claim" data-act="claim-week"${can ? '' : ' disabled'} aria-label="${esc(w.name)} 보상 ${esc(w.reward)}${tickets ? ` · ${esc(TK.words(tickets))}` : ''} ${taken ? '받음' : can ? '받기' : '진행 중'}">${taken ? ico('check', 16) : ''}<span>${taken ? '받음' : can ? '받기' : '진행 중'}</span></button>
       </div>
     </section>`;
 }
@@ -56,10 +59,11 @@ const weekOf = (app) => quiet(() => weekStatus(app.save, app.now()), null);
 function claimAll(app) {
   const got = [];
   const gotM = [];
+  let tickets = null;
   for (const m of logic.missionsToday(app.save, app.now()) || []) {
     if (m.done && !m.claimed) {
       const r = logic.claimMission(app.save, m.id, app.now());
-      if (r && r.ok) gotM.push(m);
+      if (r && r.ok) { gotM.push(m); tickets = TK.sum(tickets, r.tickets); }
     }
   }
   for (const a of logic.achievementList(app.save) || []) {
@@ -69,7 +73,7 @@ function claimAll(app) {
     }
   }
   const w = logic.claimWeek(app.save, app.now());
-  if (w.ok) got.push(w);
+  if (w.ok) { got.push(w); tickets = TK.sum(tickets, w.tickets); }
   const n = got.length + gotM.length;
   if (n) {
     const sum = rewardSum(got);
@@ -78,6 +82,7 @@ function claimAll(app) {
     app.commit();
     const words = rewardWords(Object.assign({}, sum, { titles: [] }), false);
     app.toast(words ? `보상 ${n}개 · ${words}을 받았어요` : `보상 ${n}개를 받았어요`, { kind: 'good', icon: sum.coins ? 'coin' : 'trophy' });
+    ticketToast(app, tickets);
     for (const t of sum.titles) {
       sfx(app, 'fanfare');
       app.toast(`칭호 획득! ${t}`, { kind: 'good', icon: ico('crown', 20) });
@@ -116,12 +121,12 @@ function missionsRender(root, params, app) {
       <p class="mt-daily-t">${ds.canClaim ? `<b>출석 보상 ${num(ds.day, 1)}일째</b> <span class="mt-daily-c">${coin(num(ds.reward))}</span>` : `<b>오늘 출석 완료</b> <span class="mt-dim">${num(ds.streak)}번째 출석</span>`}</p>
       <button type="button" class="btn ${ds.canClaim ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="daily">${ds.canClaim ? '받으러 가기' : '출석 보기'}</button>
     </div>
-    ${weekHTML(week)}
+    ${weekHTML(week, TK.waiting(app.save, TK.T.week, 'w', now))}
     <div class="mt-mis-cols">
       <section class="mt-sec" aria-labelledby="mt-daily-h">
         ${secHead('오늘의 미션', 'DAILY', 'mt-daily-h')}
         <p class="mt-sub"><span class="mt-slant mt-slant-sm"><span>${msDone} / ${ms.length} 완료</span></span> <span class="mt-dim">새 미션까지 ${esc(untilMidnight(now))}</span></p>
-        <ul class="mt-mis-list">${ms.map((m) => misRowHTML(m, 'm')).join('')}</ul>
+        <ul class="mt-mis-list">${ms.map((m) => misRowHTML(m, 'm', m.claimed ? null : TK.waiting(app.save, TK.T.mission, 'm', now))).join('')}</ul>
       </section>
       <section class="mt-sec" aria-labelledby="mt-ach-h">
         ${secHead('업적', 'ACHIEVEMENTS', 'mt-ach-h')}
@@ -141,6 +146,7 @@ function missionsRender(root, params, app) {
           sfx(app, 'coin');
           app.commit();
           app.toast(`미션 보상 +${fmt(num(r.reward))} 코인`, { kind: 'good', icon: 'coin' });
+          ticketToast(app, r.tickets);
         } else {
           sfx(app, 'error');
           app.toast(r?.reason || '아직 받을 수 없어요', { kind: 'bad' });
@@ -178,6 +184,7 @@ function missionsRender(root, params, app) {
           sfx(app, 'buy');
           app.commit();
           rewardToasts(app, '이번 주 도전 보상', sum);
+          ticketToast(app, r.tickets);
         } else {
           sfx(app, 'error');
           app.toast(r.reason || '아직 받을 수 없어요', { kind: 'bad' });
@@ -206,11 +213,12 @@ function dailyModal(app) {
       <ol class="mt-strip" aria-label="7일 출석 보상">${rewards.map((r, i) => {
     const d = i + 1;
     const state = d <= doneUpTo ? (d === day && !st.canClaim ? 'is-today is-done' : 'is-done') : (d === day && st.canClaim ? 'is-today' : '');
-    const label = `${d}일째 ${fmt(r)} 코인${d <= doneUpTo ? ' 받음' : d === day && st.canClaim ? ' 오늘' : ''}`;
+    const tk = TK.T.attend[d], had = d <= doneUpTo, on = TK.ON && tk && (had || d !== day || TK.waiting(app.save, tk, 'a', app.now())) ? tk : null;
+    const label = `${d}일째 ${fmt(r)} 코인${on ? ` · ${TK.words(on)}` : ''}${d <= doneUpTo ? ' 받음' : d === day && st.canClaim ? ' 오늘' : ''}`;
     return `<li class="mt-day ${state}${d === rewards.length ? ' is-big' : ''}" aria-label="${esc(label)}">
           <span class="mt-day-d">DAY ${d}</span>
           <span class="mt-day-ic">${ico(d <= doneUpTo ? 'check' : 'coin', d === rewards.length ? 30 : 24)}</span>
-          <b class="mt-day-r">${fmt(r)}</b>
+          <b class="mt-day-r">${fmt(r)}</b>${on ? ticketDayHTML(on) : ''}
         </li>`;
   }).join('')}</ol>
       <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>${num(st.streak)}번째 출석</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루 쉬어도 이어짐</span></p>`;
@@ -230,6 +238,7 @@ function dailyModal(app) {
       sfx(app, 'coin');
       app.commit();
       app.toast(`출석 보상 ${num(r.day, 1)}일째 · ${fmt(num(r.reward))} 코인`, { kind: 'good', icon: 'coin' });
+      ticketToast(app, r.tickets);
     } else {
       sfx(app, 'error');
     }

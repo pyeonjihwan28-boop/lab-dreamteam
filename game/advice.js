@@ -5,6 +5,7 @@
 
 import * as L from './logic.js';
 import * as G from './league.js';
+import * as TK from './tickets.js';
 import { FORMATIONS, FORMATION_IDS, LAB, buildDB } from './data.js';
 import { CUPS } from './league-data.js';
 import { LAB_MEN, WEEK_DEFS, lastByHand, stampsOf } from './goal-data.js';
@@ -52,16 +53,15 @@ export function tomorrow(save, now) {
   if (sp.when === '내일' && sp.open) out.push({ id: 'special', when: '내일', text: sp.name });
   if (weekStatus(s, t).state === 'taken') out.push({ id: 'week', when: next.getDay() === 1 ? '내일' : '월요일', text: '새 주간 도전' });
   if (!L.dailyStatus(s, t).canClaim) out.push({ id: 'daily', when: '내일', text: `출석 ${fmt(L.dailyStatus(s, next).reward)}코인` });
-  const day = G.bestXIDay(s, t);
-  if (Number.isFinite(day.max) && L.bestXIView(s)) out.push({ id: 'bestxi', when: '내일', text: `베스트 VII ${day.max}경기` });
+  if (TK.ON && L.bestXIView(s)) out.push({ id: 'bestxi', when: '내일', text: `쉬움 티켓 ${TK.T.day.e}장` });
   out.push({ id: 'missions', when: '내일', text: '새 미션 3개' });
   return out;
 }
 
-/** The 베스트 VII has played what a day allows, nothing waits for an answer and nothing is there to be taken. */
+/** The 베스트 VII has no 쉬움 티켓 (a draft brings some), nothing waits for an answer and nothing is there to be taken. */
 function matchesOver(save, now) {
   if (save.current || L.claimableCount(save, now) || G.shootout(save) || G.cupRun(save) || G.onlineRun(save) || G.openTeam(save)) return false;
-  return !G.packSlots(save, now).some((p) => p && p.ready) && (!L.bestXIView(save) || G.bestXIDay(save, now).left <= 0);
+  return !G.packSlots(save, now).some((p) => p && p.ready) && (!L.bestXIView(save) || !TK.canPlay(save, 0));
 }
 /** Whether everything a day has is done: matchesOver and all three 미션 as well. A good moment to stop. */
 export function dayDone(save, now) {
@@ -89,7 +89,7 @@ const labOf = (ids) => { const n = {}; for (const id of ids) { const c = buildDB
 const winAt = (save, team, x) => ({ k: 'match', won: true, kind: x.kind, id: x.def.id, gf: 0, formation: team.formation, drafted: !team.bestxi, champion: false, first: !stampsOf(save.goals, x.def.id).some((s) => s.have), ...labOf(team.ids) });
 /** The first team that can play now with a fair ground whose win `fits`: { team, x } or null. `not` = the ground the 베스트 VII comes from. */
 function matchFor(save, now, fits, not) {
-  const teams = G.entryTeams(save), xi = teams.filter((t) => t.bestxi && G.bestXIDay(save, now).left > 0);
+  const teams = G.entryTeams(save), xi = teams.filter((t) => t.bestxi && TK.canPlay(save, 0));
   for (const team of [...teams.filter((t) => !t.bestxi).slice(0, 2), ...xi]) {
     const x = groundsFor(save, team, now).find((r) => r.odds.win >= FAIR && !(team.bestxi && r.def.id === not) && fits(winAt(save, team, r)));
     if (x) return { team, x };
@@ -168,7 +168,7 @@ function team(save, now) {
   return x ? matchAt(save, 'team', t, x, now) : null;
 }
 /** The 베스트 VII's team while it has matches today, or null. */
-const xiToday = (save, now) => (G.bestXIDay(save, now).left > 0 ? G.bestXITeam(save) : null);
+const xiToday = (save, now) => (TK.canPlay(save, 0) ? G.bestXITeam(save) : null);
 /** A ground without the stamp of the team's formation (감독 수첩). */
 const unstamped = (save, team) => (x) => stampsOf(save.goals, x.def.id).some((s) => s.id === team.formation && !s.have);
 /** The next match of the 베스트 VII, if there is a fair one; never at the ground of `not`. */
@@ -264,7 +264,7 @@ const byHand = (save) => lastByHand(save.goals).length > 0;
 /** After every fifth match something else than the next one: the week, a stamp, a tournament, once in a while the shop; three times in all a first match by hand. */
 function pace(save, now, not = '') {
   const k = played(save) / PACE;
-  if (!k || k % 1 || G.bestXIDay(save, now).left <= 0) return null;
+  if (!k || k % 1 || !TK.canPlay(save, 0)) return null;
   return (k % 4 === 3 && k < 12 && !byHand(save) ? practice(save) : null) || (k % 4 ? null : shop(save)) || (k % 2 ? null : cup(save, now)) || weekly(save, now, not) || stamp(save, now, not) || cup(save, now);
 }
 
@@ -299,7 +299,7 @@ const DRAFT_MISSIONS = ['d1', 'd3', 'r82', 'c50', 's2', 'm1', 'rr', 'pk', 'l4'];
 function rest(save, now) {
   if (!matchesOver(save, now)) return null;
   const later = tomorrow(save, now), say = later.map((x) => `${x.when} ${x.text}`).find((t) => [...t].length <= WHY_MAX) || '내일 다시';
-  return step('rest', dayDone(save, now) ? '오늘 할 일 끝' : '오늘 경기 끝', say, { ...placeOf(save, 'draft'), label: '한 판 더' }, { later });
+  return step('rest', dayDone(save, now) ? '오늘 할 일 끝' : '쉬움 티켓 없음', say, { ...placeOf(save, 'draft'), label: '한 판 더' }, { later });
 }
 
 /**
@@ -310,7 +310,7 @@ function rest(save, now) {
 function afterLoss(save, res, now) {
   const mine = res.team.at === G.BESTXI_AT, isCup = CUPS.some((c) => c.id === res.def.id), v = L.bestXIView(save), t = G.bestXITeam(save);
   const def = isCup ? { ...res.def, up: G.cupDay(save, res.def.id, now).up } : res.def, chance = (s, x) => (isCup ? G.teamCupOdds(s, def, x) : G.teamOdds(s, def, x).win), say = (n) => `${isCup ? '우승' : '승리'} 확률 ${n}%`;
-  const grounds = t && G.bestXIDay(save, now).left > 0 ? groundsFor(save, t, now) : [], here = grounds.find((g) => g.def.id === def.id), out = [];
+  const grounds = t && TK.canPlay(save, 0) ? groundsFor(save, t, now) : [], here = grounds.find((g) => g.def.id === def.id), out = [];
   if (mine && v && (isCup || here)) {
     const was = chance(save, t), better = (to) => to >= was + 4 && to >= 25;
     for (const f of FORMATION_IDS) {
@@ -376,6 +376,6 @@ export function nextStep(save, now, { just = '', res = null } = {}) {
  * the 베스트 VII has today: tomorrow(), else null) }. The stored match and `res` stay as they are.
  */
 export function afterMatch(save, res, now) {
-  const over = !!outcomeOf(res) && isObj(res.team) && res.team.at === G.BESTXI_AT && G.bestXIDay(save, now).left <= 0;
+  const over = !!outcomeOf(res) && isObj(res.team) && res.team.at === G.BESTXI_AT && !TK.canPlay(save, 0);
   return { facts: matchFacts(res), news: isObj(res) && Array.isArray(res.goals) ? res.goals : [], step: nextStep(save, now, { res }), later: over ? tomorrow(save, now) : null };
 }

@@ -1,0 +1,143 @@
+// tickets.test.js - 쉬움 / 보통 / 어려움 티켓 (2026-12-27): what brings them, what costs one, once and only when the match begins; kept over reloads,
+// older pages and clocks that are set; no way to stand still and none to run round for ever; the chances of the cards as they were.   node tests/tickets.test.js
+import assert from 'node:assert/strict';
+import * as L from '../game/logic.js';
+import * as G from '../game/league.js';
+import * as T from '../game/league-data.js';
+import * as D from '../game/data.js';
+import * as TK from '../game/tickets.js';
+
+const tests = [], test = (name, fn) => tests.push([name, fn]);
+const clone = (x) => JSON.parse(JSON.stringify(x)), rng = (n) => D.mulberry32(n), DAY = 864e5;
+const at = (d, h = 12) => new Date(2026, 11, 27 + d, h), hold = (s) => TK.KINDS.map((k) => s.tk[k]);
+/** A save of somebody who plays on, with a 베스트 VII, on day `d`; `tk` = its tickets. */
+function ready(tk = {}, lv = 5) {
+  const s = L.newSave(at(0)), cards = D.buildDB().cards.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 70);
+  for (const c of cards) { L.addCopy(s, c.id); s.enh[c.id] = 3; }
+  s.bestXI = { formation: '321', slots: L.autoBestXISlots(s, '321'), at: 1, auto: true };
+  s.coins = 1e8; Object.assign(s.league, { lv, peak: lv, tr: T.LEAGUES[lv - 1].min + 100000 }); s.stats.drafts = 9;
+  Object.assign(s.tk, { e: 40, n: 5, h: 5, d: 9 }, tk);
+  return s;
+}
+const end = (s, r, now) => (r.shootout ? G.autoShootout(s, rng(1), now) : r);
+
+test('a match of the 베스트 VII at a stadium or a special costs one ticket of its 난이도, once, a 승부차기 too; a refused one costs nothing', () => {
+  const s = ready(), sp = G.currentSpecial(at(0)).def.id;
+  for (const [id, v, want] of [['s1', 0, [39, 5, 5, 9]], ['s2', 1, [39, 4, 5, 9]], ['s5', 2, [39, 4, 4, 9]], [sp, 0, [38, 4, 4, 9]]]) {
+    const r = G.playStadium(s, G.BESTXI_AT, id, rng(3), at(0), v);
+    assert.equal(r.ok, true); assert.deepEqual(hold(s), want, `${id} ${v}, already as it begins`);
+    end(s, r, at(0)); assert.deepEqual(hold(s), want, 'and nothing more at its end');
+  }
+  s.tk.h = 0;
+  const was = clone(s), no = G.playStadium(s, G.BESTXI_AT, 's5', rng(4), at(0), 2);
+  assert.deepEqual([no.ok, no.reason, no.ticket], [false, '어려움 티켓이 없어요', 'h']); assert.deepEqual(clone(s), was);
+  s.coins = 0; const poor = G.playStadium(s, G.BESTXI_AT, 's5', rng(4), at(0), 0);
+  assert.equal(poor.reason, '코인이 부족해요'); assert.equal(s.tk.e, 38, 'no coins: no match and no ticket gone');
+});
+
+test('by hand: paid at the kick-off, once, and neither 이어서 하기 nor another tab pays again', () => {
+  const s = ready(), h = G.startHandMatch(s, G.BESTXI_AT, 's3', rng(5), at(0), 1);
+  assert.equal(h.ok, true); assert.deepEqual(hold(s), [40, 4, 5, 9]);
+  const kept = G.handKept(s); G.resumeHandMatch(s); assert.deepEqual(hold(s), [40, 4, 5, 9]);
+  const t = clone(s); delete t.league.lm; const k2 = { ...kept }; assert.equal(G.handBack(t, k2), true); assert.deepEqual(hold(t), [40, 4, 5, 9]);
+  G.finishHandMatch(s, { gf: 1, ga: 0, scorers: [], mom: null }, at(0)); assert.deepEqual(hold(s), [40, 4, 5, 9]);
+});
+
+test('nothing else costs one: a drafted team, the rounds of a tournament, 온라인, a friendly; the 연구실 대회 one 쉬움 for all its matches', () => {
+  const s = ready({ e: 0, n: 0, h: 0 });
+  s.history.unshift({ formation: '321', ids: s.bestXI.slots.slice(), rating: 90, avg: 90, chem: 10, at: 777 });
+  assert.equal(end(s, G.playStadium(s, 777, 's2', rng(1), at(0), 2), at(0)).ok, true, 'a drafted team plays on any level');
+  assert.equal(G.startCup(s, G.BESTXI_AT, 't1', rng(1), at(0), 2).ok, true);
+  while (G.cupRun(s)) end(s, G.playCupRound(s, rng(2), at(0)), at(0));
+  assert.equal(s.tk.h, 0); s.tk.e = 0;   // (the winner of the smallest cup gets 쉬움)
+  assert.equal(G.startLabCup(s, rng(1), at(0)).ticket, 'e');
+});
+
+test('every day some, once a day, at most three days together; what is not used stays', () => {
+  TK.setTruth(null);
+  const s = ready(); s.tk.day = TK.dayNo(at(0)); s.tk.o = 0;
+  const one = TK.T.day, sum = (n) => [40 + n * one.e, 5 + n * one.n, 5 + n * one.h, 9 + n * one.d];
+  const truth = (d) => { TK.setTruth(at(d).getTime()); return at(d); };
+  assert.equal(TK.daily(s, truth(0)), null); assert.deepEqual(TK.daily(s, truth(1)), one); assert.equal(TK.daily(s, truth(1)), null);
+  assert.deepEqual(hold(s), sum(1)); assert.deepEqual(TK.daily(s, truth(3)), { e: 100, n: 4, h: 2, d: 6 }); TK.daily(s, truth(40)); assert.deepEqual(hold(s), sum(6));
+  TK.setTruth(null);
+});
+
+test('a clock that is set gives nothing: forward it brings tomorrow\'s today and none tomorrow, back none, and the server\'s date ends it', () => {
+  const honest = (days) => { const s = ready(); s.tk.day = TK.dayNo(at(0)); s.tk.o = 0; for (let d = 1; d <= days; d++) { TK.setTruth(at(d).getTime()); TK.daily(s, at(d)); } return hold(s); };
+  const play = (steps) => { const s = ready(); s.tk.day = TK.dayNo(at(0)); s.tk.o = 0; for (const [real, dev] of steps) { TK.setTruth(real === null ? null : at(real).getTime()); TK.daily(s, at(dev)); } TK.setTruth(null); return hold(s); };
+  const cheats = {
+    'offline, a day forward again and again': [[null, 1], [null, 2], [null, 3], [null, 300], [0, 0], [null, 301], [0, 0], [1, 1], [2, 2]],
+    'a year forward, on line': [[0, 365], [0, 366], [1, 400], [2, 2]],
+    'a year forward, off line, then on': [[null, 365], [0, 0], [0, 365], [1, 1], [2, 2]],
+    'to and fro': [[null, 5], [null, -5], [null, 6], [null, 0], [1, 9], [1, -9], [2, 2]],
+    'back': [[null, -30], [0, -30], [1, 1], [2, 2]],
+  };
+  for (const [name, steps] of Object.entries(cheats)) assert.ok(play(steps).every((n, i) => n <= honest(2)[i]), `${name}: ${play(steps)} of ${honest(2)}`);
+  // the coins of 출석 come by the clock as ever, its tickets only on the day that was given, once
+  const s = ready(); s.tk.day = TK.dayNo(at(0)); s.tk.o = 0; TK.setTruth(at(0).getTime());
+  s.daily = { last: null, streak: 1 }; const before = hold(s);
+  for (let d = 0; d < 12; d++) { assert.equal(L.claimDaily(s, at(d + 1)).ok, true); }
+  assert.ok(hold(s).every((n, i) => n - before[i] <= [0, 0, 0, 2][i]), 'a clock set forward twelve times gave no row of 출석 tickets');
+  TK.setTruth(null);
+});
+
+test('the places that give a reward: 출석, 미션, the week, a won tournament, packs; each once', () => {
+  const s = ready(); s.tk.day = TK.dayNo(at(0)); s.tk.o = 0; TK.setTruth(null);
+  s.daily = { last: null, streak: 1 };
+  assert.deepEqual(TK.waiting(s, TK.T.attend[2], 'a', at(0)), { n: 1 }); assert.deepEqual(L.claimDaily(s, at(0)).tickets, { n: 1 }); assert.equal(L.claimDaily(s, at(0)).ok, false);
+  assert.equal(TK.waiting(s, TK.T.attend[2], 'a', at(0)), null);
+  const ms = L.missionsToday(s, at(0)); s.missions.prog = Object.fromEntries(ms.map((m) => [m.id, m.target]));
+  for (const m of ms) assert.deepEqual(L.claimMission(s, m.id, at(0)).tickets, { n: 1 });
+  assert.equal(L.claimMission(s, ms[0].id, at(0)).ok, false);
+  const w = L.weekSet(s, at(0)); w.end = 1; w.got = false;
+  assert.deepEqual(L.claimWeek(s, at(0)).tickets, { h: 3 }); w.got = false; assert.equal(L.claimWeek(s, at(0)).tickets, undefined, 'once a week');
+  let champion = null;
+  for (let k = 0; !champion && k < 40; k++) { const c = ready({}, 5); G.startCup(c, G.BESTXI_AT, 't3', rng(k), at(0)); while (G.cupRun(c)) { const r = end(c, G.playCupRound(c, rng(k + 7), at(0)), at(0)); if (r.champion) champion = r; } }
+  assert.equal(champion.tickets.n >= 2, true);
+});
+
+test('packs: the ticket is rolled after the cards, so their chances are what they were; as often as the table says; the shop sells no way to 보통 and 어려움', () => {
+  const s = ready({ d: 0 }), old = ready(); s.coins = 1e9;
+  for (let k = 0; k < 300; k++) { const a = rng(k), b = rng(k), g = 1 + (k % 5), want = L.drawPack(g, b).map((id) => { L.addPackCard(old, id, b); return id; }); assert.deepEqual(L.buy(s, `pack${g}`, a, at(0)).pack.map((p) => p.id), want); s.coins = 1e9; }
+  assert.deepEqual([...new Set(TK.T.shop.map((r) => r[0]))], ['d']);
+  for (const [g, table] of Object.entries(TK.T.pack)) {
+    const c = ready({ e: 0, n: 0, h: 0, d: 0 }), r = rng(9), N = 40000, seen = {};
+    for (let i = 0; i < N; i++) { const got = TK.roll(c, table, r); if (got) { const k = Object.keys(got)[0]; seen[k] = (seen[k] || 0) + 1; assert.equal(got[k], table.find((x) => x[0] === k)[1]); } }
+    for (const [k, , p] of table) assert.ok(Math.abs((seen[k] || 0) / N - p) < 0.008, `pack ${g} ${k}`);
+  }
+});
+
+test('a finished draft brings 쉬움 while there are few of them, and now and then something on top; never more than that', () => {
+  for (const [e, plus] of [[0, 10], [29, 10], [30, 0], [500, 0]]) { const s = ready({ e }); assert.equal((TK.drafted(s, () => 0.999) || { e: 0 }).e, plus); assert.equal(s.tk.e, e + plus); }
+  const s = ready({ e: 100, n: 0, h: 0 }), r = rng(3); for (let i = 0; i < 20000; i++) TK.drafted(s, r);
+  assert.ok(Math.abs(s.tk.n / 20000 - 0.15) < 0.01 && Math.abs(s.tk.h / 20000 - 0.04) < 0.005 && s.tk.e === 100);
+});
+
+test('an old save begins with more than the day it had; a new one with enough; both once', () => {
+  const s = ready(), raw = clone(s); delete raw.tk; raw.social.noticeSeen = [];
+  assert.deepEqual(hold(L.migrate(raw)), [100, 7, 3, 23]); assert.ok(TK.T.old.e >= 50 && TK.isFirst(L.migrate(raw)));
+  assert.deepEqual(hold(L.newSave(at(0))), [70, 4, 2, 8]); const n = clone(L.newSave(at(0))); delete n.tk; assert.deepEqual(hold(L.migrate(n)), [70, 4, 2, 8]);
+});
+
+test('an older page beside this one drops the key, not the tickets: they stand in the note too', () => {
+  const s = L.migrate(clone(ready({ e: 1234, n: 17, h: 3, d: 6 }))); s.tk.o = 0; TK.give(s, { e: 1 });
+  let back = clone(s);
+  for (let k = 0; k < 3; k++) { delete back.tk; back = clone(L.migrate(back)); }     // (what the old build keeps of the ids: tests/league-balance.test.js)
+  assert.deepEqual(back.tk, s.tk); assert.equal(back.social.noticeSeen.filter(TK.isNote).length, 1);
+  assert.deepEqual(clone(L.migrate(clone(s))), clone(L.migrate(clone(L.migrate(clone(s))))));
+  // seen 공지 come and go around it, and damaged values are no gift
+  L.markNoticesSeen(s, Array.from({ length: 59 }, (_, i) => `n-${i}`)); assert.equal(s.social.noticeSeen.filter(TK.isNote).length, 1);
+  for (const bad of [{ e: 'x', n: -5, h: 1e12, d: NaN, day: 20814 }, 7, null, []]) { const r = clone(ready()); r.tk = bad; const m = L.migrate(r); assert.ok(TK.KINDS.every((k) => Number.isInteger(m.tk[k]) && m.tk[k] >= 0 && m.tk[k] <= TK.MAX)); }
+});
+
+test('no coins, no 쉬움: a draft is open, and it brings matches; the number a day has gone from every text', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../game/', import.meta.url);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) assert.ok(!/하루 50|bestXIDay|BESTXI_DAY_M/.test(readFileSync(new URL(f, dir), 'utf8').replace(/이제 하루 50경기 제한이 없어요/, '')), f);
+});
+
+let bad = 0;
+for (const [name, fn] of tests) { try { await fn(); console.log('ok -', name); } catch (err) { bad += 1; console.error('FAIL', name, '\n', err); } }
+console.log(`tickets.test.js: ${tests.length - bad}/${tests.length} tests passed`);
+process.exit(bad ? 1 : 0);

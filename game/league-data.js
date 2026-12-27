@@ -337,15 +337,7 @@ export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * 
  * rule tests give the flat ones. The 베스트 VII plays for half, as everywhere.
  */
 const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last stadium's prize of leagues 1..5
-/**
- * 베스트 VII: this many stadium matches (경기장 and 스페셜) a day (2026-12-21; the user's "제한하기" when asked, after
- * the balance pass): a team 4 above a stadium's 추천 오버롤 wins every time, and the 베스트 VII could enter without end,
- * so coins and 트로피 had no limit. Tournaments and the online modes are not counted. The rule tests play on the
- * first tables without the limit.
- */
-// 15 since 2026-12-21 (the user's "베스트 XI 하루 10에서 15회 출전 가능으로"; 10 at first)
-// 50 since 2026-12-26 (the owner's "베스트 VII는 하루에 50회 까지 출전되게")
-export const BESTXI_DAY_MAX = LEGACY ? Infinity : 50;
+// (The 베스트 VII's matches a day - ten, fifteen, fifty - ended on 2026-12-27: tickets.js.)
 // The 베스트 VII played for half the fee and half the prizes until 2026-12-21 (the user, under the badge "입장료와
 // 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
 // first rules keep the half.
@@ -590,7 +582,7 @@ function normHand(raw, teamOk, run) {
   return out;
 }
 
-/** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js bestXIDay, cupDay) or null. */
+/** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js cupDay, arena) or null. */
 function normDays(raw, countOf) {
   const d = get(raw, 'd'), n = countOf(get(raw, 'n')), rest = get(raw, 'h');
   if (typeof d !== 'string' || !DATE_KEY_RE.test(d) || n === null) return null;
@@ -702,7 +694,8 @@ export function normalizeLeague(raw, teamOk, note = null) {
     try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
     const dl = get(raw, 'dl');
     if (isObj(dl) && Number.isFinite(Number(get(dl, 'at')))) out.dl = { t: int(get(dl, 't'), 0, 0, COUNT_MAX), at: Number(get(dl, 'at')) };
-    // what a league gets on the way, in the order it got it: bxd = the 베스트 VII's stadium matches of a day (n = how many),
+    // what a league gets on the way, in the order it got it: bxd = the 베스트 VII's stadium matches of a day (counted until
+    // 2026-12-27; an older page beside this one still counts them),
     // cd = the tournaments entered on it (n = { [cupId]: runs }), sn = the 레전드 시즌 (league.js syncSeason)
     const later = {
       bxd: (x) => normDays(x, (n) => int(n, 0, 0, 9999)),

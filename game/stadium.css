@@ -6,7 +6,6 @@
 .st-top { display: grid; gap: 10px; }
 .st-top > .st-team { margin-top: 0; }
 @media (min-width: 600px) { .st-top { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 12px; } .st-top > .st-lg:only-child { grid-column: 1 / -1; } .st-top .st-team-tx { flex-basis: 150px; } }
-@media (min-width: 600px) and (max-width: 899px) { .st-top .is-bx .st-dot:has(+ .st-bxday) { display: none; } .st-top .is-bx .st-bxday { margin-left: 0; } }
 .st-hint { margin: 14px 0 0; color: var(--muted); font-size: calc(14px * var(--fz)); line-height: 1.55; }
 
 /* ---------- league header ---------- */
@@ -55,7 +54,6 @@
 .st-team-tx > span { color: var(--muted); font-size: calc(14px * var(--fz)); line-height: 1.45; }
 .st-team-tx > span b { color: var(--green); font-size: calc(17px * var(--fz)); }
 .st-dot { font-style: normal; }
-@media (max-width: 899px) { #st-team-note > b:has(+ .st-dot + .st-bxday) { margin-right: 6px; } }
 .st-team-tx small { font-size: calc(13px * var(--fz)); }
 .st-team.is-empty { border-style: dashed; }
 .st-team-pick { flex: 1 1 220px; display: block; }
@@ -86,9 +84,11 @@
   .st-lg-note { font-size: calc(13px * var(--fz)); }
   .st-lg-main { gap: 4px; }
   .st-team { padding: 7px 12px; }
-  .st-team.is-bx .st-team-em, .st-team.is-bx .st-team-rt, .st-team.is-bx .st-dot:has(+ .st-bxday) { display: none; }
+  .st-team.is-bx .st-team-em, .st-team.is-bx .st-team-rt { display: none; }
   .st-team.is-bx .st-team-tx { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
-  .st-team.is-bx .st-bxday { margin: 0; }
+  .st-team.is-bx #st-team-note:has(.st-tk) { display: contents; }
+  .st-team.is-bx .st-team-tx .st-tk { flex: 1 0 100%; margin: 0; }
+  .st-tk .tk-line { justify-content: space-between; }
 }
 /* a phone held sideways: the tabs in the first window */
 @media (max-height: 500px) {
@@ -210,7 +210,12 @@
   .st-list:not(.st-list-low) .st-kv { gap: 1px; }
 }
 .st-lv { display: flex; flex-wrap: nowrap; margin-top: auto; }
-.st-lv > button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
+.st-lv > button { flex: 1 1 0; min-width: 0; padding: 0 6px; gap: 5px; white-space: nowrap; }
+/* the tickets of a level (none left: red, the button can still be pressed to look at the match) */
+.st-lv small { font-size: calc(13px * var(--fz)); font-weight: 800; color: var(--green); }
+.st-lv [aria-pressed="true"] small { color: inherit; }
+.st-lv small.is-out { color: var(--danger); }
+.st-lv [aria-pressed="true"] small.is-out { color: inherit; }
 .st-lv ~ .st-go, .st-lv ~ .st-cup-acts, .st-lv ~ .st-lock { margin-top: 0; }
 .st-prac { display: grid; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--sep); }
 .st-how { display: grid; gap: 6px; margin-top: 12px; }
@@ -285,7 +290,7 @@
 }
 .st-of-item.is-pick, .st-of-item.is-mom { color: var(--gold); }
 .st-of-tx { font-size: calc(13px * var(--fz)); font-weight: 800; color: var(--paper); line-height: 1.3; overflow-wrap: anywhere; }
-.st-of-mile { margin-top: auto; }
+.st-of-mile { margin-top: auto; display: grid; justify-items: center; gap: 3px; }
 .st-of-mile .st-tr b { font-size: calc(16px * var(--fz)); }
 @media (max-width: 380px) { .st-of-mile .st-tr { gap: 3px; } .st-of-mile .st-tr b { font-size: calc(14px * var(--fz)); } }   /* "+1,250,000" keeps clear of its box at 360 px */
 .st-offers li.is-won { border-color: var(--green); }
@@ -419,11 +424,10 @@ body:not(.has-tagbar) #st-result .btn-lg { scroll-margin-bottom: 68px; }   /* th
 /* the 베스트 VII as the team that plays: half rewards (2026-12-20) */
 .st-half { font-style: normal; font-weight: 800; color: var(--gold, #ffd24a); }
 /* "보상은 절반" in the team note stands out (the user's "더 강조", 2026-12-20) */
-/* the 베스트 VII's matches of today: a badge that is seen at once */
-.st-bxday { display: inline-block; margin: 0 2px; padding: 3px 12px; border: 2px solid var(--green); border-radius: 9999px; background: rgba(30, 215, 96, .16); color: var(--paper); font-weight: 900; font-size: calc(16px * var(--fz)); line-height: 1.4; white-space: nowrap; }
-.st-team-tx > span .st-bxday b { color: var(--green); font-size: calc(20px * var(--fz)); }
-.st-bxday.is-out { border-color: #ff5a5a; background: rgba(255, 90, 90, .16); }
-.st-team-tx > span .st-bxday.is-out b { color: #ff5a5a; }
+/* its 티켓 (ticket-view.js), in the place of the badge that counted the matches of a day */
+.st-dot:has(+ .st-tk) { display: none; }
+.st-team-tx > span .st-tk { display: block; margin-top: 2px; }
+.st-team-tx > span .st-tk b { font-size: inherit; }
 em.st-half { display: inline-block; margin: 0 2px; padding: 2px 11px; border-radius: 9999px; background: var(--gold, #ffd23f); color: #000; font-weight: 900; font-size: calc(15px * var(--fz)); line-height: 1.4; white-space: nowrap; }
 small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: calc(13px * var(--fz)); line-height: 1.4; }
 .st-team.is-bx > .btn { flex: none; }
