@@ -43,13 +43,14 @@ test('쉬움 plays as before 2026-12-27: the same opponents, goals, coins and �
   assert.equal(digest(out), '285e3993');   // (made with the version of before, 159c09bb6c80)
 });
 
+const PAY = [1, 1.5, 3];   // tickets.js T.prize
 test('보통 of a stadium is the next one, 어려움 the one after it; the last three go on above it; specials and tournaments by the same steps', () => {
   for (const [i, d] of T.STADIUMS.entries()) {
     assert.equal(G.atLevel(d, 0), d, '쉬움 is the very same object');
     for (const k of [1, 2]) {
       const n = T.STADIUMS[i + k], at = G.atLevel(d, k);
       assert.deepEqual([at.like.lv, at.like.opp], n ? [n.lv, n.opp] : [5, 112 + 3 * (i + k - 8)], `${d.id} ${k}`);
-      assert.deepEqual([at.id, at.name, at.fee, at.lv, at.opp, at.coins, at.trophies], [d.id, d.name, d.fee, d.lv, d.opp, d.coins, d.trophies], 'the ground itself stays');
+      assert.deepEqual([at.id, at.name, at.fee, at.lv, at.opp, at.coins, at.trophies], [d.id, d.name, d.fee, d.lv, d.opp, Math.round(d.coins * PAY[k]), Math.round(d.trophies * PAY[k])], 'the ground itself stays, a win there pays more'); assert.equal(at.lose, d.lose);
     }
   }
   // stadium 1: exactly the numbers of 2 and 3, for every team up to where 2 and 3 begin to follow

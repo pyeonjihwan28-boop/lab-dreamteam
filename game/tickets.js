@@ -10,6 +10,7 @@
 //   draft and a draft to matches, for ever. What can be collected without end is only 쉬움 and 드래프트, and only while there are few of them.
 
 export const T = {
+  prize: [1, 1.5, 3],                  // 상금: what a win gives on 쉬움, 보통, 어려움: 코인 and 트로피 of that ground times this. Fee and what a loss takes are the same on all three
   start: { e: 70, n: 4, h: 2, d: 8 },            // a new player (the first day's among them)
   old: { e: 100, n: 7, h: 3, d: 23 },            // a save from before the tickets, once (today's among them)
   day: { e: 50, n: 2, h: 1, d: 3 }, back: 3,     // every day by itself; after a pause at most so many days together

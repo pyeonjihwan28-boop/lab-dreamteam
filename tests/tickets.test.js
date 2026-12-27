@@ -203,6 +203,26 @@ test('nobody is ever stopped, and nothing runs round for ever: 3,000 steps of we
   }
 });
 
+test('prizes: one row in the table; 쉬움 as ever, 보통 and 어려움 more for a win; fee, draw and loss the same; also in a tournament, and what the card says is what is paid', () => {
+  assert.deepEqual(TK.T.prize, [1, 1.5, 3]);
+  const seen = new Set();
+  for (const id of ['s1', 's5', 's9', G.currentSpecial(at(0)).def.id]) for (const v of [0, 1, 2]) for (let k = 0; k < 12; k++) {
+    const s = ready({ e: 9, n: 9, h: 9 }), base = [...T.STADIUMS, ...T.SPECIALS].find((d) => d.id === id), said = G.atLevel(base, v), c = s.coins, tr = s.league.tr;
+    const r = end(s, G.playStadium(s, G.BESTXI_AT, id, rng(k * 7 + v), at(0), v), at(0)), won = r.result === 'W';
+    seen.add(`${v}${r.result}`);
+    assert.equal(said.fee, base.fee); assert.equal(said.coins, Math.round(base.coins * TK.T.prize[v]));
+    assert.equal(s.coins - c, won ? said.coins - r.fee : r.result === 'L' ? -r.fee : 0, `${id} ${v} ${r.result}`);
+    assert.equal(s.league.tr - tr, won ? said.trophies : r.result === 'L' ? -base.lose : 0, `${id} ${v} ${r.result}`);
+  }
+  assert.ok(['0W', '1W', '2W', '0L', '1L', '2L'].every((x) => seen.has(x)), [...seen].join());
+  const c = ready(); G.startCup(c, G.BESTXI_AT, 't1', rng(1), at(0), 2);
+  const card = G.atLevel(G.cupList(c, at(0), true).find((x) => x.id === 't1'), 2), run = G.cupRun(c);
+  assert.deepEqual(card.offers, run.offers); assert.deepEqual(run.offers.map((o) => o.mile), T.CUPS[0].miles.map((m) => m * 3)); const was = c.league.tr, r = end(c, G.playCupRound(c, rng(2), at(0)), at(0));
+  assert.equal(r.won, true); assert.equal(c.league.tr - was, run.offers[0].gain);
+  // an older page that drops the level of a waiting match: a 쉬움 opponent and a 쉬움 prize, never one without the other
+  const h = ready(); G.startHandMatch(h, G.BESTXI_AT, 's3', rng(5), at(0), 2); delete h.league.lm.v; const m = h.coins, f = end(h, G.finishHandMatch(h, { gf: 2, ga: 0, scorers: [], mom: null }, at(0)), at(0)); assert.equal(f.prize, T.STADIUMS[2].coins); assert.ok(h.coins >= m);
+});
+
 test('no coins, no 쉬움: a draft is open, and it brings matches; the number a day has gone from every text', async () => {
   const { readFileSync, readdirSync } = await import('node:fs');
   const dir = new URL('../game/', import.meta.url);

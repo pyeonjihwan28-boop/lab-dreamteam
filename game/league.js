@@ -629,14 +629,19 @@ const follows = (def) => def.lv >= RIVAL_FROM && !def.still;
  * 난이도 (2026-12-27, the owner's "경기장 1 보통은 경기장 2랑 난이도 같게 그리고 어려움은 경기장 3", "난이도별로 차이 많이 크게"): 0 쉬움 = the ground as it is,
  * 1 보통 = as the next stadium, 2 어려움 = as the one after that. Because the opponents follow a strong team, the next stadium is hardly harder for it:
  * at least LEVEL_KEEP of the step to the level below stays for every team. Above the last stadium (no team is stronger than 117) the row goes on in steps of LEVEL_TOP_STEP.
- * `like` = the ground whose strength it has, `below` = the level under it; fee, name, twist and prizes stay the ground's own. 쉬움 is the very same object.
+ * `like` = the ground whose strength it has, `below` = the level under it; fee, name, twist and what a loss takes stay the ground's own,
+ * a win pays more (prizeAt). 쉬움 is the very same object.
  */
+/** What a win pays on a level: coins and 트로피 of the ground times the one row in tickets.js (T.prize); 쉬움 as ever. */
+const prizeAt = (n, k) => Math.round((Number(n) || 0) * (TK.T.prize[k] || 1));
+const offersAt = (list, k) => (k > 0 ? list.map((o) => ({ ...o, mile: prizeAt(o.mile, k), gain: prizeAt(o.mile, k) - prizeAt(o.mile - o.gain, k) })) : list);
 export function atLevel(def, k = 0) {
   if (!def || !(k > 0)) return def;
   const top = STADIUMS[STADIUMS.length - 1].opp, up = LEVEL_STEP * k, i = STADIUMS.findIndex((d) => d.id === def.id);
   const lift = (o) => { const to = o + up, over = Math.max(0, to - Math.max(top, o)); return to - over + (over * LEVEL_TOP_STEP) / LEVEL_STEP; };
   const n = i >= 0 && STADIUMS[i + k] ? STADIUMS[i + k] : { lv: i >= 0 ? LEAGUE_MAX : def.lv, opp: Array.isArray(def.opp) ? def.opp.map(lift) : i >= 0 ? top + LEVEL_TOP_STEP * (i + k - STADIUMS.length + 1) : lift(def.opp) };
-  return { ...def, level: k, below: atLevel(def, k - 1), like: { lv: n.lv, opp: n.opp, twist: def.twist || '', up: def.up || 0 } };
+  const pay = Array.isArray(def.opp) ? (def.offers ? { offers: offersAt(def.offers, k) } : {}) : { coins: prizeAt(def.coins, k), trophies: prizeAt(def.trophies, k) };
+  return { ...def, ...pay, level: k, below: atLevel(def, k - 1), like: { lv: n.lv, opp: n.opp, twist: def.twist || '', up: def.up || 0 } };
 }
 /** A ground's or cup's name with its level behind it: '연구동 앞 잔디밭 · 어려움'; 쉬움 is not said. */
 export const placeName = (def) => `${def.name}${def.level ? ` · ${LEVEL_NAMES[def.level]}` : ''}`;
@@ -1294,7 +1299,7 @@ export function cupRun(save) {
   const bx = run.bx === true;
   return {
     def: atLevel(run.up > 0 ? { ...def, up: run.up } : def, levelNo(run.v)), v: levelNo(run.v), at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
-    offers: cupOffers(def.id, run.n, bx), power: teamPower(save, run.formation, run.ids).power,
+    offers: offersAt(cupOffers(def.id, run.n, bx), levelNo(run.v)), power: teamPower(save, run.formation, run.ids).power,
   };
 }
 
@@ -1330,7 +1335,7 @@ export function cupList(save, now, half = false) {
     const day = cupDay(save, def.id, now);
     return {
       ...def, up: running ? run.def.up || 0 : day.up, today: day.runs, fee: feeOf(def, half), open: !lock, lockText: lock, canPay: coins >= feeOf(def, half), running,
-      offers: running ? run.offers : cupOffers(def.id, offerNo(g, def.id), half),
+      offers: running ? cupOffers(def.id, g.run.n, run.bx) : cupOffers(def.id, offerNo(g, def.id), half),   // (as on 쉬움: atLevel raises them)
       refreshCost: Math.round(def.fee * CUP_REFRESH_SHARE), refreshFree: g.freeRefresh !== today,
     };
   });
