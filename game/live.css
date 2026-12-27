@@ -450,6 +450,7 @@
   body:has(#lv-how:not([hidden]) #lv-how-wait:not([hidden])) #coach { display: none; }
   /* and a message ("상대와 연결하는 중이에요") does not lie on that 확인 */
   body:has(#lv-how:not([hidden])) .toasts { top: 56px; bottom: auto; }
+  body:has(#lv-how:not([hidden])) .toast.is-tickets { position: static; translate: none; }
 }
 /* fingers: the line about the stick and the buttons instead of the keys */
 @media (pointer: coarse), (hover: none) {

@@ -49,7 +49,7 @@ import { lineOf } from './view/reel.js';
 import { createMatchSound, sceneOf } from './snd/match-sound.js';
 import { AGAINST_S, FIRST_REST, Guide, endHTML, firstDone, firstMatch, firstOpen, noteOffer } from './first.js';
 import { noteHand, weekStatus } from './goal-rules.js';
-import { beginAway, finishAway, leaveAway, noteAway, topScorer } from './away-data.js';
+import { beginAway, finishAway, leaveAway, levelAway, noteAway, topScorer } from './away-data.js';
 import { kstDay } from './day-data.js';
 import { handReport } from './match-facts.js';
 
@@ -204,7 +204,7 @@ function leftAway(app) {
     if (!run) return;
     const lost = leaveAway(app.save, kstDay(app.now())) === 'loss';
     app.commit();
-    if (lost) app.toast(`지난 한 판은 ${Math.max(1, run.m)}분 ${run.s[0]} : ${run.s[1]} 패배로 남았어요`, { kind: 'info', icon: 'info' });
+    if (lost) app.toast(`지난 한 판은 ${Math.max(1, run.m)}분 ${run.s[0]} : ${run.s[1]} 패배예요`, { kind: 'info', icon: 'info' });
   } catch (err) { console.error('[live] away', err); }
 }
 
@@ -961,7 +961,7 @@ class LiveScreen {
     if (!this.away || !this.hold || this.okMine || !isLevel(id) || !this.session.level(id)) return;
     this.sfx('click');
     this.hand.level = id;
-    this.onNewest((save) => L.setSetting(save, 'level', id));
+    this.onNewest((save) => { L.setSetting(save, 'level', id); if (this.away.run) this.away.run = levelAway(save, this.away.run, LEVELS.findIndex((l) => l.id === id)); });   // (the match has begun behind the card)
     const t = this.$('#lv-title');
     if (t) t.textContent = this.titleOf();
     this.drawLevel();

@@ -85,6 +85,13 @@ export function noteAway(save, run, { score, minute, card = '' }) {
   a.run = { id: run.id, ...r };
   return true;
 }
+/** Another 난이도 chosen before the 확인 (the match has begun behind the card, nothing is played yet). Returns the run as it is now; one that is over stays as it is. */
+export function levelAway(save, run, level) {
+  const a = of(save), r = run && matchOf({ ...run, l: level });
+  if (!r || a.fin.includes(run.id)) return run;
+  a.run = { id: run.id, ...r };
+  return { ...a.run };
+}
 function close(save, run, day, m) {
   const a = of(save), s = run.s, k = s[0] > s[1] ? 0 : s[0] < s[1] ? 2 : 1, was = a.out.find((r) => r.u === run.u);
   const w = was ? [...was.w] : [0, 0, 0];

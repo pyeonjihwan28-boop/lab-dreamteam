@@ -919,3 +919,11 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
 @media (max-width: 899px) and (min-height: 520px) and (max-height: 599px) { .lob { grid-template-rows: auto minmax(332px, 1fr) auto 44px; } }
 @media (max-width: 379px) { .lob .lob-day { padding: 2px 8px; } .lob-day-tx b { font-size: 13px; letter-spacing: -.04em; } }
 @media (max-width: 339px) and (min-height: 520px) { .lob .lob-day { padding: 2px 5px; } .lob-day-tx small { display: none; } }
+/* the shortest phones: a message of one line stands under 플레이, not on it */
+@media (max-width: 899px) and (min-height: 520px) and (max-height: 599px) { body[data-view="lobby"] .toasts { bottom: 8px; } }
+/* ... and the line under 플레이 (no 드래프트 티켓) stands over ··· and 랩, not behind them: the button is lower then and says its one word */
+@media (max-width: 899px) and (min-height: 520px) and (max-height: 599px) {
+  .lob .lob-go:has(.lob-sub:not([hidden])) { grid-template-rows: 44px auto; gap: 2px; }
+  .lob-go:has(.lob-sub:not([hidden])) .lob-play-tx small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lob .lob-sub { line-height: 1.1; }
+}

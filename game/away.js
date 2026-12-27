@@ -86,7 +86,7 @@ export const awayNews = (app) => awayCount(app) > 0;
 
 /** "1 : 0", "내 팀", "하준 2골" and "1승 1무 3패" stay on one line. */
 const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀 /g, '내&nbsp;팀 ').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;').replace(/ (?=\d+골$)/, '&nbsp;');
-/** How many rows stand there before the button is pressed: three, but one in a low window with news, which stands over the day's draft there. */
+/** How many rows stand there before the button is pressed: three, but one in a low window with news: what else there is to do on that screen stays near. */
 const few = (rows) => (rows.some((r) => r.told) && typeof window !== 'undefined' && window.innerHeight < 600 ? 1 : ROWS);
 /** One row. cls = its look, small = what stands under the name, tag = beside it. */
 const rowHTML = (r, cls, small, tag = '') => `<li class="td-row aw-row${cls}">${accountHTML(r.uid, r.name)}

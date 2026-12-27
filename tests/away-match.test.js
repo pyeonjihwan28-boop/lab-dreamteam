@@ -80,7 +80,7 @@ await test('the page is closed while behind: the next start of the game books it
   page.window.fire('pagehide'); assert.equal(page.window.localStorage.getItem(BEAT), null, 'the next start need not wait');
   const stored = L.migrate(JSON.parse(JSON.stringify(save))), run = stored.away.run; assert.ok(run.s[1] > run.s[0]);
   const next = game(stored); startLive(next); await until(() => next.toasts.length > 0, 3000, 'the word at the start');
-  assert.deepEqual([stored.away.out[0].w, stored.away.out[0].s, stored.away.run], [[0, 0, 1], run.s, null]); assert.match(next.toasts[0], /지난 한 판은 \d+분 \d+ : \d+ 패배로 남았어요/); assert.ok(next.commits >= 1);
+  assert.deepEqual([stored.away.out[0].w, stored.away.out[0].s, stored.away.run], [[0, 0, 1], run.s, null]); assert.match(next.toasts[0], /지난 한 판은 \d+분 \d+ : \d+ 패배예요/); assert.ok(next.commits >= 1);
   // ... and the window that comes back to life can not count it again
   app.save = stored; await until(() => app.went.length > 0, 25000, 'the end'); assert.deepEqual(stored.away.out[0].w, [0, 0, 1]); assert.match(app.toasts[0], /기록되지 않음/); assert.equal(app.went[0][1].shown.away.kept, false); liveView.leave();
 });
@@ -101,8 +101,11 @@ await test('난이도: three on the card and no ticket; the first time by what i
   assert.equal(page.$('#lv-how-lv').hidden, false); assert.deepEqual([...row().matchAll(/data-v="(\w+)"/g)].map((m) => m[1]), ['easy', 'normal', 'hard']); assert.deepEqual(on(), ['normal']); assert.ok(!/티켓|tk-/.test(row() + page.$('#lv-how-wait').innerHTML));
   page.press('level', { v: 'easy' }); assert.deepEqual([on(), L.settingLevel(save), page.$('#lv-title').textContent], [['easy'], 'easy', '친선 경기 · 쉬움']);
   page.press('level', { v: 'x' }); assert.deepEqual(on(), ['easy']);
-  await until(() => save.away.run, 5000, 'the session').catch(() => {}); page.press('how-close'); assert.equal(page.$('#lv-how-lv').hidden, true, 'after the 확인 it is settled');
-  page.press('level', { v: 'hard' }); assert.equal(L.settingLevel(save), 'easy'); liveView.leave();
+  await until(() => save.away.run, 5000, 'the session').catch(() => {}); assert.equal(save.away.run.l, 0);
+  page.press('level', { v: 'normal' }); assert.equal('l' in save.away.run, false, 'chosen after the match has begun behind the card'); page.press('level', { v: 'hard' }); assert.equal(save.away.run.l, 2); page.press('level', { v: 'easy' }); assert.equal(save.away.run.l, 0);
+  page.press('how-close'); assert.equal(page.$('#lv-how-lv').hidden, true, 'after the 확인 it is settled');
+  page.press('level', { v: 'hard' }); assert.deepEqual([L.settingLevel(save), save.away.run.l], ['easy', 0]);
+  await until(() => app.went.length > 0, 60000, 'the end'); assert.equal(save.away.out[0].l, 0, 'the line says what was played on'); liveView.leave(); save.away.out = [];
   const quick = game(save); open(quick); await kicked(); assert.equal(save.away.run.l, 0); await until(() => quick.went.length > 0, 25000, 'the end');
   assert.equal(save.away.out[0].l, 0); assert.equal(JSON.stringify(save.tk), tk, 'no ticket spent and none won'); liveView.leave();
   delete save.settings.level; assert.equal(L.settingLevel(save), 'easy', 'never chosen: that of the last 한 판');

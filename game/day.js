@@ -172,7 +172,9 @@ const awayPart = () => safe(() => awayHTML(T.app, T.awAll), '');
 /** News that is known already stands over the rest; what comes while the screen is open goes under it, so that nothing moves under a finger. */
 function askAway(table = false, show = false) {
   const gen = T.gen;
-  T.awTop = !show && safe(() => awayRows(T.app).some((r) => (table ? r.more : r.told)), false);     // (never over the results of the draft he has just finished)
+  // (never over the results of the draft he has just finished; in a low window not over a day's draft that waits either: its 시작 would leave the first screen)
+  const low = !table && typeof window !== 'undefined' && window.innerHeight < 600 && status().state !== 'done';
+  T.awTop = !show && !low && safe(() => awayRows(T.app).some((r) => (table ? r.more : r.told)), false);
   loadAway(T.app).then((ok) => { if (ok && gen === T.gen && T.root && T.mode !== 'pick' && !T.show) draw(); });
 }
 /** The rows are in the window: their news has been told. */

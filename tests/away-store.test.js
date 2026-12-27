@@ -121,6 +121,12 @@ await test('the 오늘의 드래프트 screen: known news over the day, once tol
   assert.equal(app.went.length, 1); const [view, p] = app.went[0]; assert.equal(view, 'live'); assert.deepEqual([p.hand, p.at, p.friend.uid, p.friend.name, p.from], [true, G.BESTXI_AT, a.uid, '하루', 'day']);
   dayView.leave(); const now = JSON.parse(JSON.stringify(b.save)); delete now.away; delete was.away; now.day.met = was.day.met; assert.deepEqual(now, was);
 });
+await test('the 오늘의 드래프트 screen in a low window: the draft that waits stands first, so that its 시작 is in sight', async () => {
+  const { people: [a, b] } = world(2); await a.write(); await b.write(); await a.plays(b, [1, 0]);
+  const app = b.app(), high = page.window.innerHeight; await A.loadAway(app); page.root.isConnected = true; page.$('.aw-rows').getBoundingClientRect = () => ({ top: 2000, bottom: 2200, height: 200 });
+  const order = (h) => { page.window.innerHeight = h; dayView.render(page.root, { mode: 'away' }, app); const t = text(page.root.innerHTML); dayView.leave(); return t.indexOf('하루 님이') < t.indexOf('오늘의 조건'); };
+  try { assert.deepEqual([568, 390, 768, 844].map(order), [false, false, true, true]); } finally { page.window.innerHeight = high; }
+});
 await test('the lobby: the button says it until it was read, after the results of a day; the press opens the screen with the rows', async () => {
   const { people: [a, b] } = world(2); await a.write(); await b.write(); const app = b.app(), root = page.root, x = { cta: null, start() {} }, said = () => text(root.querySelector('#lob-day').innerHTML); app.viewId = 'lobby';
   refreshLobby(root, app, x); assert.doesNotMatch(said(), /한 판/); await a.plays(b, [1, 0]);
