@@ -21,8 +21,7 @@ import * as G from './league.js';
 import { esc, fmt, coinHTML, cardHTML, miniCardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
 import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } from './art.js';
 import { LEAGUES, trophyText } from './league-data.js';
-import { meChipHTML } from './social.js';
-import { hubState } from './hub.js';
+import { mailCount, meChipHTML } from './social.js';
 import { worldHTML } from './world.js';
 import { awayNews, lobbyAway } from './away.js';
 import { countSeen, lobbyDay, dayTurn } from './day-rules.js';
@@ -101,7 +100,7 @@ function parts(app, x) {
     + `<span class="lob-lg-note"><span class="lob-lg-tr">${ic('trophy', 16)}<span class="sr-only">트로피 </span>${trLine}</span><span class="lob-lg-next">${next}</span></span></span>`;
   out['lob-set'] = `${ic('settings', 24)}<span class="sr-only">설정</span>`;
   // 우편함 beside 설정 and 출석 (the user's "여기 옆에 이메일 버튼 만들어서", 2026-12-20): what is unread wears a badge
-  const mailN = safe(() => hubState(save).unread.total, 0);
+  const mailN = safe(() => mailCount(app), 0);
   out['lob-mail'] = `${ic('mail', 24)}<span class="sr-only">우편함</span>${mailN ? `<span class="lob-badge"><span class="badge" aria-hidden="true">${esc(mailN > 99 ? '99+' : mailN)}</span><span class="sr-only">새 소식 ${esc(mailN)}개</span></span>` : ''}`;
   // 플레이어 순위표 above the 대표 선수 (their "여기 위에 플레이어 순위표 보는 버튼 만들기")
   out['lob-rank'] = `${ic('trophy', 20)}<span class="lob-rank-tx"><span class="lob-rank-k">플레이어 </span>순위표</span>`;

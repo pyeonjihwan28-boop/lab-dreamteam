@@ -10,7 +10,7 @@
 // - A friend is made by a request the other accepts (hub.js; the user's "바로 친추 요청 보낼수 있게"): 친구 요청 on a
 //   profile, on a 순위표 row, or by friend code; the request waits in the other's 우편함. Friends chat.
 //   rankView    go('rank')               플레이어 순위표: the top accounts by 트로피, 베스트 VII 평점 or 도감
-//   mailView    go('mail')               우편함: friend requests, chats with something new, 공지
+//   mailView    go('mail')               우편함: friend requests, chats with something new, 한 판 against my seven (away.js), 공지
 //   chatView    go('chat', { uid, from }) one friend's chat
 // - 거래소 매물 = that account's open 판매, read from the market (app.salesOf, trade.js).
 // - Every value from the shared store is cleaned by profile.readProfile and escaped here.
@@ -24,7 +24,7 @@ import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onli
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 import { hiddenAccounts, hideAccount } from './world.js';
-import { awayDoor, playAway } from './away.js';
+import { awayCount, awayDoor, awayMailHTML, mailAway, openMail, playAway, sawMail } from './away.js';
 import { avatarHTML, accountHTML, myHTML } from './avatar.js';
 import { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
 
@@ -480,14 +480,14 @@ function friendsHTML(app) {
       <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span>친구 코드 <b class="num">${esc(friendCode(x.id))}</b></span><span>수락을 기다리는 중</span></small></span>
     </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="unreq" data-uid="${esc(x.id)}" aria-label="${esc(`${name}님에게 보낸 친구 요청 취소`)}">요청 취소</button></li>`;
   }).join('');
-  const hub = hubState(app.save);
+  const mailN = mailCount(app);
   return `${headHTML('친구', 'FRIENDS')}
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-me-h">
         ${secHead('내 친구 코드', 'MY CODE', 'so-me-h')}
         ${codeBox}
         <p class="so-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="me">${ico('shirt', 18)}<span>내 프로필 보기</span></button>
-          <button type="button" class="btn btn-ghost btn-sm" data-act="mail">${ico('mail', 18)}<span>우편함</span>${hub.unread.total ? `<span class="badge" aria-hidden="true">${esc(hub.unread.total)}</span>` : ''}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="mail">${ico('mail', 18)}<span>우편함</span>${mailN ? `<span class="badge" aria-hidden="true">${esc(mailN)}</span>` : ''}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-act="rank">${ico('trophy', 18)}<span>순위표</span></button></p>
       </section>
       <section class="mt-sec" aria-labelledby="so-add-h">
@@ -752,7 +752,10 @@ export const rankView = {
 // 우편함
 // ---------------------------------------------------------------------------
 
-const M = { root: null, app: null, off: null, fresh: new Set() };
+// awTop = 한 판 stood unread when the screen was opened: over the rest, else under the chats (what comes while it is open moves no button); awAll = all its rows
+const M = { root: null, app: null, off: null, fresh: new Set(), awTop: false, awAll: false };
+/** What is unread in the 우편함: the number on its button. */
+export const mailCount = (app) => hubState(app.save).unread.total + safe(() => awayCount(app), 0);
 const timeText = (t) => { try { return new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }); } catch (err) { return ''; } };
 const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); } catch (err) { return ''; } };
 
@@ -783,8 +786,10 @@ function mailHTML(app) {
       </li>`).join('')}</ul>`
     : '<p class="so-none">공지가 없어요.</p>';
   const offline = !st.ok && safe(() => firebaseProblem(), null) ? `<section class="mt-sec">${offlineHTML('')}</section>` : '';
+  const matches = safe(() => awayMailHTML(app, M.awAll), '');
   return `${headHTML('우편함', 'MAIL')}
     ${offline}
+    ${M.awTop ? matches : ''}
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-req-h">
         ${secHead('친구 요청', 'REQUESTS', 'so-req-h', st.requests.length ? `<span class="so-count num">${esc(st.requests.length)}</span>` : '')}
@@ -795,6 +800,7 @@ function mailHTML(app) {
         ${chats}
       </section>
     </div>
+    ${M.awTop ? '' : matches}
     <section class="mt-sec" aria-labelledby="so-notice-h">
       ${secHead('공지', 'NOTICE', 'so-notice-h')}
       ${notices}
@@ -804,6 +810,13 @@ function mailHTML(app) {
 function drawMail() {
   if (!M.root || !M.root.isConnected) return;
   mount(M.root, 'so-mail', mailHTML(M.app));
+  lookMail();
+}
+/** The rows of 한 판 are in the window: they have been read. */
+function lookMail() {
+  const el = M.root && !document.hidden && M.root.querySelector('.aw-rows');
+  const r = el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  if (r && r.height > 0 && r.top < window.innerHeight - 60 && r.bottom > 60) safe(() => sawMail(M.app, M.awAll));
 }
 
 async function onMailClick(e, app) {
@@ -812,11 +825,13 @@ async function onMailClick(e, app) {
   const act = b.getAttribute('data-act');
   const uid = b.getAttribute('data-uid');
   if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
-  if (act === 'open') { app.sfx('click'); app.go('profile', { uid, from: 'mail' }); return; }
+  if (act === 'open' || act === 'away-who') { app.sfx('click'); app.go('profile', { uid, from: 'mail' }); return; }
   if (act === 'chat') { app.sfx('click'); app.go('chat', { uid, from: 'mail' }); return; }
   if (act === 'tutorial') { app.sfx('click'); app.openModal('tutorial'); return; }
   if (act === 'lab') { app.sfx('click'); if (typeof app.openLab === 'function') app.openLab(); return; }
   if (act === 'clear') { await clearChat(app, uid); return; }
+  if (act === 'away-play') { await playAway(app, uid, { from: 'mail', btn: b }); return; }
+  if (act === 'away-all') { app.sfx('click'); M.awAll = true; drawMail(); return; }
   if (act === 'reconnect') { app.sfx('click'); await reconnect(b, drawMail); return; }
   if (act === 'accept' || act === 'decline') {
     b.disabled = true;
@@ -835,8 +850,14 @@ export const mailView = {
     // the 공지 not opened before wear NEW while this screen is up; opening the screen is reading them
     M.fresh = new Set(hubState(app.save).notices.filter((n) => !n.seen).map((n) => n.id));
     root.onclick = (e) => { onMailClick(e, app).catch((err) => console.error('[social] mail', err)); };
-    M.off = onHub(() => drawMail());
+    root.onscroll = lookMail;
+    openMail();
+    M.awAll = false;
+    M.awTop = safe(() => awayCount(app), 0) > 0;
+    const ask = () => mailAway(app, () => { if (M.root === root) drawMail(); });
+    M.off = onHub(() => { drawMail(); ask(); });
     drawMail();
+    ask();
     markNoticesSeen(app);
     refreshFriendNames(app); // the nicknames friends have now (a change redraws through the hub)
   },

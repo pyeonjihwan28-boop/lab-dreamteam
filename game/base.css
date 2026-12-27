@@ -804,7 +804,7 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 }
 /* the 조작법 card reaches down to it there: its 확인 is not covered */
 @media (max-width: 999px), (hover: none), (pointer: coarse) {
-  body[data-view="live"]:has(#lv-how:not([hidden])) .bgm-now { opacity: 0; }
+  body[data-view="live"]:has(#lv-how:not([hidden])) .bgm-now { opacity: 0; transition: none; }
 }
 /* the hand-played match on a wide screen: the pitch reaches the bottom corners, so the tag goes into the top bar,
    between the logo and the coins, as one line */

@@ -16,6 +16,9 @@ const { createFakeFirestore, parseRules } = await import('./fake-db.js');
 const { hideAccount } = await import('../game/world.js');
 const { dayView } = await import('../game/day.js');
 const { refreshLobby, tickLobby, onLobbyClick } = await import('../game/lobby.js');
+const { mailView, mailCount } = await import('../game/social.js');
+const { hubState } = await import('../game/hub.js');
+const { awayBack } = await import('../game/live.js');
 
 const RULES = parseRules(/```\n(rules_version[\s\S]*?)```/.exec(readFileSync(new URL('../docs/02-systems/firebase.md', import.meta.url), 'utf8').replace(/\r/g, ''))[1]);
 const D0 = 20814, at = (d, h = 12, m = 0) => (D0 + d) * 864e5 - 9 * 36e5 + h * 36e5 + m * 6e4, db = buildDB();
@@ -125,5 +128,44 @@ await test('how much is asked: two questions an opening, a read a document, kept
   const { pr, people } = world(8); for (const p of people) await p.write(); for (const p of people.slice(1, 4)) await p.plays(people[0], [1, 0]);
   A.resetAway(); pr.log.length = 0; const app = people[0].app(); await A.loadAway(app); await A.loadAway(app); assert.equal(pr.log.length, 2, JSON.stringify(pr.log).slice(0, 300));
   pr.clock.t += 61000; await A.loadAway(app); assert.equal(pr.log.length, 4);
+});
+/** The 우편함 of `p` on the page, its rows `top` pixels down. */
+function openBox(app, top = 300) { page.root.isConnected = true; page.$('.aw-rows').getBoundingClientRect = () => ({ top, bottom: top + 200, height: 200 }); app.viewId = 'mail'; mailView.render(page.root, {}, app); return text(page.root.innerHTML); }
+const others = (app) => hubState(app.save).unread.total;      // the 공지 and whatever else is unread there
+await test('the 우편함: a row of its own over the rest, counted once in the lobby, read there it is news nowhere', async () => {
+  const { people: [a, b] } = world(2); await a.write(); await b.write(); await a.plays(b, [1, 0]); await a.plays(b, [2, 1]);
+  const app = b.app(), root = page.root, x = { cta: null, start() {} }; app.viewId = 'lobby'; assert.equal(mailCount(app), others(app));
+  tickLobby(root, app, x); await wait(30); assert.equal(mailCount(app), others(app) + 1, 'one row, however many matches');
+  refreshLobby(root, app, x); assert.match(text(root.querySelector('#lob-mail').innerHTML), new RegExp(`새 소식 ${mailCount(app)}`)); assert.match(text(root.querySelector('#lob-day').innerHTML), /내 팀이 한 판 했어요/);
+  let said = openBox(app, 900); assert.ok(said.indexOf('하루 NEW 오늘 · 경기력') > 0 && said.indexOf('한 판') < said.indexOf('채팅'), said.slice(0, 200)); assert.match(said, /하루 님과 2판 · 내 팀 2패 되갚기/); assert.match(said, /없는 동안 컴퓨터가/);
+  assert.equal(mailCount(app), others(app) + 1, 'under the edge of the window: not read yet'); page.$('.aw-rows').getBoundingClientRect = () => ({ top: 200, bottom: 400, height: 200 }); page.root.onscroll();
+  assert.equal(mailCount(app), others(app)); assert.deepEqual(b.save.away.seen, { [a.uid]: [0, 0, 2, D0 + 1] }); mailView.leave();
+  refreshLobby(root, app, x); assert.doesNotMatch(text(root.querySelector('#lob-day').innerHTML), /한 판/); assert.equal(A.awayRows(app)[0].text, '맞대결 2패', 'no news on the 오늘의 드래프트 screen either');
+  said = openBox(app); assert.doesNotMatch(said, /NEW 오늘/); assert.match(said, /하루 님이 2 : 1로 이겼어요 되갚기/, 'it stays as a read one, with the last match'); assert.ok(said.indexOf('하루 님이') > said.indexOf('채팅')); mailView.leave();
+  A.resetAway(); await A.loadAway(app, { fresh: true }); assert.equal(mailCount(app), others(app), 'nor after a reload');
+});
+await test('read on the 오늘의 드래프트 screen it is not counted in the 우편함; answered, the button says 한 판', async () => {
+  const { pr, people: [a, b] } = world(2); await a.write(); await b.write(); await a.plays(b, [4, 0]); const app = b.app(); await A.loadAway(app); A.sawRows(app);
+  assert.equal(mailCount(app), others(app)); let said = openBox(app); assert.doesNotMatch(said, /NEW 오늘/); assert.match(said, /하루 님이 이겼어요 되갚기/, 'no score from three goals on'); assert.doesNotMatch(said, /4 : 0/);
+  page.press('away-play', { uid: a.uid }); await wait(5); const el = { dataset: {}, disabled: false, innerHTML: '', getAttribute: (k) => ({ 'data-act': 'away-play', 'data-uid': a.uid }[k] ?? null), setAttribute() {}, removeAttribute() {}, closest: () => el }; await page.root.onclick({ target: el }); await wait(30);
+  assert.equal(app.went.at(-1)[0], 'live'); assert.deepEqual([app.went.at(-1)[1].from, app.went.at(-1)[1].friend.uid], ['mail', a.uid]); assert.deepEqual(awayBack('mail', a.uid), ['mail']); mailView.leave();
+  await b.plays(a, [1, 0]); said = openBox(app); assert.match(said, /하루 님이 이겼어요 한 판/); mailView.leave();
+  pr.clock.t += 864e5; await a.plays(b, [1, 0]); A.resetAway(); await A.loadAway(app, { fresh: true }); assert.equal(mailCount(app), others(app) + 1); assert.match(openBox(app), /하루 님이 1 : 0으로 이겼어요 되갚기/, 'the next one is news again'); mailView.leave();
+});
+await test('the 우편함 with nobody, offline, with a hidden one, with an old save, and beside an older version of the game', async () => {
+  const { people: [a, b, c] } = world(3); for (const p of [a, b, c]) await p.write(); let app = b.app(); await A.loadAway(app); assert.doesNotMatch(openBox(app), /MATCH/, 'nobody has played: no empty section'); mailView.leave();
+  await a.plays(b, [1, 0]); hideAccount(a.uid, true); try { A.resetAway(); await A.loadAway(app, { fresh: true }); assert.equal(mailCount(app), others(app)); assert.doesNotMatch(openBox(app), /MATCH/); mailView.leave(); } finally { hideAccount(a.uid, false); }
+  A.resetAway(); b.off = true; assert.doesNotMatch(openBox(app), /MATCH/); await wait(10); mailView.leave(); assert.equal(mailCount(app), others(app)); b.off = false;
+  const old = JSON.parse(JSON.stringify(b.save)); delete old.away; b.save = L.migrate(old); app = b.app(); A.resetAway(); await A.loadAway(app, { fresh: true }); assert.match(openBox(app), /하루 님이 1 : 0으로/); assert.equal(mailCount(app), others(app)); mailView.leave();
+  const back = JSON.parse(JSON.stringify(app.save)); delete back.away; app.save = L.migrate(back); assert.equal(mailCount(app), others(app), 'an older version in another window wrote the save without it: not told again on this page'); assert.doesNotMatch(openBox(app), /NEW 오늘/); mailView.leave();
+});
+await test('the 우편함 asks no more than the lobby: nothing within ten minutes, two questions after that; three rows, then all', async () => {
+  const { pr, people } = world(7); for (const p of people) await p.write(); for (const p of people.slice(1, 6)) await p.plays(people[0], [0, 1]);
+  const app = people[0].app(), asked = () => pr.log.filter((x) => x[0] === 'getDocs').length /* (the names of friends are read there as before) */, real = Date.now; A.resetAway(); await A.loadAway(app); let was = asked(); let said = openBox(app); await wait(10); assert.equal(asked(), was);
+  assert.equal((page.root.innerHTML.match(/away-play/g) || []).length, 3); assert.match(said, /새 소식 2개 더 보기/); assert.equal(mailCount(app), others(app) + 2);
+  const el = { disabled: false, getAttribute: (k) => (k === 'data-act' ? 'away-all' : null), closest: () => el }; await page.root.onclick({ target: el }); assert.equal((page.root.innerHTML.match(/away-play/g) || []).length, 5); assert.equal(mailCount(app), others(app)); mailView.leave();
+  try { Date.now = () => real() + 601000; pr.clock.t += 601000; was = asked(); openBox(app); await wait(10); assert.equal(asked(), was + 2); mailView.leave(); } finally { Date.now = real; }
+  // opened before the first answer: the row comes under the chats, where it moves nothing
+  A.resetAway(); await people[1].plays(people[0], [1, 0]); pr.clock.t += 61000; said = openBox(app); assert.doesNotMatch(said, /MATCH/); await wait(30); said = text(page.root.innerHTML); assert.ok(said.indexOf('MATCH') > said.indexOf('CHATS'), said.slice(0, 300)); mailView.leave();
 });
 console.log(`${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
