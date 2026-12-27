@@ -66,7 +66,7 @@ await test('left at 0 : 0: no question, nothing kept, back to where it was opene
 await test('left while behind: it asks with the minute and the score, and that is what stays', async () => {
   const { save, app, was } = await openBehind({ from: 'profile:day' }); assert.equal(liveBusy(), true);
   assert.equal(await askLeave(), true); await until(() => app.went.length > 0, 5000, 'the way out');
-  const r = save.away.out[0], [, min, a, b] = /지금 나가면 (\d+)분 (\d+) : (\d+) 패배로 남고 하준 님도 볼 수 있어요/.exec(app.asked[0].body);
+  const r = save.away.out[0], [, min, a, b] = /지금 나가면 (\d+)분 (\d+) : (\d+) 패배로 남고 하준 님도 볼\s수\s있어요/.exec(app.asked[0].body);
   assert.deepEqual([r.w, r.s, r.m], [[0, 0, 1], [Number(a), Number(b)], Number(min)]); assert.deepEqual(app.went[0], ['profile', { uid: 'u-hajun', from: 'day' }]); assert.equal(rest(save), was); liveView.leave();
   assert.equal(save.away.out[0].w[2], 1);
 });

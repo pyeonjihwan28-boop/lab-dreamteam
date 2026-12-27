@@ -88,8 +88,8 @@ export function awayHTML(app, all = false) {
   const n = all ? ROWS_MAX : few(rows), more = rows.slice(n).filter((r) => r.more).length;
   // one frame, not three: on whom there is to answer, else on the first news
   const lit = rows.some((r) => r.back) ? (r) => r.back : (r) => r.told && r === rows[0];
-  const row = (r) => `<li class="td-row aw-row${r.told ? ' is-news' : ''}${r.back ? ' is-back' : ''}${lit(r) ? ' is-lit' : ''}">${accountHTML(r.uid, r.name)}
-      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 나 <span class="num">${esc(mine.power)}</span> · 상대 <span class="num">${esc(r.power)}</span></small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
+  const row = (r) => `<li class="td-row aw-row${r.told ? ' is-news' : ''}${r.back ? ' is-back' : ''}${lit(r) ? ' is-ask' : ''}">${accountHTML(r.uid, r.name)}
+      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 <span class="num">${esc(r.power)}</span> · 나 <span class="num">${esc(mine.power)}</span></small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
       <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
   const news = rows.slice(0, n).some((r) => r.told);
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>

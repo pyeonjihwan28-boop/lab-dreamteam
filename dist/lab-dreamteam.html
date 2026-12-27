@@ -5924,7 +5924,7 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
 .aw-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .td-row.aw-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; min-height: 64px; cursor: default; }
 .td-row.aw-row:hover { background: var(--panel); }
-.td-row.aw-row.is-lit { box-shadow: inset 0 0 0 2px var(--green); }
+.td-row.aw-row.is-ask { box-shadow: inset 0 0 0 2px var(--green); }
 .aw-row .so-av { width: 40px; height: 40px; font-size: 18px; }
 .aw-who { display: grid; justify-items: start; gap: 2px; min-width: 0; min-height: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .aw-who > b { max-width: 100%; overflow: hidden; font: 900 calc(16px * var(--fz))/1.2 var(--f-display); text-overflow: ellipsis; white-space: nowrap; }
@@ -9355,7 +9355,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-how-wait[hidden] { display: none; }
 .lv-how-wait b { font: 900 16px/1.3 var(--f-body); color: #fff; }
 .lv-how-wait small { font: 700 13px/1.3 var(--f-body); color: #b3b3b3; }
-.lv-how-vs { flex: 1 1 100%; font: 700 14px/1.4 var(--f-body); color: #dedede; }
+.lv-how-vs { font: 700 14px/1.4 var(--f-body); color: #dedede; }
+.lv-how-wait > b:has(~ .lv-how-vs), .lv-how-vs ~ small { flex: 1 1 100%; }
 .lv-how-vs b { font-size: inherit; line-height: inherit; }
 .lv-oks { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .lv-ok { padding: 4px 10px; border-radius: 999px; font: 800 13px/1.3 var(--f-body); color: #dedede; background: rgba(255, 255, 255, .12); }
@@ -37401,8 +37402,8 @@ function awayHTML(app, all = false) {
   const n = all ? ROWS_MAX : few(rows), more = rows.slice(n).filter((r) => r.more).length;
   // one frame, not three: on whom there is to answer, else on the first news
   const lit = rows.some((r) => r.back) ? (r) => r.back : (r) => r.told && r === rows[0];
-  const row = (r) => `<li class="td-row aw-row${r.told ? ' is-news' : ''}${r.back ? ' is-back' : ''}${lit(r) ? ' is-lit' : ''}">${accountHTML(r.uid, r.name)}
-      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 나 <span class="num">${esc(mine.power)}</span> · 상대 <span class="num">${esc(r.power)}</span></small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
+  const row = (r) => `<li class="td-row aw-row${r.told ? ' is-news' : ''}${r.back ? ' is-back' : ''}${lit(r) ? ' is-ask' : ''}">${accountHTML(r.uid, r.name)}
+      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 <span class="num">${esc(r.power)}</span> · 나 <span class="num">${esc(mine.power)}</span></small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
       <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
   const news = rows.slice(0, n).some((r) => r.told);
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
@@ -38907,7 +38908,7 @@ class LiveScreen {
       if (stood) this.session.pause(true);
       const fee = this.cup ? this.stake()[1] : 0;
       const at = mine ? this.awayAt(this.last) : null;
-      const text = mine ? (at.score[0] < at.score[1] ? `지금 나가면 ${at.minute}분 ${at.score[0]} : ${at.score[1]} 패배로 남고 ${this.friend.name} 님도 볼 수 있어요` : '지금 나가면 이 경기는 남지 않아요') : this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
+      const text = mine ? (at.score[0] < at.score[1] ? `지금 나가면 ${at.minute}분 ${at.score[0]} : ${at.score[1]} 패배로 남고 ${this.friend.name} 님도 볼\u00a0수\u00a0있어요` : '지금 나가면 이 경기는 남지 않아요') : this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
       const dlg = this.app.dialog({
         title: '경기를 나갈까요?',
         body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -50938,7 +50939,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '719609815c6c';
+const VERSION = '61180a81a4f0';
 
 return { VERSION };
 });

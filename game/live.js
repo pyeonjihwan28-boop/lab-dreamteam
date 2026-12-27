@@ -1428,7 +1428,7 @@ class LiveScreen {
       if (stood) this.session.pause(true);
       const fee = this.cup ? this.stake()[1] : 0;
       const at = mine ? this.awayAt(this.last) : null;
-      const text = mine ? (at.score[0] < at.score[1] ? `지금 나가면 ${at.minute}분 ${at.score[0]} : ${at.score[1]} 패배로 남고 ${this.friend.name} 님도 볼 수 있어요` : '지금 나가면 이 경기는 남지 않아요') : this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
+      const text = mine ? (at.score[0] < at.score[1] ? `지금 나가면 ${at.minute}분 ${at.score[0]} : ${at.score[1]} 패배로 남고 ${this.friend.name} 님도 볼\u00a0수\u00a0있어요` : '지금 나가면 이 경기는 남지 않아요') : this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
       const dlg = this.app.dialog({
         title: '경기를 나갈까요?',
         body: `<p class="dlg-text">${esc(text)}</p>`,
