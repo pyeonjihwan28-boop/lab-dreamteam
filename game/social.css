@@ -180,6 +180,11 @@
 
 /* 우편함 */
 .so-req-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+/* 한 판 in the 우편함: the row of day.css (aw-), with NEW beside the name */
+.aw-name { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.aw-name > b { min-width: 0; overflow: hidden; font: 900 calc(16px * var(--fz))/1.2 var(--f-display); text-overflow: ellipsis; white-space: nowrap; }
+.aw-pw { display: inline-block; }
+.aw-name > .so-tag { flex: none; min-height: 20px; padding: 1px 7px; font-style: normal; }
 .so-notices { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .so-notice { padding: 14px 16px; border-radius: 8px; background: var(--panel); }
 .so-notice.is-new { box-shadow: inset 0 0 0 2px var(--green); }

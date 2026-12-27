@@ -1420,7 +1420,7 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     tab's newer save first (`hub.takeNewest`, `app.syncFromOtherTab`). A request row shows the friend code (pass-1 fix,
     2026-12-22).
   - 우편함: `#lob-mail` beside 설정 and 출석 with the unread count ("새 소식 N개") opens `mailView` (`go('mail')`):
-    친구 요청 (수락 / 거절), 채팅 (one row per friend with the last line and an unread mark), 공지 (`notices.js`
+    친구 요청 (수락 / 거절), 채팅 (one row per friend with the last line and an unread mark), 한 판 (since 2026-12-27, the last section of this file), 공지 (`notices.js`
     `NOTICES`, newest first, NEW until read). `chatView` (`go('chat', { uid, from })`): the log, a field and 보내기;
     친구 rows have a 채팅 button. Under the field `chatNote()` says who can see the messages on this host.
   - Who can read a chat. GitHub Pages: only the box's owner (Firestore Rules: create with `from` = own id, read /
@@ -3721,5 +3721,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - **나누기** (`profile.js`): 내 프로필에 `vs`(상대 계정)와 `vm`(한 줄씩), 14일, 여덟 상대. 남의 문서에는 아무것도 쓰지 않는다. 새 모음도 새 규칙도 없다. `rivals()`가 `vs`에 내가 있는 사람과 최근에 온 사람을 묻는다(물음 둘, 1분 기억, 로비는 10분에 한 번). 드래프트를 안 한 사람에게도 닿는다. 읽는 쪽이 모양, 날, 점수, 카드를 확인하고 어긋나면 버린다. 고친 게임이 거짓 점수를 쓰는 것은 막지 못한다: 걸린 것이 없다. 도구로 저장소를 읽는 사람은 누가 누구와 언제 몇 대 몇이었는지 볼 수 있다.
 - **읽는 말** (`newsText`): "하준 님이 1 : 0으로 이겼어요", "내 팀이 2 : 1로 이겼어요 · 전종우 2골", "하준 님과 3판 · 내 팀 2승 1패", 나간 판은 "내 팀이 63분까지 앞섰어요". 석 골부터는 누가 이겼는지만. 마지막에 졌으면 "되갚기". 화면에 보이면 읽은 것이고 다음부터는 "맞대결 2승 1패". 알림도, 며칠째도, 순위도 없다.
 - **로비**: `#lob-day` 아랫줄이 "내 팀이 한 판 했어요"와 초록 점("어제 결과 나왔어요"가 먼저). 좁은 폰(320)에는 점만.
+- **우편함에도** (주인의 말 "메일로도 오게 해줘", 2026-12-27; 진짜 이메일은 아니다): `mailView`에 "한 판" 자리(`away.js awayMailHTML`). 내 팀과 한 사람마다 한 줄, 14일: 이름, 날(오늘, 어제, 12/24), 두 경기력, 어떻게 끝났나, "되갚기"나 "한 판", 안 읽은 것에는 NEW. 읽은 줄은 남아서 마지막 판을 말한다. 그 뒤에 내가 그 사람과 했으면(같은 날이면 순서를 모르므로 한 것으로 침) "한 판". 안 읽은 것이 있을 때 열면 맨 위, 아니면 채팅 아래; 연 뒤에 온 것도 채팅 아래(누르려던 것이 움직이지 않게). 셋까지, 나머지는 "새 소식 2개 더 보기"나 "지난 소식 더 보기". 아무도 안 했으면 자리가 없다.
+  읽은 것은 하나로 센다(`save.away.seen`): 오늘의 드래프트에서든 우편함에서든 줄이 창 안에 들어오면 로비의 글, 우편함 숫자(`social.js mailCount`: 사람마다 1), 오늘의 드래프트의 새 소식에서 모두 빠진다. 저장소의 `inbox`에는 아무것도 쓰지 않고 이미 읽는 프로필에서 만든다. 로비의 읽기는 늘지 않고, 우편함은 마지막 대답이 10분이 넘었거나 아직 없을 때만 묻는다(`mailAway`, 물음 둘). 옛 판의 창이 `save.away`를 지워도 이 페이지에서는 다시 새 소식이 되지 않는다(`A.read`); 새로 고친 뒤에는 14일 안의 것이 한 번 더 새 소식이 될 수 있다. 우편함에서 시작한 경기는 우편함으로 돌아온다.
 - **결과 화면** (`stadium.js`): "… 님이 다음에 열면 볼 수 있어요"(연결이 없으면 "연결되면 … 전해져요"), 비기거나 지면 "다음에는: …"(`match-facts.js handReport`), "한 번 더", 온 곳으로 "돌아가기". 내 이름은 경기 때와 같이 "나래 (나)", 골과 MOM 앞에는 그 팀 옷의 색 점(두 팀에 같은 선수가 있을 수 있음). 리그 줄과 겹치는 제목은 없다. 낮은 창(700 아래)이나 골이 넷부터는 결과와 단추가 골 목록보다 먼저 온다.
-- 시험: `tests/away.test.js`(셈과 거짓 줄), `tests/away-match.test.js`(경기 화면의 길 그대로), `tests/away-store.test.js`(세 사람의 오감, 적힌 규칙의 흉내 저장소).
+- 시험: `tests/away.test.js`(셈과 거짓 줄), `tests/away-match.test.js`(경기 화면의 길 그대로), `tests/away-store.test.js`(세 사람의 오감, 적힌 규칙의 흉내 저장소, 우편함).
