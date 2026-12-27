@@ -205,7 +205,7 @@
 .st-noteam ~ .st-go { margin-top: 0; }
 /* 난이도: three in a row, as wide as the button under it. On a phone the card gives the room for it: 출전 stays in the first window */
 @media (max-width: 599px) {
-  .st-list:not(.st-list-low, .st-list-sp) .st-card-art { aspect-ratio: 16 / 3.4; }
+  .st-list:not(.st-list-low, .st-list-sp) .st-card-art { aspect-ratio: 16 / 2.7; }
   .st-list:not(.st-list-low) .st-card-body { gap: 6px; }
   .st-list:not(.st-list-low) .st-kv { gap: 1px; }
 }
