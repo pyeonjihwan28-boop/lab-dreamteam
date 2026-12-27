@@ -27,6 +27,7 @@ import { awayNews, lobbyAway } from './away.js';
 import { countSeen, lobbyDay, dayTurn } from './day-rules.js';
 import { withTickets } from './ticket-view.js';
 import { gain, lineup } from './team-gain.js';
+import { calmHands } from './ui.js';
 import { follow } from './goal-rules.js';
 import { nextLine, opened } from './next-line.js';
 
@@ -144,7 +145,7 @@ function parts(app, x) {
 
   out['lob-xi'] = safe(() => bestXIPitch(save), '');
   // 오늘의 드래프트 (day.js), under the words of the green field. While the 다음 line leads there, the button has no light of its own: one call for one thing
-  const nl = nextOf(app, x), day = dayOf(app), lit = day.dot && !(nl && nl.action.view === 'day');
+  const nl = drawn = nextOf(app, x), day = dayOf(app), lit = day.dot && !(nl && nl.action.view === 'day');
   out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${lit ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
 
   // right column
@@ -202,12 +203,15 @@ function parts(app, x) {
 }
 
 const SLOTS = 4;
+const REST_MS = 400;   // as after a result (stadium.js LIST_REST_MS)
 const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 const MORE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
 
 // before the first team 플레이 itself is the next thing and says so ('첫 드림팀 뽑기'): no second line for it
 const lineOf = (app, x) => safe(() => nextLine(app.save, app.now(), x), null);
 const nextOf = (app, x) => { const l = lineOf(app, x); return l && l.id !== 'first' ? l : null; };
+/** The line as it was drawn last: a press goes where the words said (the store may have answered since, up to a second before the next drawing). */
+let drawn = null;
 const firstTeam = (app, x) => { const l = lineOf(app, x); return !!l && l.id === 'first'; };
 /** What the 오늘의 드래프트 button says: { k, v, dot, news }. The results of a day come first, then who has played against my seven (away.js), then the rest (day-rules.js lobbyDay). news = something has come that I have not read. */
 function dayOf(app) {
@@ -366,7 +370,10 @@ function openSlot(app, x, k) {
 export function onLobbyClick(e, app, x) {
   // the second tap on a dialog's button: the dialog is gone, and the tile under it was never meant
   if (e.isTrusted && app.recentlyClosed && app.recentlyClosed()) return;
-  const go = (view, params) => { app.sfx('click'); app.go(view, params); };
+  const host = e.currentTarget.parentElement;   // (the lobby itself is gone after go)
+  // the second half of a double press must not choose anything on the screen that comes: on the 다음 line it had set a ground to 보통
+  const rest = () => { if (host && !app.fast) calmHands(host, REST_MS); };
+  const go = (view, params) => { app.sfx('click'); app.go(view, params); rest(); };
   // the 베스트 VII pitch in the middle of the hero opens the 베스트 VII screen
   const xi = e.target.closest('#lob-xi');
   if (xi && e.currentTarget.contains(xi)) { go('bestxi'); return; }
@@ -379,7 +386,7 @@ export function onLobbyClick(e, app, x) {
     case 'btn-start': app.sfx('click'); x.start(); break;
     // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
     // the "+" beside the coins leads to where coins are won (the user's "+누르면 상점 말고 경기장 메뉴 가게", 2026-12-21)
-    case 'lob-track': { const line = nextOf(app, x); if (line) goNext(app, x, line); else go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break; }
+    case 'lob-track': { if (drawn) { goNext(app, x, drawn); if (app.viewId !== 'lobby') rest(); } else go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break; }
     case 'lob-league': case 'tile-stadium': case 'lob-coins': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;

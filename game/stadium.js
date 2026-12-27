@@ -620,6 +620,8 @@ class Screen {
     root.onchange = (e) => this.onChange(e);
     // a match that was just played elsewhere and is shown here with its 주요 장면 (draft.js: a 드래프트 대회 match)
     if (!this.res && params.film && params.film.ok && params.film.match) this.show(params.film); else this.draw();
+    // opened for one ground or cup (the lobby's 다음 line, 랩): its card in the window, once app.js go() has put the screen at its top
+    if (params.id && !this.res) queueMicrotask(() => { if (this.dead || this.res) return; this.spot = { tab: this.tab, top: 0, id: params.id }; this.backToList(null); });
     this.tickId = setInterval(() => this.tick(), 1000);
   }
 
@@ -1743,7 +1745,7 @@ export const stadiumView = {
     if (!screen) return null;
     const { tab, at, only, played, res } = screen;
     // the result of a match played by hand stays while it is on screen, and does not come back once it was left
-    return { tab, shown: played ? res : null, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
+    return { tab, shown: played ? res : null, friendly: tab === 'friendly' ? only : '', id: '', ...(at === null ? {} : { at }) };
   },
   leave() {
     if (screen) { try { screen.destroy(); } catch (err) { console.error('[stadium] leave', err); } }

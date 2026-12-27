@@ -1231,7 +1231,8 @@ stadium's strength now loses there nearly every time, and a team clearly over it
   `lgWin` 100, `lgReg` 300, `lgAce` 1,000, `lgStar` 3,000, `lgLeg` 10,000; `cupWin` is now "토너먼트 우승" (same id).
 - **Entry points.** Lobby `#tile-stadium`, `#tile-special`, `#tile-tour`, `#lob-league`, `#lob-track`; the draft result
   `#dr-stadium` "이 팀으로 경기장 출전"; 기록실 and 베스트 XI `[data-stadium="<at>"]` / `[data-act="stadium"]`. All do
-  `app.go('stadium', { tab?, at? })`.
+  `app.go('stadium', { tab?, at? })`. With an `id` (of a ground, special or cup: `goal-rules.js placeOf`, so the 다음 line and 랩) that card is brought
+  into the window (2026-12-27; it was the second card, under the edge of a phone).
 - **Not done yet.** The coin economy as a whole was not retuned for these stakes (leagues 3-5 need far more coins than a
   draft pays: about 150 a draft against fees of 4,000 and up).
 
@@ -3852,6 +3853,8 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
   - A line is gone for good once the thing is done, once it was opened, or after two visits of the lobby without a press (`LOOKS`); 첫 드림팀 alone waits as long as it takes. What
     stands there does not change by itself. The listings of the 거래소 are read once (again after ten minutes at the earliest) while its line may still come (`buyDue`, `trade.js glance`);
     before that it came only to somebody who had been in the 거래소. Nobody else's lobby reads anything more.
+    A press goes where the drawn words say, also when the store has answered since; for the first 0.4 s the screen that comes takes no press (`calmHands`, for every way out of the
+    lobby that opens a screen but 플레이: the second half of a double press had set the ground's 난이도 to 보통, 2026-12-27).
     Pressed, the listing it names stands on top of the market for this visit (`params.first`). Rewards are not named, the 보상 button says them. No count of days, nothing that runs out.
   - Up to 8 teams and 30 matches (`FEW_DRAFTS`, `FEW_MATCHES`), or until all is known; then, and for every save that is past that, the lobby is as it always was.
   - It is kept in `save.tips` { at, n, seen } (`logic.cleanTips`), a field that only a save that had such a line has. A new thing of the game is one more row in `STEPS`.

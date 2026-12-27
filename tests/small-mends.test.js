@@ -1,5 +1,5 @@
 // Five small mends of 2026-12-27, each through the screen it belongs to: the day in 전체 채팅 and in the 우편함's chats, the 공지 of a new save, 내일의 조건 when there is
-// none, the margin of 아레나, a double press on 경기장 목록. node tests/small-mends.test.js
+// none, the margin of 아레나, a double press on 경기장 목록 and on the lobby's ways out, the ground a line names, a long name beside the score. node tests/small-mends.test.js
 process.env.TZ = 'Asia/Seoul';
 import assert from 'node:assert/strict';
 import { makePage, saveOf, until } from './tools/page.mjs';
@@ -98,6 +98,32 @@ await test('경기장 목록: a second press in the first moment does nothing on
   await wait(500); assert.equal(tap(), false); app.reducedMotion = true;
   root.innerHTML = ''; stadiumView.render(root, {}, app); page.press('home'); assert.deepEqual(went, ['lobby', 'lobby']); assert.equal(tap(), false);
   stadiumView.leave();
+});
+
+await test('the lobby: a press on the 다음 line goes where its words say, whatever was learnt since; the second half of a double press chooses nothing on the screen that comes', async () => {
+  const { refreshLobby, onLobbyClick } = await import('../game/lobby.js'), { STEPS } = await import('../game/next-line.js'), now = new Date(2026, 11, 26, 10);
+  const save = L.migrate(saveOf('mid')), went = [], app = base(save, { viewId: 'lobby', fast: false, now: () => now, go: (v, p) => { app.viewId = v; went.push([v, p]); } });
+  save.stats.drafts = 3; save.league.stat.p = 5; save.metrics.activeDays = 3; save.current = null; save.lastResult = null; save.tips = { at: '', n: 0, seen: STEPS.map((s) => s.id).filter((id) => id !== 'away' && id !== 'level') };
+  save.settings.lv = {}; let somebody = true; const x = { cta: null, start() {}, away: () => somebody, news: () => false }, root = page.root, line = () => words(root.querySelector('#lob-track').innerHTML);
+  let host; const press = (id) => { host = Object.assign(new root.constructor(page), {}); const el = { id, classList: { contains: () => false }, dataset: {}, closest: (q) => (q === 'button' ? el : null) }; app.viewId = 'lobby'; onLobbyClick({ target: el, currentTarget: { contains: () => true, parentElement: host } }, app, x); return went.pop(); };
+  const second = () => { let stopped = false; host.dispatchEvent({ type: 'click', isTrusted: true, preventDefault() {}, stopImmediatePropagation() { stopped = true; } }); return stopped; };
+  save.tips.seen.push('level'); refreshLobby(root, app, x); assert.match(line(), /한 판/); somebody = false; assert.deepEqual(press('lob-track'), ['day', { mode: 'away', down: true }], 'he is gone, the words stood there'); assert.equal(second(), true);
+  refreshLobby(root, app, x); assert.doesNotMatch(line(), /한 판/);
+  for (const id of ['tile-stadium', 'lob-day', 'tile-trade']) { press(id); assert.equal(second(), true, id); }
+  await wait(450); assert.equal(second(), false, 'then the screen is as always');
+});
+
+await test('the ground a line names is brought into the window; opened without one, or drawn again for another tab, the list stays at its top', async () => {
+  const { stadiumView } = await import('../game/stadium.js'), { placeOf } = await import('../game/goal-rules.js');
+  const root = page.root, app = base(L.migrate(saveOf('mid')), { now: () => new Date(2026, 11, 26, 10) }), rect = (top, bottom) => () => ({ top, bottom, height: bottom - top });
+  const card = root.querySelector('.st-body article[data-id="s1"]'); let moved = 0; card.scrollIntoView = () => { moved += 1; }; root.getBoundingClientRect = rect(0, 800); root.kids.set('.st-run', null); card.querySelector('.st-go').getBoundingClientRect = rect(900, 950);
+  const open = async (p) => { root.innerHTML = ''; stadiumView.render(root, p, app); await wait(5); return moved; };
+  const p = placeOf(app.save, 'stadium', { id: 's1' }).params; assert.equal(await open({ tab: 'stadium' }), 0); assert.equal(await open(p), 1); assert.equal(await open({ ...p, ...stadiumView.place() }), 1);
+  delete root.getBoundingClientRect; root.kids.delete('.st-run'); stadiumView.leave();
+});
+
+await test('a name of nine letters beside the score of a result takes two lines on a phone', async () => {
+  assert.match((await import('node:fs')).readFileSync(new URL('../game/stadium.css', import.meta.url), 'utf8'), /\.st-side > b \{[^}]*overflow-wrap: anywhere/);
 });
 
 await test('the result on a narrow phone: a long line wraps in its box, and 로비로 is brought clear of the 랩 button while the box still slides in', async () => {
