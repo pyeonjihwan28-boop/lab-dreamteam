@@ -95,8 +95,11 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.equal(t.d.querySelectorAll('#lob-slots .lob-slot').length, 4, 'four slots');
   assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 0, 'no pack on a fresh save');
   assert.match(t.$('#lob-slots').textContent, /승리 팩 보관함 0 \/ 4/);
-  assert.equal(t.d.querySelectorAll('#lob-track .lob-step').length, 5);
-  assert.equal(t.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1);
+  // somebody new has the next thing to do there, whoever knows the game the five leagues (next-line.js, 2026-12-27)
+  assert.ok(t.$('#lob-track').classList.contains('is-next')); assert.match(t.$('#lob-track').textContent, /다음첫 드림팀선수 7명 뽑기/);
+  const knows = L.newSave(0); knows.stats.drafts = 9; const k = await boot(knows);
+  assert.equal(k.d.querySelectorAll('#lob-track .lob-step').length, 5); assert.equal(k.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1); assert.equal(k.$('#lob-track').classList.contains('is-next'), false);
+  k.click('#lob-track'); await sleep(20); assert.equal(k.view(), 'stadium'); k.close();
   // the buttons sit where the reference has them: left stack 기록실, 상점, 베스트 VII, then 도감 + 거래소
   assert.deepEqual([...t.d.querySelectorAll('.lob-stage > button')].map((b) => b.id), ['tile-records', 'tile-shop', 'tile-bestxi', 'tile-album', 'tile-trade', 'tile-friends', 'tile-arena']);
   // the right column, with 온라인 대전 under 경기장 (2026-12-20)
@@ -112,7 +115,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   }
   await t.dialogOk();
   assert.equal(t.view(), 'lobby');
-  t.click('#lob-track'); await sleep(20); assert.equal(t.view(), 'stadium'); assert.ok(!t.$('#hdr').classList.contains('is-lobby'), 'and shows them again elsewhere'); t.click('#btn-home'); await sleep(20);
+  t.click('#tile-stadium'); await sleep(20); assert.equal(t.view(), 'stadium'); assert.ok(!t.$('#hdr').classList.contains('is-lobby'), 'and shows them again elsewhere'); t.click('#btn-home'); await sleep(20);
   t.click('#lob-scout'); await sleep(20); assert.equal(t.view(), 'shop'); t.click('#btn-home'); await sleep(20);
   assert.match(t.$('#tile-special').textContent, /종료까지/);
   noBad(t.$('#view').textContent, 'lobby');
@@ -916,8 +919,7 @@ check('draft: a press before the spin says what comes first; 리롤 rests as it 
   L.startDraft(save, '321', new Date(), { fav: 'KH' });
   let t = await boot(save);
   t.click('#btn-start'); await sleep(60);
-  assert.equal(t.view(), 'draft'); assert.match(t.$('.dr-note #dr-fav').textContent, /선호 연구실/);
-  assert.equal(t.$('.dr-foot #dr-fav'), null, 'the 선호 연구실 takes no row of its own among the buttons');
+  assert.equal(t.view(), 'draft'); assert.equal(t.$('#dr-fav'), null, 'the 선호 연구실 is a ring round its emblem when it comes, no line of its own (2026-12-27)');
   assert.equal(t.$('#dr-hint').textContent, '');
   t.click('#dr-pitch [data-slot="3"]'); assert.match(t.$('#dr-hint').textContent, /스핀을 누르면 카드가 나와요/);
   await sleep(1900); assert.equal(t.$('#dr-hint').textContent, '');
@@ -1266,8 +1268,12 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   s0.social.name = '새내기';
   const t = await boot(s0, { greet: true });
   await sleep(900);
-  assert.equal(dl(t), null, 'no dialog for a new player with a name: the hands-on tutorial starts by itself');
-  assert.equal(t.stored().settings.tutorial, true, 'and it is not started again the next time');
+  // since 2026-12-27 it does not start by itself (coach.js COACH_BY_ITSELF): it lay over the pitch and the buttons of the first draft
+  assert.equal(dl(t), null, 'no dialog for a new player with a name');
+  assert.equal(t.$('#coach'), null, 'and no card over the lobby');
+  t.click('#lob-set'); await sleep(80); t.click('#set-tutorial'); assert.ok(await until(() => t.$('#tut-coach')), 'it stands in 설정');
+  t.click('#tut-coach');
+  assert.ok(await until(() => t.stored().settings.tutorial === true), 'seen');
   const step = () => (t.$('#coach') ? t.$('#coach').dataset.step : '');
   const at = async (id) => { assert.ok(await until(() => step() === id), `the coach reaches "${id}" (it is at "${step()}")`); noBad(t.$('#coach-card').textContent, `coach ${id}`); };
   await at('play');
@@ -1406,20 +1412,22 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   t3.close();
 });
 
-check('튜토리얼과 이름: a new player is asked for a name, then the hands-on tutorial starts by itself, once; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
+check('튜토리얼과 이름: a new player is asked for a name, no tutorial starts by itself (since 2026-12-27); 설정 has it; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
   const dl = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
   // a new player
   const t = await boot(null, { greet: true });
   await sleep(700);
-  // the name request first, then the hands-on tutorial by itself (2026-12-21)
+  // the name request, and nothing over the lobby after it (2026-12-27; from 2026-12-21 to then the hands-on tutorial came by itself)
   assert.ok(dl(t) && dl(t).querySelector('#so-name-in') && !dl(t).classList.contains('tut-dlg'), 'the name request first');
   assert.match(dl(t).textContent, /이름을 정해 주세요/);
-  assert.equal(t.$('#coach'), null, 'the tutorial waits for the name');
+  assert.equal(t.$('#coach'), null);
   dl(t).querySelector('#so-name-in').value = '새내기';
   dl(t).querySelector('#so-name-in').dispatchEvent(new t.w.Event('input', { bubbles: true }));
   await t.dialogOk(); await sleep(200);
   assert.equal(t.stored().social.name, '새내기');
-  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'the hands-on tutorial starts by itself');
+  assert.equal(t.$('#coach'), null, 'no tutorial by itself'); assert.equal(dl(t), null);
+  t.click('#lob-set'); await sleep(80); t.click('#set-tutorial'); await sleep(200); t.click('#tut-coach'); await sleep(200);
+  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'the hands-on tutorial from 설정');
   assert.equal(t.stored().settings.tutorial, true, 'seen');
   assert.equal(dl(t), null);
   // the card can be dragged with the mouse (not by its buttons) and stays inside the window
@@ -2660,13 +2668,12 @@ check('인트로: a very first visit opens with the intro; presses and keys go t
   t.click('#in-start'); await sleep(60);
   assert.equal(t.$('#intro'), null, '시작하기 ends it');
   assert.equal(t.w.localStorage.getItem('lab-dreamteam:intro'), '1');
-  // the greeting goes on: the name request, then the hands-on tutorial
+  // the greeting goes on: the name request, and then the lobby is free (no tutorial by itself since 2026-12-27)
   await sleep(300);
   assert.ok(dls(t).pop() && dls(t).pop().querySelector('#so-name-in'), 'then the name request');
   const later = [...dls(t).pop().querySelectorAll('.dlg-actions button')].find((b) => /나중에/.test(b.textContent));
   t.click(later); await sleep(250);
-  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'then the hands-on tutorial');
-  t.click('#coach-quit'); await sleep(40);
+  assert.equal(t.$('#coach'), null); assert.equal(dls(t).length, 0);
   // 설정 > 인트로 보기 plays it again from the start; 건너뛰기 and Esc leave
   t.click('#lob-set'); await sleep(80);
   assert.ok(t.$('#set-intro'), '인트로 보기 in 설정');

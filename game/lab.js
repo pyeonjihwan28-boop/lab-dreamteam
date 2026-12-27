@@ -332,7 +332,7 @@ function setOpen(on) {
 /**
  * 말풍선 (the user's "랩이 가끔씩 말풍선으로 말하게", 2026-12-21): now and then a short line comes up over 랩's button -
  * a tip, or a word on how the player's own game stands - stays LAB_SAY_SHOW_MS and goes. A press on it opens 랩
- * with the question that belongs to it. Not while 랩 is open, not in a hand-played match or the tutorial (the
+ * with the question that belongs to it. Not while 랩 is open, not in a draft (it lay over the buttons of the result), not in a hand-played match or the tutorial (the
  * button is away there), not in the play-through tests. q = the question a press asks.
  */
 export const LAB_SAY_SHOW_MS = 7000;
@@ -380,7 +380,7 @@ export function labSay(line) {
   if (!b || M.open || !line || !line.t) return false;
   try {
     const view = document.body.getAttribute('data-view');
-    if (view === 'live' || document.getElementById('coach') || document.querySelector('dialog[open]')) return false;
+    if (view === 'live' || view === 'draft' || document.getElementById('coach') || document.querySelector('dialog[open]')) return false;
   } catch { return false; }
   M.sayQ = line.q || '';
   b.querySelector('span').textContent = line.t;

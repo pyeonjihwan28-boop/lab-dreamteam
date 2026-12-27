@@ -3318,6 +3318,8 @@ export function migrate(raw) {
         s.settings.music = bool(get(st, 'music'), true);
         s.settings.tutorial = bool(get(st, 'tutorial'), false);
         if (get(st, 'shake') === false) s.settings.shake = false;
+        const fav = get(st, 'favLab');   // the 선호 연구실 of the last draft (it was lost with every reload until 2026-12-27)
+        if (LABS.some((l) => l.code === fav)) s.settings.favLab = fav;
         setSetting(s, 'plan', get(st, 'plan'));
         setSetting(s, 'level', get(st, 'level'));
         for (const id of LEVEL_PLACES) setGroundLevel(s, id, get(get(st, 'lv'), id));
@@ -3495,6 +3497,7 @@ export function migrate(raw) {
     attempt(() => { s.away = normalizeAway(get(raw, 'away')); });
 
     attempt(() => { s.tk = TK.readTickets(get(raw, 'tk'), s.social.noticeSeen, s.stats.drafts + s.history.length); });
+    attempt(() => { const t = cleanTips(get(raw, 'tips')); if (t) s.tips = t; });
     attempt(() => { writeNote(s); });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
@@ -3503,6 +3506,13 @@ export function migrate(raw) {
   } catch {
     return s;
   }
+}
+
+/** save.tips of next-line.js (the lobby's line for newcomers; only a save that had one has the field): { at, n, seen } or null. */
+export function cleanTips(x) {
+  const id = (v) => typeof v === 'string' && /^[a-z]{1,12}$/.test(v), n = isObj(x) ? Number(x.n) : 0;
+  if (!isObj(x) || !Array.isArray(x.seen)) return null;
+  return { at: id(x.at) ? x.at : '', n: Number.isInteger(n) && n > 0 && n < 100 ? n : 0, seen: [...new Set(x.seen.filter(id))].slice(0, 40) };
 }
 
 function migrateCurrent(rc) {

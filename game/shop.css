@@ -324,6 +324,12 @@
   transition: opacity .3s ease;
 }
 .mt-reveal.is-done .mt-reveal-sum { opacity: 1; }
+/* a phone held sideways: what the pack did to the team stays at the lower edge, or it lies out of sight under the cards */
+@media (max-height: 519px) {
+.mt-reveal-sum:has(> .tg) { position: sticky; bottom: 0; z-index: 2; pointer-events: none; }
+.mt-reveal-sum > .tg { padding: 6px 12px; background: #1d3325; }
+.mt-reveal-sum > .tg small { flex: none; }
+}
 /* rarity flourish (pillar P3): a label + ring burst behind a 스타 / 레전드 card as it flips.
    Only transform / opacity animate, on elements without filters; the bursts are clipped just
    outside the reveal (the dialog body's padding) so they never add a scrollbar. */

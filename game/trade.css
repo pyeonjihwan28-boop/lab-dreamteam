@@ -393,6 +393,7 @@ button.trd-who-btn:hover { color: var(--green); text-decoration-color: var(--gre
 }
 .trd-sale-name span { font: 700 calc(13px * var(--fz))/1.4 var(--f-body); color: var(--muted); }
 .trd-sale-me { margin: 0; font: 800 calc(13px * var(--fz))/1.45 var(--f-body); color: var(--gold); }
+.trd-sale-me.is-team { color: var(--green); }
 .trd-sale-st { margin: 2px 0 0; }
 .trd-sale-foot {
   grid-area: foot;

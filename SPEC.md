@@ -1545,7 +1545,7 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the next time.
   Nothing of it is kept: no coins, trophies, cards, records, not even the plan chosen in it. `firstOpen`: a save that has
   drafted, or stands in a draft, never gets it. Tests: `tests/first.test.js`.
-- **A new player's tutorial is the hands-on one** (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게",
+- (Since 2026-12-27 it no longer starts by itself, see 처음 온 사람 at the end.) **A new player's tutorial is the hands-on one** (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게",
   2026-12-21; this stands over "the tutorial dialog opens once for a new player"). In the lobby's greeting
   (`app.js greet`) a new player (`tutorialDue`: never seen, no draft yet) is first asked for a name, then the
   coach (`coach.js`) starts by itself at its first step and the save remembers the tutorial as seen. 끝내기 ends
@@ -2314,7 +2314,7 @@ app.refreshLobby()             // redraws the lobby's CTA and tiles while the lo
   (segmented radio group), `.muted`, `.num` (Barlow Condensed 800 italic), `.table` (poster-style
   rows with thin separators, `.table-wrap` with overflow-x:auto), dialog styles (`dialog.dlg`,
   `.dlg-head`, `.dlg-body`, `.dlg-actions`), toasts (`.toasts`, `.toast`). In `.dlg-actions` a label that does not
-  fit its share of the row takes the next one (2026-12-26: the names of the 선호 연구실 ran out of their pills). In a low
+  fit its share of the row takes the next one (2026-12-26). In a low
   window (under 800 px on a PC, under 500 px on a phone held sideways) `.view-head` and the dialogs' rows are lower.
 - Focus (2026-12-26, `ui.js installFocus`, `holdFocus`): a press after which the screen draws itself again, and a dialog
   whose opener was drawn again meanwhile, give the focus to the button that now stands in its place (same id, or same
@@ -2448,8 +2448,8 @@ differs, this paragraph holds).**
   tag and 랩 (`showCards`, `bringUp`; at once under reduced motion). The smallest phones begin where 스핀 can be pressed.
 - A press on an empty place or a closed card (or 1-4) before the spin says "스핀을 누르면 카드가 나와요" in the hint's place;
   where that place is out of the window, as a toast (`flashHint`, also for its other lines).
-- 확률표, 로비로 and 드래프트 포기 stand in one row on every width (the narrowest and the larger letters without pictures);
-  the 선호 연구실 (`#dr-fav`) begins the line of the hint (`.dr-note`) and takes no row of its own. 포기 stays filled red.
+- 확률표, 로비로 and 드래프트 포기 stand in one row on every width (the narrowest and the larger letters without pictures).
+  포기 stays filled red.
 - The result always opens at its top. On a phone, upright or on its side, 이 팀으로 경기장 출전 stands right under the 평점
   (`#dr-go`, `placeGo`), and at 390 x 844 the pitch is so low that the
   보너스 페널티킥 ends above the song's tag; in two columns it is in the row that stays below, as before. The 보너스 페널티킥 stands above
@@ -3786,3 +3786,39 @@ MOM 티켓 1,500 in its DEC-0014 section).
 
 **난이도의 상금** (`T.prize` 한 줄, `league.js atLevel`이 읽는다): 이기면 쉬움 1배(전과 같음), 보통 1.5배, 어려움 3배의 코인과 트로피. 입장료, 비길 때, 질 때 잃는 것은 세 난이도가 같다. 토너먼트는 라운드마다의 트로피에 곱하고 상품의 개수는 그대로다. 카드와 묻는 창의 상금이 곱한 값이다.
 - **알림의 자리** (`base.css`, `lobby.css`, `tests/messages.test.js`): 티켓 알림은 맨 위, 다른 알림(한 판의 패배, 출석 코인)은 아래. 둘이 다 위에 서는 화면(오늘의 드래프트, 낮은 창의 조작법 카드)에서는 티켓 알림도 차례대로 줄을 선다. 티켓 알림 둘은 한 자리라서 새 것만 보인다. 320x568의 로비에서는 한 줄 알림이 플레이 아래에 선다.
+
+### 처음 온 사람 (2026-12-27)
+
+The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처음오는 사람들이 게임 기능을 효율적으로 이해하면 좋겠어". Nothing here changes a rule, a price, a chance or a reward.
+
+- **선호 연구실 as cards** ("각 연구실 대표를 카드로 보여줘서 연구실 선택하게"): the question after the formation (`draft.js askFav`, `.dr-lpick`) shows every lab of
+  `data.LABS` as its highest card (`data.js topCard(code)`: the highest OVR, of equals the first of `db.cards`), a card of the game as it is, the lab's name under it.
+  The rule reads the data; no name stands in the code and nobody is called the head of a lab. One press on a card starts the draft (as many presses as before),
+  고르지 않기 and X start it without one. The words promise only what the draw does ("★ 카드가 두 배로" = 1 / `DRAFT_STAR_K`); the card shown comes no
+  sooner than any other. Two rows of two, four in a row from 600 px and on a phone lying down; no scrolling at 320x640, 390x844, 844x390, 1440x900.
+- The last choice ("지난번", focused) is `settings.favLab`; `migrate` keeps it (it was lost with every reload) and drops a code that is no lab.
+- When the 선호 연구실 comes in a spin, its emblem on the reel has a green ring (`.dr-reel.is-fav`). The small line `#dr-fav` under the cards is gone.
+- Tests: `tests/lab-pick.test.js`.
+- **A team that gets stronger says so** (`team-gain.js`: `lineup(save)`, `gain(before, after)`, `gainWith(save, id, stars)`, `gainWords`, `gainHTML`). The 베스트 VII sets itself
+  (`syncBestXI`), so a new card used to change it in silence. Where cards come in, the line that said how many went into the 도감 now says
+  "내 베스트 VII가 세졌어요 / 김태경 77 → 이백호 80 / 팀 86 → 87": the 승리 팩 (`shop.js winPackModal`), the shop's packs and 오늘의 스카우트 (`revealDialog`, once every card
+  lies open), and the band at the end of a draft (`draft.js bestXINoticeHTML`; the team before is remembered from the start of the draft, not over a reload). The two men are
+  the greatest change ("외 1명" for more); the 평점 stands there only when it rose. Nothing stronger, no team yet, a line-up set by hand: the lines are as before. No dialog and no press more.
+- **What a card of the 거래소 is good for**: a listing that would play for me says so in the place of the line about copies (`trade.js meLine`, `.trd-sale-me.is-team`, also in the
+  question before buying and in the message after it): "내 팀에서 · 김현빈 85 → 천서준 88", and "· 팀 88 → 89" only when the 평점 rises. It is asked with `gainWith`, the
+  same rule that sets the 베스트 VII, for the rows that are drawn, and remembered while cards and team stay the same. Every other listing reads as before.
+  Tests: `tests/team-gain.test.js` (for every card: what is said is what buying does).
+- **The first draft is free of the tutorial** (`coach.js COACH_BY_ITSELF = false`). The hands-on tutorial used to start by itself (the owner's wish of 2026-12-21); its card lay
+  over the pitch and the buttons of the first draft and led past "드림팀 완성". It stands in 설정, in the 우편함's 공지 and with 랩 as before; `COACH_BY_ITSELF = true` brings
+  the old start back. In its place the draft says two things, each at the place where it is needed and never both at once (`draft.js firstEver`: not one card owned, no
+  tutorial open): 스핀 glows until it is pressed, and beside 리롤 stands "숫자가 클수록 잘해요" until the first card is picked. Whoever owns a card never sees them.
+- 랩's speech bubble does not come up during a draft and on its result (`lab.js labSay`): it lay over the buttons.
+- **다음, the lobby's line for somebody new** (`next-line.js`, tested in `tests/next-line.test.js`). In the place of the five leagues above 플레이 (`#lob-track.is-next`; on the low
+  upright phones, where the leagues are hidden, in a row of its own under 플레이) stands one thing of the game he has not done yet, with its reason in one short line; a press goes
+  there. In this order: 첫 드림팀, the first match (ground and reason from `advice.js stepOf`), the first 승리 팩 once it is ready, the next goal of the 베스트 VII's 평점 up to 90,
+  a listing of the 거래소 that would make his team stronger and that he can buy now (`trade.js bestBuy`; none, no word of it), the first tournament with a fair chance, a match by
+  hand, 오늘의 드래프트 from the second day on, the first 강화, and at last "더 궁금하면 랩".
+  - A line is gone for good once the thing is done, once it was opened, or after two visits of the lobby without a press (`LOOKS`); 첫 드림팀 alone waits as long as it takes. What
+    stands there does not change by itself. Rewards are not named, the 보상 button says them. No count of days, nothing that runs out.
+  - Up to 8 teams and 30 matches (`FEW_DRAFTS`, `FEW_MATCHES`), or until all is known; then, and for every save that is past that, the lobby is as it always was.
+  - It is kept in `save.tips` { at, n, seen } (`logic.cleanTips`), a field that only a save that had such a line has. A new thing of the game is one more row in `STEPS`.

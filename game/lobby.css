@@ -423,6 +423,19 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 .lob-step.is-on > span { opacity: 1; }
 .lob-step.is-on { background: rgba(30, 215, 96, .14); box-shadow: inset 0 0 0 1px var(--green); }
 .lob-step.is-on small { color: var(--paper); font-weight: 800; }
+/* 다음 (next-line.js): somebody new has the next thing to do in the place of the leagues; the row keeps the height it has */
+.lob-track.is-next { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: max(8px, 12 * var(--u)); min-height: var(--nx-h, calc(max(8px, 13 * var(--u)) + max(3px, 5 * var(--u)) + max(2px, 3 * var(--u)) + max(22px, 34 * var(--u)) + 1.1 * var(--ts) + 5px)); padding: 0 max(10px, 14 * var(--u)); text-align: left; }
+.lob-nx-k { padding: 3px 9px; border-radius: 9999px; background: var(--green); color: #000; font: 800 var(--ts)/1.2 var(--f-body); white-space: nowrap; }
+.lob-nx-tx { display: grid; gap: 2px; min-width: 0; }
+.lob-nx-tx b { overflow: hidden; font: 800 max(16px, 18 * var(--u))/1.15 var(--f-body); color: var(--paper); text-overflow: ellipsis; white-space: nowrap; }
+.lob-nx-tx small { overflow: hidden; font: 700 var(--ts)/1.2 var(--f-body); color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.lob-track.is-next > svg { color: var(--muted); }
+@media (max-height: 519px), (max-width: 899px) { .lob-track.is-next { --nx-h: 0px; } }   /* their row has its own height */
+@media (max-height: 519px) {
+  .lob-track.is-next { grid-template-columns: auto minmax(0, 1fr); gap: 7px; padding: 0 6px 0 8px; }
+  .lob-track.is-next > svg { display: none; }
+  .lob-nx-k { padding: 3px 7px; }
+}
 .lob-play {
   display: flex;
   align-items: center;
@@ -800,6 +813,11 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-track { display: none; }
   .lob-go { grid-template-rows: max(60px, 60 * var(--k)); }
   .lob-go:has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) auto; }
+  /* the 다음 line has its own row there, under 플레이 */
+  .lob-track.is-next { display: grid; order: 1; --nx-h: 44px; }
+  .lob-go:has(.is-next) { grid-template-rows: max(60px, 60 * var(--k)) 44px; }
+  .lob-go:has(.is-next):has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) 44px auto; }
+  .lob-sub { order: 2; }
 }
 /* ... then every row is a little lower */
 @media (max-width: 899px) and (min-height: 520px) and (max-height: 719px) {

@@ -48,6 +48,7 @@ import * as C from './components.js';
 import * as A from './art.js';
 import { accountHTML } from './avatar.js';
 import { calmHands } from './ui.js';
+import { gain, gainWith, gainWords, lineup } from './team-gain.js';
 import { POS_NAME, TIERS, LAB, LABS } from './data.js';
 
 const CONNECT_MS = 10000;     // "연결 중" for at most this long, then the offline state (with 다시 연결)
@@ -409,9 +410,18 @@ function receiveOf(app, items) {
   try { return items && items.card ? L.tradeReceiveInfo(app.save, items) : null; } catch (err) { return null; }
 }
 
-/** My own card's side of a listing: "내 ★1 · 받으면 ★2가 돼요", "받으면 사본 +1 · 다음 ★3까지 사본 1장 더". */
-function meLine(recv) {
+function teamGain(save, id, stars) {
+  try { return gainWith(save, id, stars); } catch (err) { console.error('[trade] team', err); return null; }
+}
+/** What the card would do to my team, "김현빈 85 → 천서준 88 · 팀 88 → 89" (team-gain.js), or ''. */
+const teamText = (g) => { const w = g && gainWords({ ...g, more: 0 }); return w ? [w.men, w.team].filter(Boolean).map((t) => t.replace(/ /g, '\u00a0')).join(' · ') : ''; };   // (each half stays on one line)
+/**
+ * My own side of a listing. A card that would play for me says so (2026-12-27: nothing told a newcomer what a card is good for):
+ * "내 팀에서 · 김현빈 85 → 천서준 88"; else my copies: "내 ★1 · 받으면 ★2가 돼요", "받으면 사본 +1 · 다음 ★3까지 사본 1장 더".
+ */
+function meLine(recv, better = null) {
   if (!recv) return '';
+  if (better) return `내 팀에서 · ${teamText(better)}`;
   const note = String(recv.note || '');
   return recv.level > 0 && !note.startsWith('내 ') ? `내 ★${recv.level} · ${note}` : note;
 }
@@ -1008,7 +1018,8 @@ function rowOf(app, o) {
     has = bankHas(app, o.want);
     if (has.ok && recv && recv.full) has = { ok: false, reason: String(recv.note || REASONS.failed) };
   }
-  return { o, own, sale, stars, kind: stars > 0 ? 'enh' : 'plain', recv, has };
+  // (asked only for the rows that are drawn)
+  return { o, own, sale, stars, kind: stars > 0 ? 'enh' : 'plain', recv, has, get better() { return own || !recv ? null : teamGain(app.save, recv.card, stars); } };
 }
 
 /**
@@ -1033,7 +1044,7 @@ function saleHTML(app, r) {
   const busy = S.busy === `accept:${o.id}`;
   const can = has.ok && S.phase === 'online' && !S.busy;
   const seller = nameOf(o.seller);
-  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv); // a full copy count is the 구매 reason already
+  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv, r.better); // a full copy count is the 구매 reason already
   const floor = atFloor(o.give.card, stars, price);
   const label = `구매: ${cardText(app, o.give.card, stars)}, ${kindText(stars)}, 요구 금액 ${fmt(price)} 코인${floor ? ' (하한선)' : ''}, ${own ? '내 판매' : `${seller}님의 판매`}${has.ok ? '' : `, ${has.reason}`}`;
   return `<li class="trd-offer trd-sale is-${r.kind}${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
@@ -1041,7 +1052,7 @@ function saleHTML(app, r) {
     <div class="trd-sale-body">
       <p class="trd-sale-top">${kindChip(stars)}<span class="trd-left" data-exp="${esc(o.expiresAt)}">${esc(leftText(o.expiresAt))}</span></p>
       <p class="trd-sale-name"><b>${esc(card ? card.name : '알 수 없는 카드')}</b>${card ? `<span>${esc(cardLine(card, stars))}</span>` : ''}</p>
-      ${me ? `<p class="trd-sale-me">${esc(me)}</p>` : ''}
+      ${me ? `<p class="trd-sale-me${r.better ? ' is-team' : ''}">${esc(me)}</p>` : ''}
       <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `${accountHTML(o.seller, seller, { size: 'sm' })}${whoBtn(o.seller, seller)}<span>님의 판매</span>`}</p>
     </div>
     <div class="trd-sale-foot">
@@ -1058,7 +1069,7 @@ function genericHTML(app, r) {
   const busy = S.busy === `accept:${o.id}`;
   const name = own ? '나' : nameOf(o.seller);
   const can = has.ok && S.phase === 'online' && !S.busy;
-  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv);
+  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv, r.better);
   const label = `수락: ${own ? '내' : `${name}님의`} 제안, 받는 것 ${itemsText(app, o.give)}, 주는 것 ${itemsText(app, o.want)}`;
   return `<li class="trd-offer is-generic${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
     <div class="trd-offer-top">
@@ -1419,11 +1430,11 @@ function afterLine(app, pay, get) {
 
 /** The buy confirm of a 판매: what I pay and get, what it does to my stars, no way back. */
 function buyBodyHTML(app, r0) {
-  const { o, stars, recv } = r0;
+  const { o, stars, recv, better } = r0;
   const card = cardOf(app, o.give.card);
   const price = coinsOf(o.want);
   const lv = recv
-    ? `<p class="trd-buy-lv">${stars > 0 ? `<span class="trd-lv" aria-hidden="true">${C.starsHTML(recv.level, { label: false })}<i>→</i>${C.starsHTML(recv.after, { label: false })}</span>` : ''}<span class="trd-buy-note">${esc(meLine(recv))}</span></p>`
+    ? `<p class="trd-buy-lv">${stars > 0 ? `<span class="trd-lv" aria-hidden="true">${C.starsHTML(recv.level, { label: false })}<i>→</i>${C.starsHTML(recv.after, { label: false })}</span>` : ''}<span class="trd-buy-note">${esc(meLine(recv, better))}</span></p>`
     : '';
   return `<div class="trd-confirm trd-buy">
     <div class="trd-buy-top">
@@ -1442,14 +1453,14 @@ function buyBodyHTML(app, r0) {
 
 /** The accept confirm of an older offer: both sides again and the before -> after line. */
 function acceptBodyHTML(app, r0) {
-  const { o, recv } = r0;
+  const { o, recv, better } = r0;
   return `<div class="trd-confirm">
     <p class="trd-cf-who"><b>${esc(nameOf(o.seller))}</b>님의 제안을 수락해요.</p>
     <div class="trd-cf-grid">
       <section class="trd-cf is-get">${sideHTML(app, o.give, '내가 받는 것', 'get')}</section>
       <section class="trd-cf is-pay">${sideHTML(app, o.want, '내가 주는 것', 'pay')}</section>
     </div>
-    ${recv ? `<p class="trd-buy-lv"><span class="trd-buy-note">${esc(meLine(recv))}</span></p>` : ''}
+    ${recv ? `<p class="trd-buy-lv"><span class="trd-buy-note">${esc(meLine(recv, better))}</span></p>` : ''}
     <p class="trd-cf-after">${esc(afterLine(app, o.want, o.give))}</p>
     <p class="trd-cf-warn">${ico('info', 18)}<span>수락 즉시 반영 · 되돌릴 수 없음</span></p>
   </div>`;
@@ -1470,6 +1481,7 @@ async function onAccept(app, id) {
   S.pinned.set(id, o);
   draw();
   const net = S.net;
+  const was = lineup(app.save);
   const r = await run(app, (s) => net.acceptOffer(s, id));
   if (r.ok) {
     draw();
@@ -1480,8 +1492,8 @@ async function onAccept(app, id) {
     sfx(app, 'buy');
     const got = itemsText(app, r.got);
     if (r0.sale) {
-      const s = starsOf(r.got);
-      app.toast(`구매 완료 · 받은 것: ${got}${s && r.got.card ? ` · 내 카드 ★${myLevel(app, r.got.card)}` : ''}`, { kind: 'good', icon: 'check' });
+      const s = starsOf(r.got), team = teamText(gain(was, lineup(app.save)));
+      app.toast(team ? `구매 완료 · 내 팀에서 ${team}` : `구매 완료 · 받은 것: ${got}${s && r.got.card ? ` · 내 카드 ★${myLevel(app, r.got.card)}` : ''}`, { kind: 'good', icon: 'check' });
     } else {
       app.toast(`거래 완료 · 받은 것: ${got}`, { kind: 'good', icon: 'check' });
     }
@@ -2304,6 +2316,15 @@ export const tradeView = {
 // ---------------------------------------------------------------------------
 
 /** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
+/** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
+export function bestBuy(app) {
+  if (S.phase !== 'online' || !S.sure) return null;
+  const now = Date.now(), rows = S.open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
+  const by = (r) => (r.better.to - r.better.from) * 100 + r.better.in.ovr - r.better.out.ovr, price = (r) => Number(r.o.want.coins) || 0;
+  const best = rows.sort((a, b) => by(b) - by(a) || price(a) - price(b))[0];
+  return best ? { name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
+}
+
 export function tradeTile(app) {
   // the store may have come since the phase was set (bootTrade looks for it)
   const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase === 'none' ? 'idle' : S.phase;

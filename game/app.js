@@ -17,6 +17,7 @@ import * as A from './art.js';
 import * as C from './components.js';
 import { warmMen, watchMen } from './card-men.js';
 import * as LB from './lobby.js';
+import { look } from './next-line.js';
 import { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } from './ui.js';
 import { syncSeason, seasonEndText } from './league.js';
 import { startPresence } from './presence.js';
@@ -32,7 +33,7 @@ import { mountLab, openLab, labOpen } from './lab.js';
 import { mountWorld } from './world.js';
 import { playIntro, introDue } from './intro.js';
 import { noteOffer, offerDue } from './first.js';
-import { startCoach, resumeCoach, coachActive } from './coach.js';
+import { COACH_BY_ITSELF, startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive, askLeave, callBusy } from './live.js';
 import { cup4View, startCup4, cup4Busy } from './cup4.js';
@@ -1099,6 +1100,7 @@ function ctaSubText() {
 function lobbyCtx() {
   return {
     tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
+    buy: () => (mods.trade && typeof mods.trade.bestBuy === 'function' ? mods.trade.bestBuy(app) : null), // for the 다음 line (next-line.js)
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');
@@ -1154,10 +1156,10 @@ async function greet() {
   if (first && !quiet()) { greeted = false; return; }
   // only now, with its dialogs through: a reload in the middle of them (an update, F5) greets again (F57)
   try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
-  // a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
+  // (COACH_BY_ITSELF, off since 2026-12-27) a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
   // comes up in the middle of it (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게", 2026-12-21). 끝내기
   // ends it; the explanation in ten scenes stays in 설정 and in the 우편함's 공지.
-  if (first && !coachActive()) {
+  if (COACH_BY_ITSELF && first && !coachActive()) {
     try { if (L.setSetting(save, 'tutorial', true)) commit(); } catch (err) { /* asked again next time */ }
     startCoach(app);
   }
@@ -1170,6 +1172,7 @@ const lobbyView = {
     root.classList.add('lob-view');
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
+    try { if (look(save, app.now(), lobbyCtx())) commit(); } catch (err) { console.error('[shell] next', err); }   // the 다음 line has its turn (newcomers only)
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     paintLobbyOnline();
     try { worldStop(); } catch (err) { /* ignore */ }

@@ -371,6 +371,12 @@ export function nextStep(save, now, { just = '', res = null } = {}) {
   return step('draft', '드래프트', '새 팀 만들기', placeOf(s, 'draft'));
 }
 
+/** One kind of step alone, for the lobby's line for newcomers (next-line.js): 'match' (the team just drafted, else the 베스트 VII) | 'pack' | 'cup' | 'practice' | 'card'; null when there is none now. */
+export function stepOf(save, now, id) {
+  const f = { match: () => team(save, now) || xi(save, now), pack: () => pack(save, now), cup: () => cup(save, now), practice: () => practice(save), card: () => card(save) }[id];
+  try { return isObj(save) && f ? f() : null; } catch { return null; }
+}
+
 /**
  * All a result screen needs in one call: { facts (match-facts.js matchFacts), news (what the match reached: res.goals), step (nextStep), later (after the last match
  * the 베스트 VII has today: tomorrow(), else null) }. The stored match and `res` stay as they are.

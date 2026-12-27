@@ -28,6 +28,7 @@ import { gotTicketsHTML, ticketIcon, ticketPic, ticketsHTML } from './ticket-vie
 import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 import { createReel } from './view/reel.js';
 import { calmHands } from './ui.js';
+import { gain, gainWords, lineup } from './team-gain.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -268,9 +269,16 @@ const LEGEND_HTML = `<div class="dr-legend" aria-label="케미 연결">
 </div>`;
 
 
+/**
+ * Somebody who has never picked a card: 스핀 glows until it is pressed once, and over his first four cards stands one line. That is all that is
+ * explained (2026-12-27, in the place of the tutorial that came by itself); whoever has a card, or has the tutorial open, never sees either.
+ */
+export const firstEver = (save, coach = false) => !coach && L.ownedCount(save) === 0;
+
 /* ---------- view object ---------- */
 
 let live = null; // the DraftScreen currently mounted
+let teamWas = null; // the 베스트 VII before this draft (team-gain.js lineup); not kept over a reload: then the end says what it always said
 
 export const draftView = {
   id: 'draft',
@@ -472,7 +480,6 @@ class DraftScreen {
           <div class="dr-acts" id="dr-acts"></div>
           <div class="dr-cards" id="dr-cards" role="group" tabindex="-1" aria-label="이번 라운드 카드"></div>
           <div class="dr-note">
-            ${this.app.save.current && this.app.save.current.fav && D.LAB[this.app.save.current.fav] ? `<span class="dr-fav" id="dr-fav">선호 연구실 <b>${esc(D.LAB[this.app.save.current.fav].short)}</b></span>` : ''}
             <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           </div>
           <div class="dr-foot">
@@ -753,9 +760,12 @@ class DraftScreen {
     reel.classList.remove('is-spinning');
     reel.classList.toggle('is-landed', !!sq && !idle);
     reel.classList.toggle('is-idle', !sq || idle);
+    // the 선호 연구실 has come: a ring round its emblem
+    const cur = this.app.save.current, fav = !!sq && !!cur && cur.fav === sq.lab;
+    reel.classList.toggle('is-fav', fav);
     const lab = sq && D.LAB[sq.lab];
     reel.setAttribute('aria-label', sq && lab
-      ? `스핀 결과: ${lab.name} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''}` : '스핀 전');
+      ? `스핀 결과: ${fav ? '선호 연구실 ' : ''}${lab.name} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''}` : '스핀 전');
   }
 
   fillerLabs(n, finalLab) {
@@ -827,7 +837,7 @@ class DraftScreen {
     const sq = this.squad(roll.squad);
     if (!reel || !sq) return;
     this.setReelLabel(!!roll.mom);
-    reel.classList.remove('is-landed', 'is-idle');
+    reel.classList.remove('is-landed', 'is-idle', 'is-fav');
     reel.classList.add('is-spinning');
     const long = dur >= 600;
     const p1 = this.rollWindow(reel.querySelector('[data-win="lab"]'), this.fillerLabs(long ? 11 : 4, sq.lab),
@@ -1026,6 +1036,8 @@ class DraftScreen {
 
   /* ----- buttons + hint ----- */
 
+  coached() { return typeof this.app.coachActive === 'function' && !!this.app.coachActive(); }
+
   renderActs() {
     const el = this.$('#dr-acts');
     if (!el) return;
@@ -1057,7 +1069,7 @@ class DraftScreen {
       const momSub = momWait ? '<span class="dr-mom-c is-free">MOM 카드 자리 없음</span>'
         : !price ? ''
           : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
-      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
+      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${!spinning && !cur.spins && firstEver(save, this.coached()) ? ' is-first' : ''}${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
         + (spinning
           ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>'
           : mom > 0
@@ -1072,7 +1084,7 @@ class DraftScreen {
     const tix = (save.inv && save.inv.reroll) | 0;
     const label = free > 0 ? `리롤 · 무료 ${free}` : `리롤 · 티켓 ${tix}`;
     const can = !spinning && L.canReroll(save);
-    el.innerHTML = `<button type="button" id="dr-reroll" class="btn btn-ghost btn-lg dr-rerollbtn${spinning ? ' is-spinning' : ''}" data-act="reroll"${can ? '' : ' disabled'}>${ic('reroll', 22)}<span>${esc(label)}</span></button>`
+    el.innerHTML = `${!spinning && firstEver(save, this.coached()) ? '<p class="dr-pickbar is-first" id="dr-first" role="status"><span>숫자가 클수록 잘해요</span></p>' : ''}<button type="button" id="dr-reroll" class="btn btn-ghost btn-lg dr-rerollbtn${spinning ? ' is-spinning' : ''}" data-act="reroll"${can ? '' : ' disabled'}>${ic('reroll', 22)}<span>${esc(label)}</span></button>`
       + (spinning ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>' : '');
     // whoever taps on the same place while the reel turns would throw the four cards away unseen, then a ticket too
     if (can) calmHands(this.$('#dr-reroll'), REROLL_REST_MS, { still: true });
@@ -1250,7 +1262,7 @@ class DraftScreen {
     const best = this.due;
     this.due = null;
     if (!best) return this.run === run;
-    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive();
+    const guide = this.coached();
     came.ids.add(best.card.id);
     let how = null;
     try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
@@ -1414,6 +1426,7 @@ class DraftScreen {
     const slots = cur.slots.slice();
     const result = r.complete ? L.finishDraft(save, app.now()) : null;
     app.commit();
+    if (result) { this.better = gain(teamWas, lineup(app.save)); teamWas = null; }
     this.sel = null;
     this.busy = 'place';
     this.revealed = false;
@@ -1596,23 +1609,27 @@ class DraftScreen {
 
   // P4: this team became the 베스트 VII. "베스트 VII 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
   // XI! 평점 84" for the first one (bestXIFrom 0); a result saved before bestXIFrom existed shows the
-  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button.
+  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button. Cards of a draft go into the
+  // 도감 one by one and may make the 베스트 VII stronger without this team becoming it: then the band says who came in for
+  // whom (this.better, team-gain.js; 2026-12-27: it happened in silence).
   bestXINoticeHTML(res) {
-    if (!res || res.bestXI !== true) return '';
+    const g = this.better;
+    if (!res || (res.bestXI !== true && !g)) return '';
     const rating = Number(res.rating) || 0;
     const from = Number(res.bestXIFrom);
     const known = Number.isFinite(from) && from >= 0 && res.bestXIFrom != null;
     const first = known && from === 0;
-    const title = first ? '새 베스트 VII!' : '베스트 VII 갱신!';
-    const fig = known && !first && from !== rating
+    const title = first ? '새 베스트 VII!' : res.bestXI === true ? '베스트 VII 갱신!' : '내 베스트 VII가 세졌어요';
+    const w = g && !first ? gainWords(g) : null;
+    const fig = w ? `<span>${esc(w.men)}</span>${w.team ? `<span>${esc(w.team)}</span>` : ''}` : known && !first && from !== rating
       ? `평점 <i>${esc(from)}</i><em aria-hidden="true">→</em><span class="dr-sr">에서</span><b>${esc(rating)}</b>`
       : `평점 <b>${esc(rating)}</b>`;
     const anim = this.bxIntro ? ' is-anim' : '';
     this.bxIntro = false;
     return `<div class="dr-bx${anim}" id="dr-bx">
         <span class="dr-bx-ic" aria-hidden="true">${ic('star', 22)}</span>
-        <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r">${fig}</span></p>
-        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 VII 보기</span>${ic('chev-right', 18)}</button>
+        <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r${w ? ' is-men' : ''}">${fig}</span></p>
+        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"${w ? ' aria-label="베스트 VII 보기"' : ''}><span>${w ? '<span class="dr-bx-w">베스트 VII </span>' : '베스트 VII '}보기</span>${ic('chev-right', 18)}</button>
       </div>`;
   }
 
@@ -2054,16 +2071,31 @@ function formationOptionHTML(app, fid, on, tag) {
   </button>`;
 }
 
-/** 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null. */
+/**
+ * 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null.
+ * Every lab is its highest card (data.js topCard; 2026-12-27, the owner: "각 연구실 대표를 카드로 보여줘서 연구실 선택하게"). One press on a card chooses, as the names did.
+ */
 async function askFav(app) {
   if (L.LEGACY_RULES || typeof app.dialog !== 'function') return null;
   const last = app.save && app.save.settings ? app.save.settings.favLab : null;
+  const body = document.createElement('div');
+  body.className = 'dr-lpick';
+  body.innerHTML = `<p class="dr-lpick-t">고른 연구실은 <b>★ 카드</b>가 두 배로, <b>센 카드</b>도 더 자주 나와요</p>
+    <div class="dr-lopts" role="group" aria-label="연구실">${D.LABS.map((lab) => {
+    const c = D.topCard(lab.code), was = lab.code === last;
+    return `<button type="button" class="dr-lopt" id="dr-l-${esc(lab.code)}" data-lab="${esc(lab.code)}" aria-pressed="${was}" aria-label="${esc(lab.name)}${was ? ', 지난번' : ''}">
+      <span class="dr-lopt-c" aria-hidden="true">${c ? C.cardHTML(c, { size: 'sm' }) : ''}</span>
+      <span class="dr-lopt-n">${esc(lab.short)}</span>${was ? '<span class="dr-fopt-tag">지난번</span>' : ''}
+    </button>`;
+  }).join('')}</div>`;
   try {
-    const v = await app.dialog({
-      title: '선호 연구실', en: 'FAVOURITE LAB',
-      body: `<p class="dlg-text">이번 드래프트에서 밀어줄 연구실을 골라 주세요. 그 연구실의 에이스 이상 카드와 강화 카드가 더 자주 나와요.</p>`,
-      actions: [...D.LABS.map((lab) => ({ label: `${lab.short}${lab.code === last ? ' · 지난번' : ''}`, kind: lab.code === last ? 'primary' : 'ghost', value: lab.code })), { label: '고르지 않기', kind: 'ghost', value: 'none' }],
+    const p = app.dialog({
+      title: '선호 연구실', en: 'FAVOURITE LAB', body,
+      actions: [{ label: '고르지 않기', kind: 'ghost', value: 'none', id: 'dr-l-none' }],
+      onOpen: () => { (body.querySelector('.dr-lopt[aria-pressed="true"]') || body.querySelector('.dr-lopt')).focus({ preventScroll: true }); },
     });
+    body.addEventListener('click', (ev) => { const b = ev.target instanceof Element ? ev.target.closest('.dr-lopt') : null; if (b) p.close(b.dataset.lab); });
+    const v = await p;
     return typeof v === 'string' && D.LAB[v] ? v : null;
   } catch (err) { console.error('[draft] fav', err); return null; }
 }
@@ -2075,6 +2107,7 @@ function startWith(app, fid, fav = null) {
     // (inside a 드래프트 대회 the 선호 연구실 is the run's)
     const run = G.draftCup(save);
     if (run && !run.done && run.fav) fav = run.fav;
+    teamWas = lineup(save);
     if (save.lastResult) L.clearResult(save);
     L.startDraft(save, fid, undefined, { fav });
     if (fav && save.settings) save.settings.favLab = fav;

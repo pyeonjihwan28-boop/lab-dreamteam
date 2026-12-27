@@ -52,6 +52,7 @@ import { noteHand, weekStatus } from './goal-rules.js';
 import { beginAway, finishAway, leaveAway, levelAway, noteAway, topScorer } from './away-data.js';
 import { kstDay } from './day-data.js';
 import { handReport } from './match-facts.js';
+import { COACH_BY_ITSELF } from './coach.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -1617,12 +1618,12 @@ class LiveScreen {
     this.showHow(on);
     if (on !== this.stopped()) this.session.pause(on); else this.$('#lv-paused').hidden = on || !this.stopped();
   }
-  /** ... and on to the draft, with the tutorial beside it (as greet() starts it in the lobby; the name is asked there later). */
+  /** ... and on to the draft (with the tutorial beside it while that comes by itself, coach.js COACH_BY_ITSELF; the name is asked in the lobby later). */
   toDraft() {
     const app = this.app;
     this.sfx('click');
     app.go('draft');
-    try { if (L.setSetting(app.save, 'tutorial', true)) app.commit(); app.startCoach(); } catch (err) { console.error('[live] coach', err); }
+    if (COACH_BY_ITSELF) { try { if (L.setSetting(app.save, 'tutorial', true)) app.commit(); app.startCoach(); } catch (err) { console.error('[live] coach', err); } }
   }
 
   /** The score on the pitch has the focus, not its first button: Space may still be under way for a pass. Tab leads to the buttons. */
