@@ -241,6 +241,15 @@ test('men are at least 58 px tall on a PC and 46 px on a phone, the ball is neve
   }
 });
 
+test('a short scene (오늘의 드래프트): the men as tall as asked for, the name of whoever has the ball, and another opponent on the same ground', () => {
+  for (const [w, h, man] of [[390, 462, 66], [320, 316, 66], [586, 338, 62], [1048, 720, 84]]) {
+    const { box, win, log } = stage(w, h), v = createMatchView(box, { me: -1, man, named: true }); v.setTeams(feed.teams); let named = 0, plain = 0;
+    feed.frames.forEach((f, i) => { if (i % 6) return; v.setFrame(f); v.draw((f.tick * 1000) / feed.hz); if (f.phase === 'play' && f.ball.owner >= 0) { plain += 1; if (win.__ldtView.hud().length === 1) named += 1; } });
+    assert.ok(win.__ldtView.view().k * MAN >= man - 0.01, `${w}x${h}`); assert.ok(plain > 60 && named >= plain * .97, `${named} of ${plain} named`);
+    v.dress([{ id: 'DT', shirt: '#f7f7f2' }, { id: 'KH', shirt: LAB.KH.color || '#19a35b' }]); v.setFrame(feed.frames[240]); const n = log.paint; v.draw(1e6); assert.ok(log.paint > n); v.destroy();
+  }
+});
+
 test('names, gauges and marks never lie on the ball, over the whole feed', () => {
   for (const [w, h] of [[1366, 768], [390, 420]]) {
     const { box, win } = stage(w, h), v = createMatchView(box, { me: 0 }); v.setTeams(feed.teams); let on = 0, all = 0, straps = 0;
