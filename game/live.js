@@ -48,6 +48,7 @@ import { kitColor } from './view/figure.js';
 import { lineOf } from './view/reel.js';
 import { createMatchSound, sceneOf } from './snd/match-sound.js';
 import { AGAINST_S, FIRST_REST, Guide, endHTML, firstDone, firstMatch, firstOpen, noteOffer } from './first.js';
+import { noteHand, weekStatus } from './goal-rules.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -549,7 +550,8 @@ class LiveScreen {
       const heads = cpuFaces(team.players.map((p) => p.person), FORMATIONS[team.formation].slots.map((s) => s.pos), Math.random, (id) => (app.db.personById[id] || {}).pos, app.db.persons.map((p) => p.id));
       const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: heads[i] ? `cpu${i}:${heads[i]}` : `cpu${i}`, person: p.person, name: (app.db.personById[heads[i]] || {}).name || `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
       warmHeads(rival.players);
-      this.session = createPractice({ ...common, rival, rivalName: '컴퓨터', level: L.settingLevel(app.save) });
+      this.level = L.settingLevel(app.save);
+      this.session = createPractice({ ...common, rival, rivalName: '컴퓨터', level: this.level });
     } else {
       this.session = createSession({ ...common, role: this.role, link: params.link, onMic: (on) => this.theirMic(on), checkTeam: (x) => fairTeam(x, this.rival.power) });
       this.voiceUp(params.link);
@@ -1394,9 +1396,10 @@ class LiveScreen {
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
+      const week = this.countPractice(r);
       this.sfx(mine > theirs ? 'record' : 'stop');
       this.lastStory(r, () => {
-        if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · 보상과 기록 없음`;
+        if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · ${week || '보상과 기록 없음'}`;
         if (box) box.hidden = false;
         this.atEnd();
       });
@@ -1456,6 +1459,26 @@ class LiveScreen {
     const banner = this.$('#lv-banner');
     if (banner) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
+  }
+
+  /**
+   * A 연습 that was played to its end counts for the goals that ask for one: 이번 주 도전 and the 감독 수첩 (goal-rules.js noteHand; no reward, no
+   * record of the league). On the newest save there is, as every booking. Returns what it moved in the set of the week ('이번 주 도전 1 / 1'), or ''.
+   */
+  countPractice(r) {
+    if (r.reason !== 'full') return '';
+    const app = this.app, had = (save) => new Map(weekStatus(save, app.now()).goals.map((g) => [g.id, g.n]));
+    try {
+      for (let k = 0; k < 3; k++) {
+        if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab();
+        const save = app.save, was = had(save);
+        noteHand(save, { ...r, stats: { ...r.stats }, level: this.level }, app.now());   // (a copy of the numbers: the same match may be booked again on the save that took this one's place)
+        const moved = weekStatus(save, app.now()).goals.find((g) => was.has(g.id) && g.n > was.get(g.id));
+        app.commit();
+        if (app.save === save) return moved ? `이번 주 도전 ${moved.n} / ${moved.of}` : '';
+      }
+    } catch (err) { console.error('[live] practice', err); }
+    return '';
   }
 
   /** The 첫 경기 at its newest moment: a goal against is told short, and when it has run its course the card comes in the cut, before the match behind it stops. True: it has stopped. */
