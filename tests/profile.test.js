@@ -112,7 +112,7 @@ test('profile document: what the game shows of an account, and nothing a strange
   L.setProfileName(s, '편지환');
   const xi = L.bestXIView(s);
   const body = P.buildProfile(s, 'me-1', 5000);
-  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 'r', 'n', 't', 'b', 's', 'fc', 'dn', 'dd']);
+  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 'r', 'n', 't', 'b', 's', 'fc', 'dn', 'dd', 'vs', 'vm']);
   assert.deepEqual([body.r, body.n], [body.xi.r, L.ownedCount(s)], 'the fields the 순위표 orders by repeat xi and dex');
   assert.equal(body.name, '편지환');
   assert.deepEqual(body.xi.ids, xi.slots);

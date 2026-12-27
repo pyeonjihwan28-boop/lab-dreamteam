@@ -2,7 +2,7 @@
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s, fc, dn, dd, vd }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s, fc, dn, dd, vs, vm, vd }
 // fc = the card whose player stands in the account's round picture (logic.faceCard, '' without one); a profile without it shows the
 // strongest card of its 베스트 VII, which is what its owner sees too until they choose another (2026-12-23, avatar.js).
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
@@ -20,6 +20,8 @@
 // - On claude.ai the page's db rules let everyone read `profiles` and each account write only its own document;
 //   on the GitHub Pages copy the Firestore Rules say the same (docs/02-systems/firebase.md).
 // - dn, dd = the 오늘의 드래프트 finished in time (day-data.js sharedDay): out of the save, so every write carries them.
+// - vs, vm = the 한 판 this account played by hand against the seven of somebody who was not there (away-data.js sharedAway): whom, and how it ended. Out of
+//   the save too. The other one asks for them (rivals): nothing is written into anybody else's document.
 // - vd = the days this account was here, the newest first, VISITS_MAX at most: what the count of people a day asks for (visitDays). A day is
 //   here when the game was opened or touched on it, by the store's clock; a window that was only left open over midnight is not. They
 //   are kept in the browser, so that no beat, no reload and no second tab writes them away.
@@ -34,6 +36,7 @@ import { LEAGUES, SHARED_BASIS, sharedTrophies, rebase } from './league-data.js'
 import { FORMATIONS, buildDB } from './data.js';
 import { PRESENCE_HIDDEN_MS, PRESENCE_FRESH_MS, patientWriter } from './presence.js';
 import { kstDay, readShared, sharedDay } from './day-data.js';
+import { readAway, sharedAway } from './away-data.js';
 
 export const PROFILE_COLLECTION = 'profiles';
 export const PROFILE_VERSION = 1;
@@ -107,7 +110,7 @@ export function buildProfile(save, uid, now = Date.now(), today = kstDay(now)) {
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
   let fc = '';
   try { const c = L.faceCard(save); fc = c ? c.id : ''; } catch { fc = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr: sharedTrophies(tr, lv), xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: SHARED_BASIS, s: seasonDue(save), fc, ...sharedDay(save, today) };
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr: sharedTrophies(tr, lv), xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: SHARED_BASIS, s: seasonDue(save), fc, ...sharedDay(save, today), ...sharedAway(save, today) };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -190,6 +193,9 @@ export const ONLINE_MAX = 100;
 // The days an account was here (vd).
 export const VISITS_KEY = 'lab-dreamteam:visits';
 export const VISITS_MAX = 14;
+/** rivals() asks for at most so many accounts that played against me, and for so many that were here last. */
+export const NEWS_MAX = 20;
+export const RECENT_MAX = 12;
 /** dailyEntries() asks for at most this many accounts, the latest day first. */
 export const DAILY_MAX = 100;
 const dayList = (x, today) => [...new Set(Array.isArray(x) ? x : [])].filter((d) => Number.isInteger(d) && d >= 10000 && d <= today).sort((a, b) => b - a).slice(0, VISITS_MAX);
@@ -248,6 +254,8 @@ function withTimeout(make, ms) {
  *                                who finished an 오늘의 드래프트 on day `from` or later, me among them; one read each, kept ttlMs. stale: true = the store
  *                                did not answer, this is the list from before: good to look at, not to note a final place by; nor is cut: true (more than DAILY_MAX people)
  *   dailyCount(d)             -> how many finished today's (d) so far, one read; null where the store does not count or answer
+ *   rivals({ fresh })         -> { ok: true, me, today, rows: [{ p: profile, line: away-data.js readAway | null }] } | { ok: false, reason }: who played against my seven
+ *                                in the last days, and who was here last, each once, me left out; kept ttlMs. Two queries, a read a document
  *   visitDays(n)              -> { ok: true, days: [{ d, n }] (today first), all } | { ok: false, reason }: the accounts of each of the last n
  *                                days and of all time, n + 1 reads, kept ttlMs. reason 'none' also where the store does not count
  *   myId()                    -> the account id, or null
@@ -530,6 +538,43 @@ export function createProfiles(o = {}) {
     }
   }
 
+  // 한 판: the ones who played against my seven say so in their own profile (vs, vm); the ones who were here last are there to be played against.
+  let foes = null;            // { at, me, today, rows }: the last answer
+  let foesAsk = null;         // the queries under way
+  async function rivals({ fresh = false } = {}) {
+    const own = (r) => (r.ok ? { ...r, rows: r.rows.slice() } : r);
+    if (!fresh && foes && Math.abs(now() - foes.at) < ttlMs) return own({ ok: true, me: foes.me, today: foes.today, rows: foes.rows });
+    if (!foesAsk) foesAsk = askRivals().finally(() => { foesAsk = null; });
+    return own(await foesAsk);
+  }
+  async function askRivals() {
+    const c = await handle();
+    if (!c) return { ok: false, reason: 'none' };
+    try {
+      const t = storeTime(c.db), today = kstDay(t);
+      const ask = async (q) => { try { const s = await withTimeout(() => q().get(), timeoutMs); return s && Array.isArray(s.docs) ? s.docs : []; } catch { return null; } };
+      // (a time still to come would stand first for ever: it is not asked for)
+      const [news, last] = await Promise.all([ask(() => profilesOf(c).where('vs', 'array-contains', c.uid).limit(NEWS_MAX)), ask(() => profilesOf(c).where('t', '<=', t).orderBy('t', 'desc').limit(RECENT_MAX))]);
+      if (!news && !last) return { ok: false, reason: 'error' };
+      const lines = new Map();
+      let list = [];
+      for (const d of [...(news || []), ...(last || [])]) {
+        const uid = String(d.id);
+        if (uid === c.uid || lines.has(uid)) continue;
+        const raw = d.data(), p = readProfile(raw, uid, cards);
+        if (!p || leftByTests(p)) continue;
+        cache.set(uid, { p, at: now() });
+        lines.set(uid, readAway(raw.vm, c.uid, today, cards.byId || {}));
+        list.push(p);
+      }
+      list = once(list, c.uid);
+      foes = { at: now(), me: c.uid, today, rows: list.map((p) => ({ p, line: lines.get(p.uid) })) };
+      return { ok: true, me: foes.me, today, rows: foes.rows };
+    } catch {
+      return { ok: false, reason: 'error' };
+    }
+  }
+
   const profilesOf = (c) => c.db.collection(PROFILE_COLLECTION);
   /** One aggregate read: how many documents a query finds. Throws without an answer. */
   async function countOf(q) {
@@ -564,7 +609,7 @@ export function createProfiles(o = {}) {
 
   return {
     mine: () => myUid,
-    publish, get, getMany, findByCode, top, online, dailyEntries, dailyCount, visitDays, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
+    publish, get, getMany, findByCode, top, online, dailyEntries, dailyCount, rivals, visitDays, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
     useNewest(fn) { newest = typeof fn === 'function' ? fn : null; },
   };
 }

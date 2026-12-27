@@ -154,7 +154,7 @@ the rules would refuse fails there first.
 | `presence/<browser>` | every open game: presence.js `beat` | `t` | create, update |
 | the same, deleted | the browser itself on leaving; any browser when it is an hour old or an hour ahead (`sweep`) | delete | delete (whose heartbeat it is, nobody knows: it is anonymous) |
 | `clocks/<account>` | the account: cloud-firebase.js `learnOffset` | `t` = the server's time | `mine(uid)` |
-| `profiles/<account>` | the account: profile.js `publish` | `v name title lv tr xi dex code r n t b s fc`, `dn` and `dd` (the 오늘의 드래프트 finished in time: the last day, and up to eight `day.stamp.picks`), `vd` (the last 14 days the account was here) (`tr` in the numbers of 2026-12-22, `b: 22`: 200 times the 트로피 the game shows, [DEC-0022](../99-decisions/DEC-0022-trophy-unit.md)) | `mine(uid)` |
+| `profiles/<account>` | the account: profile.js `publish` | `v name title lv tr xi dex code r n t b s fc`, `dn` and `dd` (the 오늘의 드래프트 finished in time: the last day, and up to eight `day.stamp.picks`), `vs` and `vm` (한 판 by hand against somebody who was not there, the last 14 days: up to eight account ids, and a line each `account\|day\|won.drawn.lost\|mine.theirs\|minute\|power.power\|card.goals`), `vd` (the last 14 days the account was here) (`tr` in the numbers of 2026-12-22, `b: 22`: 200 times the 트로피 the game shows, [DEC-0022](../99-decisions/DEC-0022-trophy-unit.md)) | `mine(uid)` |
 | `chat/<account>` | the account: world.js `say`, `unsay` | `name t lines: [1..5 x { t text }]` | create, update |
 | the same, deleted | the account: `unsay` of the last line | delete | delete |
 | `inbox/<other>/items/<id>` | the sender: inbox.js `send` | `k from t` and, by kind: `name` (req, acc, can) · `peer text re?` (msg) · `peer mf mt e on` (rx) · `d` (duel: every line of live-net.js calls and of cup4-net.js, sent by hub.js `sendDuelLine`) | create |
@@ -252,6 +252,11 @@ saving to the browser's localStorage there (`store.js`: any failure, stay local)
 - A whole day of short visits with 오늘의 드래프트 (2026-12-26, five to six minutes each, full lists, `profile.js dailyEntries`: one read per person who
   played yesterday or today, asked on opening, after finishing and in a later visit): 20 people twice a day about 2,700 reads (5 % of the free
   day) and 970 writes (5 %); 40 people twice about 7,650 (15 %) and 1,900 (10 %), three times about 10,750 reads (22 %) and 2,800 writes (14 %).
+  한 판 (2026-12-27, `profile.js rivals`) adds two questions, asked for the lobby's line and on the 오늘의 드래프트 screen, kept a minute there and ten in the lobby:
+  whose `vs` holds my account (at most 20 documents) and who was here last (at most 12). Counted, not measured on the real project: 20 people twice a
+  day with two matches each about 1,500 reads more (3 %) and 80 writes (0.4 %). A result stands in the profile of the one who played it, never in another's,
+  so the rules stay as they are: whoever is signed in reads profiles, everybody writes only his own. Anybody who is signed in can read `vm` with a tool of his own:
+  who played against whom on which day, and the score.
   One read of each opening is the account's own profile (`publish`: the days in `vd` are joined, not written over). It grows with the square of the
   people and stops at 100 per question. No index has to be made by hand: `dn` alone is filtered and ordered, `vd` is an `array-contains` on one field.
   세어 보기 in 기록실 costs 15 reads a press (`visitDays`).
