@@ -41,7 +41,7 @@ test('touch areas: a seller\'s name is 44 px high, the price buttons stand 8 px 
 test('the listing the lobby\'s 다음 line named stands on top; without one the order stays', () => {
   const rows = (first) => {
     const S = { first, pinned: new Map(), open: ['a', 'b', 'c'].map((id) => ({ id, expiresAt: Infinity })) };
-    return new Function('S', 'rowOf', `${fn('marketRows')}; return marketRows({});`)(S, (app, o) => o.id).join('');
+    return new Function('S', 'rowOf', `${fn('marketRows')}\n} return marketRows({});`)(S, (app, o) => o.id).join('');
   };
   assert.equal(rows('c'), 'cab');
   assert.equal(rows(''), 'abc');
