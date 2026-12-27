@@ -120,7 +120,7 @@ function html(app) {
 function draw() {
   if (!A.root) return;
   const keep = A.reel && A.reel.el ? A.reel.el : null;
-  A.root.innerHTML = html(A.app);
+  A.root.innerHTML = `<div class="wrap mt-wrap">${html(A.app)}</div>`;
   if (keep) { const box = A.root.querySelector('#ar-hl'); if (box) { box.hidden = false; box.append(keep); } }
 }
 

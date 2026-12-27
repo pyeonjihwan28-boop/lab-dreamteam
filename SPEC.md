@@ -3073,6 +3073,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (band top row / line / goals, the formation dialog, the 카드 선택권 panel and 거래소에 팔기, the MOM odds link, 칭호 badges,
     the 베스트 XI tile, 미션 item rows) for text under 13 px, controls under 44 px and, under reduced motion, running
     animations.
+- `node tests/small-mends.test.js` (5 tests; 2026-12-27): the day in 전체 채팅 and in the 우편함's chats, the 공지 of a new save, the frame of
+  아레나, a double press on 경기장 목록.
 - `node tests/world.test.js` (4 tests, with `tests/fake-db.js`): 전체 채팅's documents and merge, two accounts
   talking live, lines taken back, a viewer who may not write, no store.
 - `node tests/online-hardening.test.js` (24 tests, with `tests/fake-db.js`; pass-1 fix, 2026-12-22): reads the Firestore

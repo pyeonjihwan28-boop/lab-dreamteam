@@ -64,4 +64,12 @@ await test('a save that begins now counts no 공지, all can be read; a stored o
   page.box.clear();
 });
 
+await test('아레나 stands in the frame of the other screens, with and without a 베스트 VII', async () => {
+  const { arenaView } = await import('../game/arena.js');
+  for (const save of [L.newSave(), L.migrate(saveOf('mid'))]) {
+    page.root.innerHTML = ''; arenaView.render(page.root, {}, base(save)); await wait(20);
+    assert.match(page.root.innerHTML, /^<div class="wrap mt-wrap">[\s\S]*<\/div>$/); assert.match(page.root.innerHTML, /아레나/); arenaView.leave();
+  }
+});
+
 console.log(`${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
