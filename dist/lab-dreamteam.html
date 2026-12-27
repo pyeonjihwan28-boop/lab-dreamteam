@@ -7655,11 +7655,13 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-track { display: none; }
   .lob-go { grid-template-rows: max(60px, 60 * var(--k)); }
   .lob-go:has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) auto; }
-  /* the 다음 line has its own row there, under 플레이 */
-  .lob-track.is-next { display: grid; order: 1; --nx-h: 44px; }
-  .lob-go:has(.is-next) { grid-template-rows: max(60px, 60 * var(--k)) 44px; }
-  .lob-go:has(.is-next):has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) 44px auto; }
-  .lob-sub { order: 2; }
+  /* the 다음 line stands beside 플레이, as on a phone held sideways: a row of its own lay over 보상, 미션 and the packs */
+  .lob-track.is-next { display: grid; }
+  .lob-go:has(.is-next) { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); }
+  .lob-go:has(.is-next) .lob-play { padding: 0 6px; }
+  .lob-go:has(.is-next) .lob-play-ic { display: none; }
+  .lob-nx-tx b { font-size: 15px; letter-spacing: -.03em; }
+  .lob-sub { grid-column: 1 / -1; }
 }
 /* ... then every row is a little lower */
 @media (max-width: 899px) and (min-height: 520px) and (max-height: 719px) {
@@ -7778,6 +7780,7 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
 @media (max-width: 899px) and (min-height: 600px) and (max-height: 779px) { .lob { grid-template-rows: auto minmax(350px, 1fr) auto 44px; } }
 @media (max-width: 899px) and (min-height: 520px) and (max-height: 599px) { .lob { grid-template-rows: auto minmax(332px, 1fr) auto 44px; } }
 @media (max-width: 379px) { .lob .lob-day { padding: 2px 8px; } .lob-day-tx b { font-size: 13px; letter-spacing: -.04em; } }
+@media (max-width: 339px) and (min-height: 520px) and (max-height: 779px) { .lob-nx-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .lob-track.is-next { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 339px) and (min-height: 520px) { .lob .lob-day { padding: 2px 5px; } .lob-day-tx small { display: none; } }
 /* the shortest phones: a message of one line stands under 플레이, not on it */
 @media (max-width: 899px) and (min-height: 520px) and (max-height: 599px) { body[data-view="lobby"] .toasts { bottom: 8px; } }
@@ -10219,6 +10222,7 @@ const C = __req("./components.js");
 const { warmMen, watchMen } = __req("./card-men.js");
 const LB = __req("./lobby.js");
 const { look } = __req("./next-line.js");
+const { awayRows } = __req("./away.js");
 const { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } = __req("./ui.js");
 const { syncSeason, seasonEndText } = __req("./league.js");
 const { startPresence } = __req("./presence.js");
@@ -11302,6 +11306,8 @@ function lobbyCtx() {
   return {
     tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
     buy: () => (mods.trade && typeof mods.trade.bestBuy === 'function' ? mods.trade.bestBuy(app) : null), // for the 다음 line (next-line.js)
+    away: () => awayRows(app).length > 0,   // ... is there somebody for a 한 판
+    news: () => LB.dayNews(app),            // ... does the 오늘의 드래프트 button call by itself
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');
@@ -21752,11 +21758,9 @@ function parts(app, x) {
   }
 
   out['lob-xi'] = safe(() => bestXIPitch(save), '');
-  // 오늘의 드래프트 (day.js), under the words of the green field; read from the save alone
-  const day = safe(() => lobbyDay(save, new Date(now).getTime(), moreToday(save, new Date(now).getTime())), { k: '오늘의 드래프트', v: '', dot: false });
-  // somebody played against my seven (away.js): after the results of a day, before everything else
-  if (!/나왔어요$/.test(day.v) && safe(() => awayNews(app), false)) Object.assign(day, { v: '내 팀이 한 판 했어요', dot: true });
-  out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${day.dot ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
+  // 오늘의 드래프트 (day.js), under the words of the green field. While the 다음 line leads there, the button has no light of its own: one call for one thing
+  const nl = nextOf(app, x), day = dayOf(app), lit = day.dot && !(nl && nl.action.view === 'day');
+  out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${lit ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
 
   // right column
   if (sp) {
@@ -21781,7 +21785,7 @@ function parts(app, x) {
   if (claim.achievements) rewardBits.push(`업적 ${claim.achievements}`);
   out['tile-rewards'] = `<span class="lob-pic" aria-hidden="true">${pic('gift')}</span><span class="lob-rw-tx"><b>보상${claim.total ? '<span class="lob-rw-x">을 받으세요</span>' : ''}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
   out['tile-missions'] = `<span class="lob-pic" aria-hidden="true">${pic('mission')}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
-  out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
+  out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(firstTeam(app, x) && !save.current ? '첫 드림팀 뽑기' : cta.label)}</small></span>`;
   // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait). A held
   // pack shows as a pack picture in its grade's colours (the user's "이것도 이미지에 보이게" on a slot, 2026-12-20)
   const packs = safe(() => G.packSlots(save, now), []) || [];
@@ -21800,7 +21804,6 @@ function parts(app, x) {
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(trophyText(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   // somebody new has the next thing to do in the place of the leagues (next-line.js; its class: lobbyHTML, refreshLobby)
-  const nl = nextOf(app, x);
   if (nl) out['lob-track'] = `<span class="lob-nx-k">다음</span><span class="lob-nx-tx"><b>${esc(nl.title)}</b><small>${esc(nl.why)}</small></span>${ic('chev-right', 20)}`;
   out['lob-sub'] = withTickets(cta.sub || '');
 
@@ -21817,7 +21820,17 @@ const SLOTS = 4;
 const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 const MORE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
 
-const nextOf = (app, x) => safe(() => nextLine(app.save, app.now(), x), null);
+// before the first team 플레이 itself is the next thing and says so ('첫 드림팀 뽑기'): no second line for it
+const lineOf = (app, x) => safe(() => nextLine(app.save, app.now(), x), null);
+const nextOf = (app, x) => { const l = lineOf(app, x); return l && l.id !== 'first' ? l : null; };
+const firstTeam = (app, x) => { const l = lineOf(app, x); return !!l && l.id === 'first'; };
+/** What the 오늘의 드래프트 button says: { k, v, dot, news }. The results of a day come first, then who has played against my seven (away.js), then the rest (day-rules.js lobbyDay). news = something has come that I have not read. */
+function dayOf(app) {
+  const ms = new Date(app.now()).getTime(), day = safe(() => lobbyDay(app.save, ms, moreToday(app.save, ms)), { k: '오늘의 드래프트', v: '', dot: false });
+  if (/나왔어요$/.test(day.v)) return { ...day, news: true };
+  return safe(() => awayNews(app), false) ? { ...day, v: '내 팀이 한 판 했어요', dot: true, news: true } : { ...day, news: false };
+}
+const dayNews = (app) => dayOf(app).news;
 /** A press on the 다음 line: there it goes, and what is known by that does not come again. */
 function goNext(app, x, line) {
   const a = line.action;
@@ -22015,7 +22028,7 @@ function onLobbyClick(e, app, x) {
   }
 }
 
-return { lobbyHTML, refreshLobby, tickLobby, onLobbyClick };
+return { dayNews, lobbyHTML, refreshLobby, tickLobby, onLobbyClick };
 });
 
 // ---- ./league.js ----
@@ -47708,6 +47721,10 @@ const DUSK_S = 0.45;
  * (the owner, 2026-12-25: "하이퍼랩에서 세레머니하러가는 것까지"). */
 // (most: when his way with the ball was short there is time left at the end: then he is seen running off for so long instead, at most - the picture had stood still for up to a second there, 2026-12-27)
 const POV_NET = Object.freeze({ hit: 0.1, till: 2.3, most: 3.1, rate: 1, turn: 0.8 });
+/** After a goal the tape runs on for `on` s, for HYPERLAB. So much longer it has to be: a goal without HYPERLAB is seen from above a second time and needs the last `before` s before it (the tape was 8 s long, its beginning was gone, and that replay stood still at its end). */
+const TAPE_S = Object.freeze({ on: POV_NET.most + 0.1, before: 5.4 });
+/** A slow piece of a save or a miss reaches that moment so long (s) before the blade of the cut sets off: the gloves on the ball are seen, not the blade. For that it runs a little faster, at LAB_RATE.shot at the most; its length is the same. */
+const SAVE_S = 0.1;
 /** ... and goes like this, 0 .. 1: softly away, then evenly, softly there (a plain smoothstep is over in its middle third: that was a jerk). */
 const pushIn = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * u * (u * (u * 6 - 15) + 10); };
 function goalGesture(goals, over = false) {
@@ -47756,7 +47773,7 @@ class Show {
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
     this.on = !!(box && view && view.ctx);
-    this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(); this.kick = 0;
+    this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(TAPE_S.before + TAPE_S.on); this.kick = 0;
     this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0; this.tried = 0;
     this.chance = null; this.shot = null; this.rests = 0; this.held = null; this.due = null; this.shown = false; this.heldN = 0; this.heldAt = -Infinity; this.pk = null; this.own = false; this.ways = {};
     this.slowCount = { save: 0, miss: 0 }; this.labN = 0;
@@ -47825,7 +47842,7 @@ class Show {
     this.time = now; this.keep();
     if (f.phase !== this.phase) this.turn(f, now);
     if (f.phase === 'play') this.tape.keep(f);
-    else if (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < (POV_NET.most + 0.1) * TICK_HZ) {
+    else if (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < TAPE_S.on * TICK_HZ) {
       // (after a goal the men of the match stand, and the picture has them celebrate: the tape keeps where the picture had them, so that HYPERLAB sees him run off)
       const led = this.view.actors && this.view.actors.party ? this.view.actors.party.p : null;
       this.tape.keep(led && led.some(Boolean) ? { ...f, players: f.players.map((p, i) => { const q = led[i]; if (!q) return p; const vx = q.vx || 0, vy = q.vy || 0; return { ...p, x: q.x, y: q.y, vx, vy, dir: q.dir === undefined ? p.dir : q.dir, act: Math.hypot(vx, vy) > 0.6 ? null : p.act }; }) } : f);
@@ -48000,14 +48017,15 @@ class Show {
     return way.map(([kind, whom, s, mood]) => {
       if (kind === 'stand') return { kind, s, at: right ? FIELD.w - 34 : 34 };
       if (kind === 'slow') {
-        const slow = { kind, s, from: c.from, rate: 0.45, at: x };
+        const rate = (from, least) => Math.max(least, Math.min(LAB_RATE.shot, (c.tick - from) / ((s - WIPE_S - SAVE_S) * TICK_HZ)));
+        const slow = { kind, s, from: c.from, rate: rate(c.from, 0.45), at: x };
         const keep = c.moment === 'save', who = keep ? c.gk : c.by;
         if (this.view.preparePov && !this.reduced() && c.strike != null && c.strike >= this.tape.from &&
             c.tick - c.strike <= 1.8 * TICK_HZ && ++this.slowCount[c.moment] && this.labTurn()) {
           const from = Math.max(this.tape.from, c.strike - 0.22 * TICK_HZ);
           const pov = { who, keep, strike: c.strike, side: right ? 1 : 0, from, to: c.tick };
           this.view.preparePov(pov);
-          return { ...slow, from, rate: (c.tick - from) / (s * TICK_HZ), title: 'hyperlab', small: this.nameOf(who) + ' 시점', pov };
+          return { ...slow, from, rate: rate(from, (c.tick - from) / (s * TICK_HZ)), title: 'hyperlab', small: this.nameOf(who) + ' 시점', pov };
         }
         return slow;
       }
@@ -48392,7 +48410,7 @@ class Show {
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, HANDS_S, UNDER_S, CALM_S, COVER_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, SEAM, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, HANDS_S, UNDER_S, CALM_S, COVER_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, SEAM, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, TAPE_S, SAVE_S, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----
@@ -52656,6 +52674,7 @@ __def("./next-line.js", function () {
 
 const L = __req("./logic.js");
 const G = __req("./league.js");
+const TK = __req("./tickets.js");
 const { stepOf } = __req("./advice.js");
 const { dayStatus } = __req("./day-rules.js");
 const { placeOf } = __req("./goal-rules.js");
@@ -52671,7 +52690,10 @@ const count = (o, k) => Number(o && o[k]) || 0;
 const laterDay = (s, now) => count(s.metrics, 'activeDays') > 1 || (!!(s.metrics && s.metrics.lastDay) && s.metrics.lastDay !== L.todayKey(now));
 const fmt = (n) => Number(n).toLocaleString('ko-KR');
 
-/** In this order. known(save): he has done it. make(save, now, x): { title, why, action } while it can be done, else null. x.buy() = trade.js bestBuy. */
+/**
+ * In this order. known(save): he has done it. make(save, now, x): { title, why, action } while it can be done, else null: never a match without its 티켓, never a place that is shut.
+ * x (app.js lobbyCtx): buy() = trade.js bestBuy, away() = somebody is there for a 한 판, news() = the 오늘의 드래프트 button has news of its own (then nothing here leads there too).
+ */
 const STEPS = Object.freeze([
   { id: 'first', known: (s) => count(s.stats, 'drafts') > 0 || !!s.bestXI,
     make: (s) => ({ title: '첫 드림팀', why: s.current ? `${7 - s.current.slots.filter(Boolean).length}명 남음` : '선수 7명 뽑기', action: placeOf(s, 'draft') }) },
@@ -52685,7 +52707,10 @@ const STEPS = Object.freeze([
   { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: {} } } : null; } },
   { id: 'cup', known: (s) => stat(s, 'cp') > 0, make: (s, now) => stepOf(s, now, 'cup') },
   { id: 'practice', known: () => false, make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
-  { id: 'day', known: (s) => !!(s.day && s.day.met), make: (s, now) => (laterDay(s, now) && !s.current && dayStatus(s, new Date(now).getTime()).state === 'new' ? { title: '오늘의 드래프트', why: '모두 같은 카드로', action: { label: '오늘의 드래프트', view: 'day', params: {} } } : null) },
+  // (난이도 and its 티켓 stand on every ground's card: told once, when a win on 보통 is within reach)
+  { id: 'level', known: (s) => Object.keys((s.settings && s.settings.lv) || {}).length > 0, make: (s, now) => stepOf(s, now, 'level') },
+  { id: 'day', known: (s) => !!(s.day && s.day.met), make: (s, now, x) => (laterDay(s, now) && !s.current && !(x.news && x.news()) && dayStatus(s, new Date(now).getTime()).state === 'new' ? { title: '오늘의 드래프트', why: '모두 같은 카드로', action: { label: '오늘의 드래프트', view: 'day', params: {} } } : null) },
+  { id: 'away', known: (s) => !!(s.away && s.away.out && s.away.out.length), make: (s, now, x) => (laterDay(s, now) && !(x.news && x.news()) && x.away && x.away() ? { title: '한 판', why: '다른 사람의 팀과 직접', action: { label: '한 판', view: 'day', params: { mode: 'away', down: true } } } : null) },
   { id: 'card', known: (s) => count(s.metrics, 'enhTries') > 0, make: (s, now) => stepOf(s, now, 'card') },
   { id: 'lab', known: () => false, make: (s) => (stat(s, 'p') ? { title: '더 궁금하면 랩', why: '무엇이든 물어보세요', action: { label: '랩', lab: true } } : null) },
 ]);
@@ -52697,6 +52722,8 @@ const tipsOf = (save) => L.cleanTips(save.tips) || { at: '', n: 0, seen: [] };
 /** The line for now: { id, title, why, action } or null (then the lobby is as it always was). What stands there stays until it is done, opened or passed. */
 function nextLine(save, now, x = {}) {
   if (!save || !isNew(save)) return null;
+  // (no 드래프트 티켓: the words under 플레이 say where the next one comes from, and that is the one thing to do)
+  if (!save.current && !save.lastResult && !TK.canDraft(save)) return null;
   const { at, seen } = tipsOf(save);
   for (const id of [at, ...IDS]) {
     const s = STEPS.find((r) => r.id === id);
@@ -53107,9 +53134,16 @@ function nextStep(save, now, { just = '', res = null } = {}) {
   return step('draft', '드래프트', '새 팀 만들기', placeOf(s, 'draft'));
 }
 
-/** One kind of step alone, for the lobby's line for newcomers (next-line.js): 'match' (the team just drafted, else the 베스트 VII) | 'pack' | 'cup' | 'practice' | 'card'; null when there is none now. */
+/** A match on 보통 for the 베스트 VII, once it has won: there is a 보통 티켓, the ground is open, and the chance is fair. */
+function level(save, now) {
+  const t = statOf(save, 'w') && TK.canPlay(save, 1) ? G.bestXITeam(save) : null;
+  const x = t ? groundsFor(save, t, now).filter((r) => r.kind === 's').map((r) => ({ id: r.def.id, win: G.teamOdds(save, G.atLevel(r.def, 1), t).win })).sort((a, b) => b.win - a.win)[0] : null;
+  return x && x.win >= FAIR ? step('level', '난이도 보통에 도전', `이기면 상금 ${TK.T.prize[1]}배`, placeOf(save, 'stadium', { at: t.at, id: x.id }), { odds: x.win, ground: x.id }) : null;
+}
+
+/** One kind of step alone, for the lobby's line for newcomers (next-line.js): 'match' (the team just drafted, else the 베스트 VII) | 'pack' | 'cup' | 'practice' | 'card' | 'level'; null when there is none now. */
 function stepOf(save, now, id) {
-  const f = { match: () => team(save, now) || xi(save, now), pack: () => pack(save, now), cup: () => cup(save, now), practice: () => practice(save), card: () => card(save) }[id];
+  const f = { match: () => team(save, now) || xi(save, now), pack: () => pack(save, now), cup: () => cup(save, now), practice: () => practice(save), card: () => card(save), level: () => level(save, now) }[id];
   try { return isObj(save) && f ? f() : null; } catch { return null; }
 }
 
@@ -53269,7 +53303,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '3eb7ccff3724';
+const VERSION = 'e8e2b99e16a8';
 
 return { VERSION };
 });
@@ -68692,6 +68726,8 @@ function askAway(table = false, show = false) {
   T.awTop = !show && !low && safe(() => awayRows(T.app).some((r) => (table ? r.more : r.told)), false);
   loadAway(T.app).then((ok) => { if (ok && gen === T.gen && T.root && T.mode !== 'pick' && !T.show) draw(); });
 }
+/** Led here for a 한 판 (the lobby's 다음 line): its rows are brought into the window. */
+function down() { const el = T.root && T.root.querySelector('.aw'); if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'start' }); lookAway(); } }
 /** The rows are in the window: their news has been told. */
 function lookAway() {
   const el = T.root && !document.hidden && T.root.querySelector('.aw-rows');
@@ -69166,8 +69202,8 @@ const dayView = {
     if (p.mode === 'table' && rowOf(p.d)) { openTable(p.d); return; }
     // (mode 'away': back from a 한 판, whose rows stand on the first screen and under the table, not beside a draft)
     if (p.mode !== 'open' && p.mode !== 'away' && st.state === 'run') { openPick(st.d); return; }
-    if (p.mode !== 'open' && st.state === 'done' && !st.last) { openTable(st.d); return; }
-    openFirst();
+    if (p.mode !== 'open' && st.state === 'done' && !st.last) { openTable(st.d); if (p.down) down(); return; }
+    openFirst(); if (p.down) down();
   },
   /** What app.js keeps when it draws the screen again. */
   place: () => ({ mode: T.mode, d: T.d }),
