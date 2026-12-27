@@ -1228,7 +1228,7 @@ class Screen {
         app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 컴퓨터가 움직이는 친구 팀과 경기' : live.reason === 'nolink' ? `친구와 직접 연결 실패 · 컴퓨터가 움직이는 친구 팀과 경기 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결 실패 · 컴퓨터가 움직이는 친구 팀과 경기', { kind: 'info', icon: 'info' });
       }
       const friend = { uid, name: friendLabel(app.save, uid), xi: p.xi };
-      const way = await this.how(`${friend.name}의 팀과 친선 경기`, '컴퓨터가 움직이는 친구의 베스트 VII와 경기 · 코인과 트로피 변동 없음');
+      const way = await this.how(`${friend.name}의 팀과 친선 경기`, `컴퓨터가 움직이는 친구의 베스트 VII와 경기 · 코인과 트로피 변동 없음${x && x.power !== cur.power ? ` · 경기력 나 ${cur.power}, 친구 ${x.power}. 직접 하면 차이를 반만 쳐요` : ''}`);
       if (!way || !this.root.isConnected || this.dead) return;
       if (way === 'hand') {
         const h = G.handFriendly(app.save, cur.at, friend);

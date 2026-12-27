@@ -9,6 +9,7 @@ import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
 import * as T from '../game/league-data.js';
 import * as S from '../game/live-sim.js';
+import { matchOdds, strength } from '../game/sim.js';
 import { lineOf } from '../game/view/reel.js';
 
 const db = D.buildDB(), tests = [], test = (name, fn) => tests.push([name, fn]);
@@ -158,6 +159,35 @@ test('how strong the computer plays: the better my chance, the further below min
       last = gap;
     }
   }
+});
+
+test('against the seven of somebody who is not there the difference between the cards counts half; every other match has all of it, to the last digit', () => {
+  // handEdge as it was published before 2026-12-27
+  const mean = (t) => t.players.reduce((s, p) => s + p.ovr, 0) / t.players.length;
+  const gapWas = (mine, opp, ko) => {
+    const o = matchOdds(strength(mine), strength(opp)), { at, win, loss } = G.HAND_WIN, want = 100 * (ko ? o.win + o.draw / 2 : o.win - G.HAND_LOSS * o.loss), c = ko ? G.HAND_WIN.ko : win.map((w, k) => w - G.HAND_LOSS * loss[k]);
+    let i = 1; while (i < c.length - 1 && c[i] < want) i += 1;
+    return Math.max(-22, Math.min(14, at[i - 1] + ((want - c[i - 1]) / (c[i] - c[i - 1])) * (at[i] - at[i - 1])));
+  };
+  const edgeOf = (mine, opp, gap) => { const a = mean(mine), b = mean(opp), base = Math.max(80, Math.min(100, a)); return [base - a, base - gap + (mine.players.length < 7 ? 3.5 : 0) - b].map((x) => Math.round(x * 10) / 10); };
+  const r = D.mulberry32(11), forms = Object.values(D.FORMATIONS);
+  const pair = (five) => { const f = forms[Math.floor(r() * forms.length)]; return [0, 1].map(() => { const m = 60 + r() * 60, p = f.slots.map((s, k) => ({ id: String(k), pos: s.pos, ovr: Math.round(m + (r() - 0.5) * 14) })); return { players: five ? p.slice(-5) : p }; }); };
+  for (let i = 0; i < 3000; i++) { const [a, b] = pair(i % 7 === 0); for (const ko of [false, true]) assert.deepEqual(G.handEdge(a, b, ko), edgeOf(a, b, gapWas(a, b, ko))); }
+  // the real ways in: a stadium and a cup by hand as before, the seven of somebody else with half of what is between them and two equal teams
+  assert.equal(G.AWAY_GAP, 0.5);
+  const save = ready(1), xi = { formation: '321', ids: G.finishedTeams(save)[0].ids, stars: [0, 0, 0, 0, 0, 0, 0] }, seen = new Set();
+  for (const stars of [0, 1, 2, 4]) {
+    const h = G.handFriendly(save, at(save), { uid: 'u1', name: '친구', xi: { ...xi, stars: xi.stars.map(() => stars) } }), all = gapWas(h.team, h.opp, false), even = gapWas(h.team, h.team, false);
+    assert.deepEqual(h.edge, edgeOf(h.team, h.opp, (all + even) / 2)); seen.add(h.edge[1]);
+    if (stars === 0) assert.deepEqual(h.edge, G.handEdge(h.team, h.opp, false), 'equal teams: nothing to halve'); else assert.ok(h.opp.power > h.team.power && all < (all + even) / 2);
+  }
+  assert.ok(seen.size > 2);
+  const s = G.startHandMatch(save, at(save), 's1', () => 0.3, NOW), five = s.twist === 'five'; assert.ok(s.ok && !five);
+  assert.deepEqual(s.edge, edgeOf(s.team, s.opp, gapWas(s.team, s.opp, s.ko)));
+  // one value, asked for in one place
+  const src = fs.readdirSync(new URL('../game/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => [f, fs.readFileSync(new URL(`../game/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')]);
+  assert.deepEqual(src.flatMap(([f, t]) => Array.from(t.matchAll(/AWAY_GAP/g), () => f)), ['league.js', 'league.js']);
+  assert.match(src.find(([f]) => f === 'league.js')[1], /export function handFriendly[\s\S]{0,700}AWAY_GAP/);
 });
 
 test('a 친선 경기 by hand changes nothing', () => {

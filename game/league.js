@@ -1012,16 +1012,29 @@ export const HAND_LOSS = 0.4;
 const HAND_FIVE = 3.5;
 /** The teams play as if mine had this mean 경기력, at the least and the most (beyond it the engine knows few differences any more). */
 const HAND_BASE = [80, 100];
-/** [mine, theirs]: the points by which the two teams play above their cards. */
-export function handEdge(mine, opp, ko) {
+/**
+ * How much of what the difference between the cards does counts in a match by hand against the best seven of somebody who is not there (the owner,
+ * 2026-12-27: a weaker team shall have a real chance there and want to play back, the better one keep its advantage). 1 = all of it, 0 = nothing.
+ * Only handFriendly asks for it: every other match has the whole difference.
+ */
+export const AWAY_GAP = 0.5;
+/**
+ * [mine, theirs]: the points by which the two teams play above their cards. part: so much of the difference counts. It is taken from the points in the match,
+ * counted from where two equal teams stand - not from the cards: five points between those already reach the end of the table, and half of them nearly do.
+ */
+export function handEdge(mine, opp, ko, part = 1) {
+  const all = handGap(mine, opp, ko), even = part === 1 ? 0 : handGap(mine, mine, ko), gap = part === 1 ? all : even + (all - even) * part;
+  const five = mine.players.length < 7 ? HAND_FIVE : 0;
+  const a = meanOvr(mine.players), b = meanOvr(opp.players), base = Math.max(HAND_BASE[0], Math.min(HAND_BASE[1], a));
+  return [base - a, base - gap + five - b].map((x) => Math.round(x * 10) / 10);
+}
+/** So many points my team plays above theirs (< 0: below), by the chances the two teams' cards give. */
+function handGap(mine, opp, ko) {
   const o = matchOdds(strength(mine), strength(opp)), { at, win, loss } = HAND_WIN;
   const want = 100 * (ko ? o.win + o.draw / 2 : o.win - HAND_LOSS * o.loss), c = ko ? HAND_WIN.ko : win.map((w, k) => w - HAND_LOSS * loss[k]);
   let i = 1;
   while (i < c.length - 1 && c[i] < want) i += 1;
-  const gap = Math.max(-22, Math.min(14, at[i - 1] + ((want - c[i - 1]) / (c[i] - c[i - 1])) * (at[i] - at[i - 1])));
-  const five = mine.players.length < 7 ? HAND_FIVE : 0;
-  const a = meanOvr(mine.players), b = meanOvr(opp.players), base = Math.max(HAND_BASE[0], Math.min(HAND_BASE[1], a));
-  return [base - a, base - gap + five - b].map((x) => Math.round(x * 10) / 10);
+  return Math.max(-22, Math.min(14, at[i - 1] + ((want - c[i - 1]) / (c[i] - c[i - 1])) * (at[i] - at[i - 1])));
 }
 
 /**
@@ -1151,13 +1164,13 @@ export function finishHandMatch(save, live, now, forfeit = '') {
 /** The match that waits is given up: a 0:3 defeat, booked like any other. */
 export const forfeitHandMatch = (save, now) => finishHandMatch(save, { gf: 0, ga: 3, scorers: [] }, now, 'loss');
 
-/** A 친선 경기 by hand against a friend's 베스트 VII: handMatch's shape, nothing noted in the save. */
+/** A match by hand against the 베스트 VII of somebody who is not there: handMatch's shape, nothing noted in the save. The difference between the cards counts AWAY_GAP times here. */
 export function handFriendly(save, at, friend) {
   const r = playFriendly(save, at, friend, () => 0.5);
   if (!r.ok) return r;
   return {
     ok: true, hand: true, friendly: true, kind: 'f', def: r.def, twist: '', ko: false, half: false, round: 0, roundName: '', left: 0, broken: false,
-    place: { clock: 0, et: false, goals: [] }, seed: newSeed(Math.random), last: false, edge: handEdge(r.team, r.opp, false), team: r.team, opp: r.opp,
+    place: { clock: 0, et: false, goals: [] }, seed: newSeed(Math.random), last: false, edge: handEdge(r.team, r.opp, false, AWAY_GAP), team: r.team, opp: r.opp,
   };
 }
 /** ... and its result with the played score, in playFriendly's shape. */

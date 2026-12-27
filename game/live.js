@@ -910,8 +910,14 @@ class LiveScreen {
     if (!this.hold) return;
     const chip = (who, ok) => `<span class="lv-ok${ok ? ' is-on' : ''}">${who} ${ok ? '확인 완료' : '대기 중'}</span>`;
     line.innerHTML = this.practice
-      ? '<b>확인을 누르면 경기 시작</b><small>30초 뒤 자동 시작</small>'
+      ? `<b>확인을 누르면 경기 시작</b><small>30초 뒤 자동 시작</small>${this.friend ? this.gapHTML() : ''}`
       : `<b>두 사람 모두 확인하면 경기 시작</b><span class="lv-oks">${chip('나', this.okMine)}${chip('상대', this.okTheirs)}</span><small>30초 뒤 자동 시작</small>`;
+  }
+
+  /** Against the seven of somebody who is not there: both teams' true strength, and that the difference counts half (league.js AWAY_GAP). */
+  gapHTML() {
+    const { team, opp } = this.hand, less = team.power !== opp.power;
+    return `<span class="lv-how-vs">경기력 나 <b class="num">${esc(team.power)}</b> · ${esc(opp.short)} <b class="num">${esc(opp.power)}</b>${less ? ' · 이 경기는 차이를 반만 쳐요' : ''}</span>`;
   }
 
   /** live-net's word on the 확인 presses: { mine, theirs, go } (go = the match kicks off now). */
