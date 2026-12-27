@@ -150,6 +150,20 @@ test('이어서 하기: the other windows hear that the match is on before they 
   s.end();
 });
 
+test('the last ticket, the question open in two windows: the second 출전 takes nothing and says why; after 취소 there is nothing to say', async () => {
+  for (const yes of [true, false]) {
+    box.clear();
+    const save = ready(1), s = screenOf(save), said = []; let now = null;
+    save.tk.e = 1; s.app.viewId = 'stadium'; s.app.toast = (t) => said.push(t);
+    s.app.confirm = async () => { now = clone(save); now.tk.e = 0; s.app.save = now; s.root.isConnected = false; return yes; };   // (the other window played it: this screen was drawn anew under the question)
+    s.root.onclick({ target: { closest: () => ({ dataset: { act: 'play', id: paid.id }, disabled: false, id: '' }) } });
+    for (let i = 0; i < 6; i++) await null;
+    assert.deepEqual(said, yes ? ['다른 탭에서 진행 상황이 바뀌었어요 · 경기장을 다시 골라 주세요'] : []);
+    assert.deepEqual([now.tk.e, now.coins, now.league.stat.p], [0, save.coins, save.league.stat.p]);
+    s.end();
+  }
+});
+
 test('a save that was refused opens no match', () => {
   box.clear();
   const save = ready(); kickOff(save);

@@ -53,7 +53,7 @@ export function tomorrow(save, now) {
   if (sp.when === '내일' && sp.open) out.push({ id: 'special', when: '내일', text: sp.name });
   if (weekStatus(s, t).state === 'taken') out.push({ id: 'week', when: next.getDay() === 1 ? '내일' : '월요일', text: '새 주간 도전' });
   if (!L.dailyStatus(s, t).canClaim) out.push({ id: 'daily', when: '내일', text: `출석 ${fmt(L.dailyStatus(s, next).reward)}코인` });
-  if (TK.ON && L.bestXIView(s)) out.push({ id: 'bestxi', when: '내일', text: `쉬움 티켓 ${TK.T.day.e}장` });
+  if (TK.ON && TK.everyDay() && L.bestXIView(s)) out.push({ id: 'bestxi', when: '내일', text: `쉬움 티켓 ${TK.T.day.e}장` });
   out.push({ id: 'missions', when: '내일', text: '새 미션 3개' });
   return out;
 }

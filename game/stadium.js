@@ -857,6 +857,8 @@ class Screen {
         text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : `${TK.NAME[TK.kindOf(level)]} 1장 사용`) : '이 팀은 한 번만 출전'}${down}${HARD(G.teamOdds(app.save, s, cur).win)}`,
         ok: '출전', cancel: '취소',
       });
+      // (another window saved while the question stood open: the screen under it is a new one, and what was asked may no longer be so)
+      if (ok && !this.root.isConnected && app.viewId === 'stadium') app.toast('다른 탭에서 진행 상황이 바뀌었어요 · 경기장을 다시 골라 주세요', { kind: 'bad', icon: 'info' });
       if (!ok || !this.root.isConnected) return;
       this.peek = null;
       const res = G.playStadium(app.save, cur.at, id, Math.random, app.now(), level);
