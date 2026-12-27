@@ -87,8 +87,8 @@ export const awayRows = (app) => allRows(app).slice(0, ROWS_MAX);
 export const awayCount = (app) => allRows(app).filter((r) => r.more).length;
 export const awayNews = (app) => awayCount(app) > 0;
 
-/** "1 : 0", "내 팀", "하준 2골" and "1승 1무 3패" stay on one line. */
-const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀 /g, '내&nbsp;팀 ').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;').replace(/ (?=\d+골$)/, '&nbsp;');
+/** "1 : 0", "내 팀이", "하준 2골" and "1승 1무 3패" stay on one line. */
+const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀/g, '내&nbsp;팀').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;').replace(/ (?=\d+골$)/, '&nbsp;');
 /** How many rows stand there before the button is pressed: three, but one in a low window with news, which stands over the day's draft there. */
 const few = (rows) => (rows.some((r) => r.told) && typeof window !== 'undefined' && window.innerHeight < 600 ? 1 : ROWS);
 const MINE = '컴퓨터가 맡은 내 팀에 다른 사람이 도전했어요';
