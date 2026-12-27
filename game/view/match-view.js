@@ -73,6 +73,8 @@ const TAU = Math.PI * 2, NONE = [];
  *   cup       a cup is won here: the end is celebrated with paper from the roof
  *   quality   'auto' (gets plainer when the machine is slow) | 'high' | 'low'
  *   reduced() the system asks for less motion        fx()  shaking and flashing are wanted
+ *   man       the men stand at least so many px tall (0: what the size of the box gives)
+ *   named     for a scene (me -1): an arrow over whoever has the ball, and his name beside him
  * What it can do:
  *   setTeams([home, away])  who plays (live-sim liveTeam): names, hair and build, numbers, who is a keeper
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
@@ -87,9 +89,9 @@ const TAU = Math.PI * 2, NONE = [];
 export function createMatchView(box, options = {}) { return new MatchView(box, options); }
 
 class MatchView {
-  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null } = {}) {
+  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null, man = 0, named = false } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
-    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.roof = 0; this.roofed = '';
+    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.man = man; this.named = named; this.roof = 0; this.roofed = '';
     this.teams = null; this.f = null; this.cues = []; this.noises = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
     this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
@@ -150,6 +152,11 @@ class MatchView {
     for (let i = 0; i < 2 * N; i++) { const t = teams[Math.floor(i / N)]; this.nos[i] = t && t.players[i % N] ? shirtNo(t, i % N) : 0; }
   }
   setFrame(f) { this.f = f; }
+  /** Another opponent on the same ground: the shirts change, the place and its people stay as they are painted. */
+  dress(kits) {
+    this.kits = kits; this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, this.me) ? 'GKme' : 'GKopp')]); this.dyes = this.ink.map((l) => l.map(kitOf));
+    this.scenery.dress(kits.map((k) => k.shirt));
+  }
   cue(ev) { this.cues.push(ev); }
 
   /** The box has another size: the canvas, the scale, the pictures of the place. */
@@ -160,7 +167,7 @@ class MatchView {
     if (!this.ctx || !W || !H) return;
     this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr);
     this.words.clear();
-    this.k0 = Math.max(W / CAM.w, H / CAM.h, MAN_PX[W >= ROOM ? 1 : 0] / MAN);
+    this.k0 = Math.max(W / CAM.w, H / CAM.h, Math.max(this.man, MAN_PX[W >= ROOM ? 1 : 0]) / MAN);
     this.scenery.fit(this.k0 * dpr, dpr);
     if (this.f) { this.look(this.f, this.t); this.paint(); }
   }
@@ -509,6 +516,7 @@ class MatchView {
     const said = this.marked = { mine: '', opp: '', next: '', offs: [], gauge: null };
     if (this.hidden || !this.teams) { this.spot.hidden = true; return; }
     if (c && f.names > 0) this.row(c, f, k);
+    if (c && this.named && me < 0 && !f.story && f.phase === 'play' && f.ball.owner >= 0) this.holder(c, f, k);
     if (me < 0 || f.story || f.phase === 'over') { this.spot.hidden = true; if (c && !f.story) this.styles(c, f, k, [0, 0, 0, 0]); return; }
     const own = f.ball.owner, mine = f.ctl[me], ours = own >= 0 && Math.floor(own / N) === me, next = f.phase === 'play' && ours ? f.next[me] : -1, name = (i) => this.teams[Math.floor(i / N)].players[i % N].name;
     said.mine = name(mine); said.opp = own >= 0 && !ours ? name(own) : ''; said.next = next >= 0 && next !== mine ? name(next) : '';
@@ -525,6 +533,14 @@ class MatchView {
     } else this.spot.hidden = true;
     if (f.phase === 'play') this.away(c, f, said, size, ball);
     if (c) this.styles(c, f, k, ball);
+  }
+
+  /** A scene in which the names count: the arrow over the man with the ball and his name, gold for the home side. */
+  holder(c, f, k) {
+    const A = this.actors, B = A.ball, i = f.ball.owner, s = Math.floor(i / N), j = A.men[i].j, r = Math.max(B.r * k, BALL_PX) + 3;
+    A.men.forEach((m, n) => { const b = this.bodies[n]; b[0] = this.px(m.x - 1.35); b[1] = this.py(m.y - 6.3); b[2] = 2.7 * k; b[3] = 6.9 * k; b[4] = m.i; });
+    this.arrow(c, this.px(j.x[3]), this.py(j.y[3] - (A.men[i].look.head ? 1.95 : 1.55)), Math.max(6, 0.72 * k), this.kits[s].shirt);
+    this.strap(c, s ? 'opp' : 'mine', i, this.teams[s].players[i % N].name, s ? '#ffffff' : GOLD, s ? PLATE_OPP : PLATE, this.W >= ROOM ? 17 : 14, k, [this.px(B.X) - r, this.py(B.Y) - r, 2 * r, 2 * r]);
   }
 
   /** The names of those who stand in the row before the match, each under his boots, while the picture goes along them (f.names = how full they show, lineup.js). Where it is narrow the name alone, without his place. */

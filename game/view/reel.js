@@ -24,6 +24,8 @@ const FORMS = ['222', '231', '321'];
 const ODDS = [[93, 77], [96, 72], [99, 66]];
 /** A scene shows at most this much before its moment, and this much after a save or a miss (s). */
 const BEFORE = 5.4, AFTER = 1.15;
+/** ... and so long after a chance it stays quiet, where that is asked for (search `calm`). */
+const CALM = 2.4;
 /** An attack that takes longer than this is no scene (s). */
 const LONGEST = 9;
 /**
@@ -106,8 +108,9 @@ function outcome(A) {
  * little at a time: it yields now and then and returns { side, seed, odds, forms, kind, from, at (ticks: where the scene begins, its moment), slot
  * (who scored, 0..6, or -1), by (whose chance it was, 0..13, or -1) }, or null when it has found nothing.
  * inside = the scene begins this long before its moment (s), in the middle of an attack that is longer.
+ * calm = after a chance that is no goal the attackers do not have the ball again near that goal while the scene may still be seen (nobody says "막았어요" beside the next shot).
  */
-export function* search({ side, goal, seed, forms = null, tries = 260, inside = 0 }) {
+export function* search({ side, goal, seed, forms = null, tries = 260, inside = 0, calm = false }) {
   const least = (inside ? inside + 0.2 : 2.2) * TICK_HZ, before = Math.round((inside || BEFORE) * TICK_HZ);
   let plain = null, long = false;
   for (let k = 0; k < tries; k++) {
@@ -118,7 +121,11 @@ export function* search({ side, goal, seed, forms = null, tries = 260, inside = 
     const at = A.st.tick, last = A.st.goals[A.st.goals.length - 1], found = { side, seed: seed + k * 101, odds, forms, kind, at, from: Math.max(start, at - before), slot: goal ? last.slot : -1, by: goal || A.by === undefined ? -1 : A.by };
     if (goal && (last.slot < 0 || A.st.players[side * N + last.slot].pos === 'GK')) continue;
     // (a save whose rebound goes in while the scene still runs is no save: the stored match knows nothing of that goal)
-    if (!goal) { while (A.st.tick < at + (AFTER + 0.2) * TICK_HZ && A.st.phase === 'play') go(A); if (A.st.phase !== 'play') continue; }
+    if (!goal) {
+      const till = at + (calm ? CALM : AFTER + 0.2) * TICK_HZ; let more = false;
+      while (A.st.tick < till && A.st.phase === 'play' && !more) { go(A); more = calm && k < 90 && holds(A.st, side); }
+      if (more || A.st.phase !== 'play') continue;
+    }
     // a goal that came from a pass is the better scene; a man's way alone will do when no other comes soon
     if (!goal || at - start > least && tape.story(side, at).passes.length) return found;
     if (!plain || (inside && !long && at - start > least)) { plain = found; long = at - start > least; }
@@ -126,6 +133,9 @@ export function* search({ side, goal, seed, forms = null, tries = 260, inside = 
   }
   return plain;
 }
+
+/** Has `side` the ball within 30 m of the goal it attacks? */
+const holds = (st, side) => st.ball.owner >= 0 && Math.floor(st.ball.owner / N) === side && Math.hypot((side ? 0 : FIELD.w) - st.ball.x, FIELD.h / 2 - st.ball.y) < 30;
 
 /** The attack `c` (of search) once more, up to where its scene begins. */
 export function again(c) { const A = attack(c.side, c.seed, c.odds, c.forms); while (A.st.tick < c.from) go(A); A.seen = A.st.ev.n; return A; }
@@ -161,25 +171,29 @@ const WORD = { goal: '골', save: '선방', post: '골대', miss: '빗나감' };
  *                               teams; goal(i) = the goal number i of the match has been seen. A touch on the picture goes on to the next.
  *   warm(scenes, { seed, inside })   for a reel that is still out of sight: looks for the scenes, paints the place and the first picture. Then (true) play() begins
  *                               at once inside the first attack, `inside` seconds before its moment: nobody stands at the kick-off and there is no cut before it.
+ *   ahead(scenes, { seed, inside, away })   (after warm) the scenes of another match are looked for while the last one is still on the screen;
+ *   change(away, before)        ... then the other side comes on, with the goals that fell before ([{ mine, id, minute }]). begin with change() too when something stood before the first scene
  *   end(r)                      the whistle: winners and losers (r = { score, win, pk })
  *   stand(side, nth)            승부차기: a kick of `side` is about to be taken by its nth man
  *   kick(k, still)              ... and is taken: k = { aim 0 up 1 middle 2 down, dive, goal, miss }
  *   destroy()
+ * short = { man, seen(kind) }: a moment of a match, not its film (오늘의 드래프트): the men at least `man` px tall, the name of whoever has the ball, the scorer from head to foot, nothing shown a
+ * second time and nothing told afterwards; it goes on when next() is called or it is over, never by a touch or a key. seen: its moment has come ('goal' 'save' 'post' 'miss').
  * All three come back as promises that never fail, at once after destroy().
  */
 export function createReel(o) { const r = new Reel(o); if (r.view.ctx) return r; r.destroy(); return null; }
 
 class Reel {
-  constructor({ box, home, away, venue = 'stand', cup = false, sfx = () => {}, reduced = () => false }) {
+  constructor({ box, home, away, venue = 'stand', cup = false, sfx = () => {}, reduced = () => false, short = null }) {
     const doc = box.ownerDocument, el = this.el = doc.createElement('div'); this.win = doc.defaultView || globalThis;
     el.className = 'hl hl-film'; el.innerHTML = '<div class="hl-stage"></div><p class="hl-cap" role="status" aria-live="polite"><span class="hl-cap-min num"></span> <b class="hl-cap-what"></b> <span class="hl-cap-who"></span></p>';
     box.append(el);
-    this.stage = el.querySelector('.hl-stage'); this.names = [home.name, away.name]; this.venue = venue; this.dead = false; this.reduced = reduced;
+    this.stage = el.querySelector('.hl-stage'); this.names = [home.name, away.name]; this.venue = venue; this.dead = false; this.reduced = reduced; this.short = short;
     const id = KIT[away.lab] && away.lab !== 'DT' ? away.lab : 'KL';
     this.kits = [KITS[0], { id, shirt: away.color ? kitColor(away.color) : KITS[1].shirt }];
-    this.view = createMatchView(this.stage, { me: -1, kits: this.kits, venue, cup, quality: 'auto', reduced, fx: () => !reduced() });
+    this.view = createMatchView(this.stage, { me: -1, kits: this.kits, venue, cup, quality: 'auto', reduced, fx: () => !reduced(), man: short ? short.man : 0, named: !!short });
     this.sound = createMatchSound({ sfx, me: 0 });
-    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, self: true, reduced, again: () => this.twice });
+    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, self: true, reduced, again: () => this.twice, whole: !!short });
     this.teams = [home, away].map((t) => liveTeam({ name: t.name, ...lineOf(t.players, t.formation) }));
     this.forms = this.teams.map((t) => t.formation);
     this.cast(this.teams);
@@ -187,7 +201,7 @@ class Reel {
     // (2026-12-25: a scene is left with Enter or a press on the words 건너뛰기, not with any key or a press anywhere - who touched a key lost the replay: the owner's "리플레이 바로 넘어가는 문제")
     this.tap = (e) => { if (this.next && e && e.target && e.target.closest && e.target.closest('.sh-skip')) this.next(); };
     this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key !== 'Enter' || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; e.preventDefault(); this.next(); };
-    this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key);
+    if (!short) { this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key); }
   }
 
   /** Who is on the pitch. The numbers on the backs stay with the men, wherever a scene puts them. */
@@ -215,7 +229,7 @@ class Reel {
     const i = this.films.findIndex((f) => f === undefined);
     if (i < 0) return;
     const sc = this.list[i], side = sc.side === 'home' ? 0 : 1;
-    this.job = { i, find: search({ side, goal: sc.kind === 'goal', seed: 1 + (this.seed + i * 7717) % 9e8, forms: this.forms, inside: this.inside }) };
+    this.job = { i, find: search({ side, goal: sc.kind === 'goal', seed: 1 + (this.seed + i * 7717) % 9e8, forms: this.forms, inside: this.inside, calm: !!this.short }) };
   }
 
   /** A frame of the engine as a frame of this match: its score, its clock, its place in the time of the reel. */
@@ -250,6 +264,17 @@ class Reel {
     return !this.dead && !!this.films[0];
   }
 
+  /** Looks for the scenes of the next match behind the one that is seen (change() puts its team on). */
+  ahead(list, { seed = 1, inside = 3, away }) { this.inside = inside; this.forms = [this.forms[0], lineOf(away.players, away.formation).formation]; this.begin(list, seed); }
+  change(away, before = []) {
+    const line = lineOf(away.players, away.formation), id = KIT[away.lab] && away.lab !== 'DT' ? away.lab : 'KL';
+    this.kits = [this.kits[0], { id, shirt: away.color ? kitColor(away.color) : KITS[1].shirt }]; this.view.dress(this.kits);
+    if (this.show.el) this.show.el.style.setProperty('--sh-1', this.kits[1].shirt);
+    this.forms = [this.forms[0], line.formation]; this.teams = [this.teams[0], liveTeam({ name: away.name, ...line })]; this.names = [this.names[0], away.name]; this.nos = null; this.cast(this.teams);
+    this.score = [true, false].map((mine) => before.filter((g) => g.mine === mine).length);
+    this.goals = before.map((g) => { const side = g.mine ? 0 : 1, man = this.teams[side].players.find((p) => p.id === g.id) || null; return { side, slot: Math.max(0, this.teams[side].players.indexOf(man)), minute: g.minute, ...(man ? { man } : {}) }; });
+  }
+
   /** way = false: the teams do not walk out before the first scene (the film in the game's own opening, intro.js: it has no time for it). */
   async play(list, { goal = () => {}, seed = 1, way = true } = {}) {
     if (!this.inside) this.begin(list, seed);
@@ -262,6 +287,7 @@ class Reel {
       const film = this.films[i];
       // (the last goal and the first are shown twice, and all of them when there are three at most: the owner's "HYPERLAB 거의 안나오는 거 수정해", 2026-12-25 - his eyes are in the second showing)
       this.twice = i === last || i === list.findIndex((s) => s.kind === 'goal') || list.filter((s) => s.kind === 'goal').length < 4;
+      if (this.short) this.twice = false;
       if (film && i && list[i - 1].minute <= 45 && sc.minute > 45) await this.tells((f) => this.show.half(f));
       if (film) await this.scene(sc, film, side, pace, goal); else if (sc.kind === 'goal') { this.count(sc, side, 0); goal(sc.goal); }
       // (now and then the other side of a goal: not after the last scene, nor where the half-time picture comes)
@@ -302,7 +328,7 @@ class Reel {
     let asked = false;
     // (every other build-up, when there is time for it)
     let near = !this.reduced() && !this.inside && film.at - first > (NEAR.s * pace + NEAR.before) * TICK_HZ && this.turn++ % 2 === 0 ? {} : null;
-    const seen = () => { if (at) return; at = t; this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
+    const seen = () => { if (at) return; at = t; if (this.short) this.short.seen(film.kind); this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
     const wide = () => { this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true; };
     return this.run((now, dt) => {
       // (what is told of the chance: the scene stands still behind it)
@@ -314,11 +340,11 @@ class Reel {
       const cam = near && !at && t < NEAR.s * pace && !left ? this.close(f, near, dt) : null; if (!cam) near = null;
       this.put(f, sc, now, cam);
       this.look(at ? 5 : 2);
-      if (!cut && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
+      if (!cut && !this.short && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
       if (left) { this.show.stir(); seen(); this.show.cut(now); return wide(); }
       // (the scene runs on while the blade of the cut comes in)
-      if (!asked && film.kind !== 'goal' && t >= all - (this.reduced() ? 0 : GOAL_S.cut)) { asked = true; this.show.react(this.shown); }
-      return t < all || this.show.coming || this.show.telling ? false : wide();
+      if (!asked && !this.short && film.kind !== 'goal' && t >= all - (this.reduced() ? 0 : GOAL_S.cut)) { asked = true; this.show.react(this.shown); }
+      return t < all || this.short || this.show.coming || this.show.telling ? false : wide();
     });
   }
 

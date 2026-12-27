@@ -60,6 +60,7 @@ function moodOf(ev, f) {
  *   fit(k, dpr)                     the picture shows k pixels a metre from now on, dpr of them to a pixel of the screen
  *   busy                            it is still being painted, a little in every picture; the old size stands there meanwhile
  *                                   (the first time a plain ground, for a quarter of a second to one)
+ *   dress(inks)                     the teams wear other colours from now on
  *   cue(ev, frame, now)             something happened, at the moment it is drawn
  *   under(ctx, cam, frame, now)     paints what is behind the men       ctx takes metres of the pitch, cam = { x, y, w, h } is
  *   over(ctx, cam, frame, now)      ... and what is in front of them    the part that shows, now is in ms
@@ -107,6 +108,8 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       if (to.k === k && to.dots === dots && (still || jobs.length)) want = null; else if (still) want = to; else start(to);
     },
     get busy() { return jobs.length > 0 || !!want; },
+    /** Another opponent: the strokes of the shots and the paper take the new colours; the crowd keeps those it was painted in. */
+    dress(to) { fx.inks = to; },
     cue(ev, frame, now) {
       const at = { y: ev.y, z: ev.z, power: ev.power, t0: now }, h = hit[ev.x > FIELD.w / 2 ? 1 : 0], m = moodOf(ev, frame);
       if (ev.name === 'net') h.net = { ...at, ...netHit(ev, fly) };

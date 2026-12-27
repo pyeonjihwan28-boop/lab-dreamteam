@@ -1,7 +1,8 @@
 // day-story.js - what the matches of an 오늘의 드래프트 tell, in short words (day.js shows them). No DOM, no clock. Everything here is read from the matches
 // as they were played (day-rules.js meeting) and from what the two teams brought; nothing is made up for the show.
 
-import { ROUNDS, meeting } from './day-rules.js';
+import { ROUNDS, meet, meeting, squadOf } from './day-rules.js';
+import { hashStr } from './data.js';
 import { LINES, duel, whyLine } from './day-lines.js';
 
 const HALF = (of) => Math.ceil(of / 2);
@@ -70,6 +71,30 @@ export function matchOfDay(b, me, rows, lines) {
     if (g + h && v > top) { top = v; best = r; }
   }
   return best;
+}
+
+/** The matches seen right after the draft, in their order, at most three: one that was lost, one won or level, both against people, and the match of the day (`best`) at the end. When that one was lost, no other loss. */
+export function matchesToShow(b, me, rows, best) {
+  const res = (r) => { const [g, h] = meet(b, me.p, r.p); return Math.sign(g - h); }, people = rows.filter((r) => !r.me && r !== best && !r.lab && r.p !== me.p);
+  return [best && res(best) < 0 ? null : people.find((r) => res(r) < 0), people.find((r) => res(r) >= 0), best].filter(Boolean);
+}
+/**
+ * The one moment a match is shown by, and what it proves of the three lines: { kind ('goal' | 'save'), side ('home' = mine | 'away'), minute, shooter { id, name }, before (the goals that fell earlier),
+ * goals (all), line (the one of mine it is about, -1: none), word }. The goal that decided it; or, when `told` has one of that side already (its kinds are kept there from match to match), the wall that held
+ * in a match whose lines say so: a chance nobody wrote down, as the short films of the other matches have them. The score is never touched. The word speaks of a line only where that line was really won or lost.
+ */
+export function momentOf(b, me, r, told = []) {
+  const { score: [g, h], goals } = meeting(b, me.p, r.p), l = me.v && r.v ? duel(me.v, r.v) : [0, 0, 0], x = goals[keyGoal(goals, [g, h])], last = Math.max(0, ...goals.map((y) => y.minute));
+  const chance = (side, p, line, word) => { const c = squadOf(b, p).players.find((y) => y.pos === 'FW'); return { kind: 'save', side, minute: Math.min(30, last + 1 + (hashStr(`${me.p}${r.p}`) % 6)), shooter: { id: c.id, name: c.name }, before: goals, goals, line, word }; };
+  const held = l[2] > 0 && g >= h ? () => chance('away', r.p, 2, '수비가 막았어요!') : null, stopped = l[0] < 0 && g <= h ? () => chance('home', me.p, 0, '상대 수비에 막혔어요') : null, wall = held || stopped;
+  const goal = () => {
+    const line = x.mine ? (l[0] >= l[1] ? 0 : 1) : l[2] <= l[1] ? 2 : 1, sure = l[line] === (x.mine ? 1 : -1);
+    const word = sure ? (x.mine ? ['공격이 뚫었어요!', '중앙을 뚫었어요!'] : ['', '중앙이 밀렸어요', '수비가 뚫렸어요'])[line] : x.mine ? '골이에요!' : '골을 내줬어요';
+    return { kind: 'goal', side: x.mine ? 'home' : 'away', minute: x.minute, shooter: { id: x.id, name: x.name }, before: goals.slice(0, goals.indexOf(x)), goals, line: sure ? line : -1, word };
+  };
+  const side = x ? (x.mine ? 'home' : 'away') : '', out = !x ? (wall || (() => chance('away', r.p, -1, '막았어요!')))() : told.includes(side) && wall ? wall() : goal();
+  told.push(out.kind === 'goal' ? out.side : `wall ${out.side}`);
+  return out;
 }
 
 /* Under the three lines (day-lines.js; rows with `v`): why a match went as it did, and what to think of tomorrow. The duels below them are for the days before. */

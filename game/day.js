@@ -1,7 +1,7 @@
 // day.js - the screen of 오늘의 드래프트 (go('day')); the rules are day-rules.js, what is stored and shared day-data.js. Classes: td- (day.css).
 //
 // Three pictures: 'open' (the news of the last day, today's board, the days before), 'pick' (seven rounds: one press looks, a second one takes) and
-// 'table' (how my team did against everybody else's; right after the seventh card the results come in one by one, `T.show`). Other people's teams are drawn only for a day I have finished myself.
+// 'table' (how my team did against everybody else's; right after the seventh card the matches are shown in the whole window, `T.show`). Other people's teams are drawn only for a day I have finished myself.
 // It asks the shared store little: one count before the start, one list for the tables (app.profiles.dailyCount / dailyEntries), nothing while drafting.
 // Without a store, or without those two, everything still goes on against the four lab teams.
 
@@ -15,7 +15,7 @@ import { takeNewest } from './hub.js';
 import { awayDoor, awayHTML, awayRows, loadAway, playAway, sawRows } from './away.js';
 import * as R from './day-rules.js';
 import { LINES, FACES, duel, planWord, richLine, lineOf } from './day-lines.js';
-import { topHalf, linesOf, matchOfDay, duels, keyGoal, lesson, halves, sameCards, weakest, whyOf } from './day-story.js';
+import { topHalf, linesOf, matchOfDay, matchesToShow, momentOf, duels, lesson, halves, sameCards, tales, weakest, whyOf } from './day-story.js';
 import { createReel } from './view/reel.js';
 
 const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity };
@@ -305,137 +305,137 @@ async function finish(row) {
 
 /* ------------------------------------------------------------------ the results come in */
 
-// Right after the seventh card (never again, never with 움직임 줄이기): opponent after opponent, my row going up and down as it goes, and at the end the match
-// of the day: its deciding goal is played in the picture of the game's own matches (view/reel.js), the other goals are told. '바로 보기' ends it at once. The four lab teams
-// begin, so a slow store costs no wait.
-const SHOW = { start: 600, all: 2900, least: 90, most: 460, goal: 380, goals: 1900, inside: 3.1, joy: 1450, end: 800 };
-const pause = (ms) => new Promise((ok) => { T.show.ms = setTimeout(ok, ms); T.show.ok = ok; });
-function startShow() {
-  T.show = { met: new Set(), now: null, came: !T.app.profiles, ms: 0, ok: null };
-  runShow(T.show).catch((err) => { console.error('[day] show', err); endShow(T.show); });
+// Right after the seventh card (never again by itself, never with 움직임 줄이기). The match picture fills the window (view/reel.js, the picture of the game's own matches), the score stands once, over it;
+// below, or beside it where the window is wide: my three lines against theirs, one line of why, and the results of all. The results come in one after the other, then up to three matches are seen, a
+// moment each (day-story.js matchesToShow, momentOf): a lost one, one won or held, and the match of the day at the end. '바로 보기' stands in the same place all the time and ends it at once.
+// The four lab teams begin, so a slow store costs no wait. One picture serves the whole evening: painted once behind the results, then only the other team changes.
+const SHOW = { open: 400, least: 160, most: 420, all: 2000, late: 2600, runs: [2, 2.8], joy: [950, 1500], held: 950, more: [200, 600], why: [1000, 1000], blade: 260, seen: 7000, get: 1500 };
+const pause = (ms) => new Promise((ok) => { if (!T.show) { ok(); return; } T.show.ms = setTimeout(ok, ms); T.show.ok = ok; });
+/** only: the uids of the matches to be seen again out of the table ('장면 보기', '새 경기 보기'); none: the evening. */
+function startShow(only = null) {
+  T.show = { met: new Set(), only, now: null, rows: [], my: null, film: null, scenes: [], came: !!only || !T.app.profiles, ms: 0, ok: null };
+  const me = T.show; runShow(me).catch((err) => { console.error('[day] show', err); endShow(me); });
 }
 function endShow(me = T.show) {
   if (!me || T.show !== me) return;
   clearTimeout(me.ms); T.show = null; endFilm(me);
   if (T.wait) T.wait = 'long';      // the others are not there yet: the lab teams' table meanwhile
-  const el = T.root && T.root.isConnected && T.mode === 'table';
-  if (el) draw();
+  if (T.root && T.root.isConnected && T.mode === 'table') draw();
 }
+const scoreOf = (goals) => [true, false].map((mine) => goals.filter((g) => g.mine === mine).length);
 async function runShow(me) {
-  const on = () => T.show === me && T.root && T.root.isConnected && T.mode === 'table', b = R.dayBoard(T.d);
-  await pause(SHOW.start);
-  let told = null;
-  const ready = (r) => {
-    const { p } = rowOf(T.d), m = R.meeting(b, p, r.p), key = keyGoal(m.goals, m.score);
-    if (me.film && me.film.uid === r.uid) return me.film.one;
-    endFilm(me); me.film = { uid: r.uid, one: key < 0 ? null : filmOf(me, b, { p }, r, m.goals.slice(0, key + 1)) };
-    return me.film.one;
+  const on = () => T.show === me && T.root && T.root.isConnected && T.mode === 'table', b = R.dayBoard(T.d), t0 = performance.now();
+  const plan = () => {
+    const rows = tableOf(T.d), my = rows.find((r) => r.me); me.rows = rows.filter((r) => !r.me && (!me.only || me.only.includes(r.uid))); me.my = my;
+    return me.only ? me.rows : matchesToShow(b, my, rows, storyOf(T.d, rows).best);
   };
-  for (let n = 0; on(); n++) {
-    const rows = tableOf(T.d), my = rows.find((r) => r.me), { best } = storyOf(T.d, rows), worth = (r) => { const [g, h] = R.meet(b, my.p, r.p); return Math.sign(g - h); };
-    told = best;
-    // (everybody is there, so the match of the day is known: its picture is got ready behind the results)
-    if (me.came && best) ready(best);
-    // lost, drawn, won: so it ends on the way up; the match of the day is kept for the end
-    const next = rows.filter((r) => !r.me && r !== best && !me.met.has(r.uid)).sort((x, y) => worth(x) - worth(y) || (x.uid < y.uid ? -1 : 1))[0];
-    if (!next) { if (me.came || me.waited) break; me.waited = true; await pause(500); continue; }
-    me.met.add(next.uid); me.now = { r: next, score: R.meet(b, my.p, next.p), goal: '' };
-    sfx('tick'); showStep();
-    await pause(Math.max(SHOW.least, Math.min(SHOW.most, SHOW.all / Math.max(1, rows.length - 2))));
-  }
-  if (on() && told) {
-    const my = rowOf(T.d), m = R.meeting(b, my.p, told.p), score = [0, 0];
-    me.now = { r: told, score, goal: '오늘의 경기', live: true }; showStep(false);
-    const key = keyGoal(m.goals, m.score), one = ready(told), beat = Math.min(SHOW.goal, SHOW.goals / m.goals.length);
-    await pause(SHOW.goal + 250);
-    for (const [i, x] of m.goals.entries()) {
-      if (!on()) return;
-      let fell = false;
-      const falls = () => {
-        if (fell || !on()) return;
-        fell = true; score[x.mine ? 0 : 1] += 1;
-        me.now = { r: told, score, goal: `${x.minute}분 ${x.mine ? '' : '상대 '}${x.name}`, live: true, mine: x.mine };
-        sfx(x.mine ? 'place' : 'tick'); showStep(false);
-      };
-      if (i === key) await film(me, x, await one, falls);
-      falls();
-      if (!on()) return;
-      await pause(beat);
+  await pause(me.only ? 0 : SHOW.open);
+  let list = [], film = null, wait = 0;
+  const got = () => { if (!film) film = list.length ? filmOf(me, b, list) : Promise.resolve(null); return film; };
+  while (on()) {
+    list = plan();
+    if (me.came) got();      // (everybody is there, so the matches are known: the picture is got ready behind the results)
+    const rest = me.rows.filter((r) => !list.includes(r) && !me.met.has(r.uid)).sort((x, y) => Number(!x.lab) - Number(!y.lab));
+    if (rest.length) {
+      const r = rest[0]; me.met.add(r.uid); me.now = { r, score: R.meet(b, me.my.p, r.p) }; sfx('tick'); step(b);
+      await pause(Math.max(SHOW.least, Math.min(SHOW.most, SHOW.all / (rest.length + me.met.size - 1)))); continue;
     }
-    if (!on()) return;
-    me.met.add(told.uid); me.now = { ...me.now, live: false }; showStep();
-    await pause(SHOW.end);
+    if (me.came || wait >= SHOW.late) break;
+    step(b); await pause(100); wait += 100;
   }
-  if (T.show === me) { sfx('reveal'); endShow(me); }
+  if (!on()) return;
+  const all = me.only ? list : plan(); if (!film) list = all;
+  const reel = await Promise.race([got(), new Promise((ok) => { setTimeout(() => ok(null), Math.max(SHOW.get, 4000 - (performance.now() - t0))); })]), scenes = me.scenes;
+  for (const [i, f] of scenes.entries()) {
+    if (!on()) return;
+    const last = i === scenes.length - 1 ? 1 : 0, goal = f.m.kind === 'goal', home = f.m.side === 'home', score = scoreOf(f.m.before);
+    me.now = { r: f.r, score, minute: f.m.minute, line: f.m.line, ours: home, live: true, best: !!last && !me.only };
+    let come = () => {}; const there = new Promise((ok) => { come = ok; });
+    me.seen = (kind) => {
+      if (!on() || me.now.r !== f.r || me.now.word) return;
+      if (goal) { score[home ? 0 : 1] += 1; me.now.hit = true; sfx(home ? 'place' : 'tick'); }
+      me.now.word = f.m.word; me.now.good = home === goal; step(b); come(kind);
+    };
+    if (reel) {
+      if (i) reel.change(rivalOf(b, f.r), f.m.before);
+      me.film.box.classList.add('is-on'); me.run = reel.play([f.m]);
+      const n = scenes[i + 1]; if (n) reel.ahead([n.m], { seed: seedOf(b, me.my, n.r), inside: SHOW.runs[i + 1 === scenes.length - 1 ? 1 : 0], away: rivalOf(b, n.r) });
+    }
+    step(b);
+    await Promise.race([there, new Promise((ok) => { setTimeout(ok, reel ? SHOW.seen : 300); })]);
+    if (!on()) return;
+    me.seen(f.m.kind);        // (without a picture it is told all the same)
+    await pause(goal ? SHOW.joy[last] : SHOW.held);
+    // the goals that fell after this one
+    const more = goal ? f.m.goals.slice(f.m.before.length + 1) : [];
+    for (const x of more) { if (!on()) return; score[x.mine ? 0 : 1] += 1; me.now.minute = x.minute; sfx('tick'); step(b); await pause(Math.min(SHOW.more[0], SHOW.more[1] / more.length)); }
+    if (!on()) return;
+    me.met.add(f.r.uid); me.now = { ...me.now, live: false, end: true }; step(b); sfx(score[0] > score[1] ? 'reveal' : 'tick');
+    await pause(Math.max(400, SHOW.why[last] - (last ? 0 : Math.min(400, 100 * more.length))));
+    if (!last && reel && on()) { reel.show.cut(performance.now() + SHOW.blade); await pause(SHOW.blade); if (!on()) return; if (reel.next) reel.next(); await me.run; }
+  }
+  if (on()) endShow(me);
 }
-/**
- * The last of `goals`, the one that decided the match of the day, as the match engine plays it; only the goal: the attack is under way when the picture opens, no walk-in, no kick-off, no second showing.
- * Here it is made ready out of sight, in the size it will have. The scene for film(), or null where it cannot be drawn.
- */
-async function filmOf(me, b, my, r, goals) {
-  const x = goals[goals.length - 1], before = goals.slice(0, -1);
-  if (typeof document.createElement !== 'function') return null;
-  const team = (row, name) => ({ name, ...R.squadOf(b, row.p), lab: '' }), kit = R.kitLab(b, r), el = document.createElement('div');
-  el.className = 'td-film'; me.box = el;
+/** Of two seeds nobody hears: the same moment looks the same whenever it is shown. */
+const seedOf = (b, my, r) => hashStr(`${b.d}|${my.p}|${r.p}`);
+const rivalOf = (b, r) => { const kit = R.kitLab(b, r); return { name: r.name, ...R.squadOf(b, r.p), lab: kit, color: LAB[kit].color }; };
+/** The moments of the matches in `list` (me.scenes) and the picture they are played in, made ready under the pitch; null where nothing can be drawn. */
+async function filmOf(me, b, list) {
+  const told = []; me.scenes = list.slice().reverse().map((r) => ({ r, m: momentOf(b, me.my, r, told) })).reverse();     // (the match of the day chooses first)
+  const at = T.root.querySelector('#td-stage'), first = me.scenes[0];
+  if (typeof document.createElement !== 'function' || !at || typeof at.append !== 'function') return null;
+  const box = document.createElement('div'); box.className = 'td-film'; at.append(box); me.film = { box };
   try {
-    const top = T.root.scrollTop; showFilm(me); const wide = el.getBoundingClientRect().width; hideFilm(me, wide); T.root.scrollTop = top;
-    const reel = me.reel = createReel({ box: el, home: team(my, '나'), away: { ...team(r, r.name), lab: kit, color: LAB[kit].color }, venue: 'night', sfx, reduced: () => false });
-    if (!reel) return null;
-    // what stood before it: the picture's own board and its word for the goal (동점골, 결승골) go by that
-    reel.score = [true, false].map((mine) => before.filter((g) => g.mine === mine).length);
-    reel.goals = before.map((g) => { const side = g.mine ? 0 : 1, man = reel.teams[side].players.find((p) => p.id === g.id) || null; return { side, slot: Math.max(0, reel.teams[side].players.indexOf(man)), minute: g.minute, ...(man ? { man } : {}) }; });
-    const one = { kind: 'goal', side: x.mine ? 'home' : 'away', minute: x.minute, shooter: { id: x.id, name: x.name }, goal: 0 };
-    return await reel.warm([one], { seed: hashStr(`${b.d}|${my.p}|${r.p}`), inside: SHOW.inside }) ? one : null;
+    // (the crowd wears the colours of the last one, the match of the day)
+    const tall = at.clientWidth < 500 ? 66 : at.clientHeight < 420 ? 62 : 84;
+    const reel = me.film.reel = createReel({ box, home: { name: '나', ...R.squadOf(b, me.my.p), lab: '' }, away: rivalOf(b, list[list.length - 1]), venue: 'night', sfx, reduced: () => false, short: { man: tall, seen: (kind) => { if (me.seen) me.seen(kind); } } });
+    if (!reel) { box.remove(); return null; }
+    reel.change(rivalOf(b, first.r), first.m.before);
+    return await reel.warm([first.m], { seed: seedOf(b, me.my, first.r), inside: SHOW.runs[me.scenes.length === 1 ? 1 : 0] }) ? reel : null;
   } catch (err) { console.error('[day] film', err); return null; }
 }
-/** Shows it; falls() when the ball is in. */
-async function film(me, x, one, falls) {
-  if (T.show !== me) return;
-  try {
-    if (!one || !me.reel) return;
-    me.now = { ...me.now, goal: `${x.minute}분`, mine: false };
-    showFilm(me); showStep(false);
-    let seen = () => {}; const scored = new Promise((ok) => { seen = ok; });
-    await Promise.race([me.reel.play([one], { goal: () => { falls(); seen(); } }), scored, new Promise((ok) => { setTimeout(ok, 8000); })]);
-    if (T.show === me && me.reel) await pause(SHOW.joy);
-  } catch (err) { console.error('[day] film', err); } finally { endFilm(me); }
-}
-function showFilm(me) {
-  const res = T.root.querySelector('.td-res'), at = T.root.querySelector('.td-mine');
-  if (!res || !at || !me.box) return;
-  me.box.classList.remove('is-coming'); me.box.style.width = ''; me.shown = true;
-  res.classList.add('is-film'); if (me.box.parentNode !== at) at.prepend(me.box);
-}
-/** Out of sight, but `wide` px wide as in its place: what is painted there need not be painted again. */
-function hideFilm(me, wide) {
-  me.box.classList.add('is-coming'); me.box.style.width = `${wide}px`; me.shown = false;
-  me.box.closest('.td-res').classList.remove('is-film');
-}
 function endFilm(me) {
-  if (me.reel) { try { me.reel.destroy(); } catch { /* gone */ } }
-  if (me.box) { me.box.remove(); const res = T.root && T.root.querySelector('.td-res'); if (res) res.classList.remove('is-film'); }
-  me.reel = me.box = null;
+  const f = me.film; me.film = null; if (!f) return;
+  if (f.reel) { try { f.reel.destroy(); } catch { /* gone */ } }
+  f.box.remove();
 }
-function nowHTML() {
-  const n = T.show && T.show.now;
-  if (!n) return '<p class="td-word">경기 시작</p>';
-  const cls = n.score[0] > n.score[1] ? ' is-won' : n.score[0] < n.score[1] ? ' is-lost' : '';
-  return `<p class="td-score${cls}"><span>나</span><b class="num">${n.score[0]} : ${n.score[1]}</b><span>${esc(n.r.name)}</span></p><p class="td-sub${n.mine ? ' is-mine' : ''}">${esc(n.goal) || '&nbsp;'}</p>`;
+const kitDot = (c) => `<i class="tv-kit" style="background:${c}"></i>`;
+/** Who against whom, the score, the minute; at the end whose it was. */
+function boardHTML(b) {
+  const n = T.show.now;
+  if (!n) return `<p class="tv-lead">${T.show.only ? '경기 장면' : '내 팀, 경기 나가요'}</p>`;
+  const [g, h] = n.score, res = Math.sign(g - h), done = !n.live, word = n.end ? ['졌어요', '비겼어요', '이겼어요'][res + 1] : n.live ? `${n.minute}분` : ['패', '무', '승'][res + 1];
+  return `<p class="tv-score${done && res ? (res > 0 ? ' is-won' : ' is-lost') : ''}"><span class="tv-side${n.live && n.ours ? ' is-on' : ''}">${kitDot('#f7f7f2')}<b>나</b></span><b class="num${n.hit ? ' is-hit' : ''}">${g} : ${h}</b><span class="tv-side is-opp${n.live && !n.ours ? ' is-on' : ''}"><b>${esc(n.r.name)}</b>${kitDot(LAB[R.kitLab(b, n.r)].color)}</span></p>
+    <p class="tv-min">${n.best ? '<em>오늘의 경기</em> · ' : ''}${word}</p>`;
 }
-const metRows = () => { const rows = R.dayTable(R.dayBoard(T.d), peopleOf(T.rows, T.d, rowOf(T.d), T.me, L.profileName(T.app.save)), new Set([...T.show.met, T.me || 'me'])); return { rows, me: rows.find((r) => r.me) }; };
-/** One more result: the panel anew, and the rows slide to their new places. */
-function showStep(rows = true) {
-  const now = T.root.querySelector('#td-live'), list = T.root.querySelector('#td-rows');
-  if (now) now.innerHTML = nowHTML();
-  if (!rows || !list) return;
-  const at = new Map([...list.querySelectorAll('[data-uid]')].map((el) => [el.dataset.uid, el.getBoundingClientRect().top]));
-  const t = metRows(); list.innerHTML = listHTML(R.dayBoard(T.d), t.rows, t.me);
-  for (const el of list.querySelectorAll('[data-uid]')) {
-    if (typeof el.animate !== 'function') break;
-    const was = at.get(el.dataset.uid), dy = was === undefined ? 0 : was - el.getBoundingClientRect().top;
-    if (was === undefined) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
-    else if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'ease-out' });
-  }
+/** My lines against those that stand opposite, and what the moment says of them. */
+function whyHTML(b) {
+  const { now: n, my } = T.show;
+  if (!n || !my) return '';
+  const l = my.v ? `<dl class="tv-lines">${LINES.map((k, i) => { const x = my.v[i], y = n.r.v[FACES[i]]; return `<div class="${x > y ? 'is-up' : x < y ? 'is-down' : ''}${n.live && n.line === i ? ' is-now' : ''}"><dt>${k}</dt><dd class="num"><b>${x}</b><i style="--p:${Math.round((100 * x) / Math.max(1, x + y))}%"></i><span>${y}</span></dd></div>`; }).join('')}</dl>` : '';
+  const say = n.end ? esc(my.v ? whyOf(my, n.r, n.score) : tales(b, my, n.r)[0].text) : n.live ? (n.word ? `<b${n.good ? '' : ' class="is-bad"'}>${n.word}</b>` : `<span>${n.ours ? '내 공격' : '상대 공격'}</span>`) : '&nbsp;';
+  return `${l}<p class="tv-why">${say}</p>`;
+}
+/** Everybody's result in small, in rows of the same length. */
+function allHTML(b) {
+  const { rows, met, my, now, only } = T.show;
+  return only ? '' : rows.map((r) => { const s = met.has(r.uid) ? R.meet(b, my.p, r.p) : null; return `<li class="${s ? (s[0] > s[1] ? 'is-won' : s[0] < s[1] ? 'is-lost' : 'is-even') : ''}${now && now.r.uid === r.uid ? ' is-now' : ''}"><b class="num">${s ? `${s[0]}:${s[1]}` : '·'}</b><small>${esc(r.name)}</small></li>`; }).join('');
+}
+const allIn = (n) => Math.max(4, Math.ceil(n / Math.ceil(n / 7)));
+/** What stands around the picture, anew; the picture itself is left alone. */
+function step(b) {
+  const q = (s) => T.root.querySelector(s), set = (s, html) => { const el = q(s); if (el) el.innerHTML = html; return el; };
+  set('#tv-board', boardHTML(b)); set('#tv-why', whyHTML(b));
+  const all = set('#tv-all', allHTML(b)); if (all && all.style) all.style.setProperty('--n', allIn(T.show.rows.length || 4));
+}
+function tvHTML(b) {
+  const me = T.show, g = rowOf(T.d);
+  return `<h1 class="sr-only">오늘의 드래프트 경기</h1><div class="tv${me.only ? ' is-only' : ''}">
+    <div class="tv-board" id="tv-board">${boardHTML(b)}</div>
+    <div class="tv-stage" id="td-stage"><div class="tv-pitch">${pitchHTML(b.form, R.placed(b, g.p), { db: T.app.db, links: R.statsAt(b, g.p).links })}</div></div>
+    <div class="tv-why-box" id="tv-why">${whyHTML(b)}</div>
+    <ol class="tv-all" id="tv-all" aria-label="모든 결과">${allHTML(b)}</ol>
+    <button type="button" class="btn btn-ghost tv-skip" id="td-skip" data-act="skip">${me.only ? '표로' : '바로 보기'}</button></div>`;
 }
 
 /* ------------------------------------------------------------------ table */
@@ -475,20 +475,7 @@ function tableHTML() {
   const b = R.dayBoard(T.d), g = rowOf(T.d), st = status(), today = T.d === st.d;
   const head = headHTML(today ? '오늘의 드래프트' : T.d === st.d - 1 ? '어제의 드래프트' : `${R.dayText(T.d)} 드래프트`, 'DAILY DRAFT');
   if (!g || !R.reads(T.d, g.s)) return `${head}<p class="td-say">판이 바뀌어서 이 표는 볼 수 없어요</p><p><button type="button" class="btn btn-primary" data-act="open">오늘의 드래프트</button></p>`;
-  if (T.show) {
-    const t = metRows();
-    return `${head}
-    <div class="td-res is-show">
-      <section class="td-mine" aria-label="경기 결과">
-        <div class="td-live" id="td-live">${nowHTML()}</div>
-        <button type="button" class="btn btn-ghost btn-sm" id="td-skip" data-act="skip">바로 보기</button>
-      </section>
-      <section class="td-tb" aria-label="순위" aria-busy="true">
-        <p class="td-cols" aria-hidden="true"><span>팀</span><span>나와</span><span>골득실</span><span>승점</span></p>
-        <ol class="td-rows" id="td-rows">${listHTML(b, t.rows, t.me)}</ol>
-      </section>
-    </div>`;
-  }
+  if (T.show) return tvHTML(b);
   const rows = tableOf(T.d), me = rows.find((r) => r.me), final = nowMs() >= R.dayClose(T.d), blank = T.wait === true;
   const { lines, best } = storyOf(T.d, rows), shown = shownRows(rows, T.all), some = shown.up.length + shown.low.length < rows.length;
   const tail = T.wait ? (blank ? '' : '다른 팀을 불러와요') : !T.rows ? '지금은 연구실 팀과만 견줘요' : g.late ? '나중에 한 것은 나만 봐요' : final ? '최종 순위' : today ? '내일 0시에 최종 순위와 새 카드' : '곧 최종 순위';
@@ -536,6 +523,7 @@ function showTeam(uid) {
   // under the lines: mine and the one that stands against it, face to face, and what they say together
   const face = () => { const l = duel(me.v, r.v); return `<dl class="td-duel is-lines">${LINES.map((x, i) => `<div class="${l[i] > 0 ? 'is-won' : l[i] < 0 ? 'is-lost' : ''}"><dt>내 ${x}</dt><dd class="num${l[i] > 0 ? ' is-up' : ''}">${me.v[i]}</dd><dd class="num${l[i] < 0 ? ' is-up' : ''}">${r.v[FACES[i]]}</dd><dt>상대 ${LINES[FACES[i]]}</dt></div>`).join('')}</dl><p class="td-say">${esc(whyOf(me, r, m.score))}</p>`; };
   const door = r.lab || r.me ? null : awayDoor(T.app, r.uid);     // what is drawn here is his team of that day; the match is against his best seven, and the button says so
+  const film = !!m && !isStill() && me.p !== r.p;
   sfx('click');
   const answer = T.app.dialog({
     title: r.lab ? `${r.name} · 컴퓨터` : r.name,
@@ -546,11 +534,13 @@ function showTeam(uid) {
       <p class="td-sub">${[lately(r.uid, T.d), same ? `같은 카드 ${same}장` : '다른 카드 일곱 장', r.v ? planWord(r.v) : r.lab ? esc(r.way) : ''].filter(Boolean).join(' · ')}</p>`
     : r.v ? `<p class="td-sub">${LINES.map((x, i) => `${x} <b class="num">${r.v[i]}</b>`).join(' · ')} · 케미 <b class="num">${esc(r.stats.chem)}</b></p>` : `<p class="td-sub">공격 <b class="num">${Math.round(r.str.atk)}</b> · 수비 <b class="num">${Math.round(r.str.def)}</b> · 케미 <b class="num">${esc(r.stats.chem)}</b></p>`}
       <div class="td-team-pitch">${pitchHTML(b.form, r.ids, { db: T.app.db, links: r.stats.links })}</div>${door ? `<p class="td-sub">베스트 VII 경기력 나 <b class="num">${door.mine}</b> · 상대 <b class="num">${door.theirs}</b></p>` : ''}</div>`,
-    actions: door ? [{ label: '닫기', kind: 'ghost', value: true }, { label: '베스트 VII로 한 판', kind: 'primary', value: 'play' }] : [{ label: '닫기', kind: 'primary', value: true }],
+    actions: [{ label: '닫기', kind: door || film ? 'ghost' : 'primary', value: true }, ...(film ? [{ label: '장면 보기', kind: door ? 'ghost' : 'primary', value: 'scene' }] : []), ...(door ? [{ label: '베스트 VII로 한 판', kind: 'primary', value: 'play' }] : [])],
   });
-  if (door) Promise.resolve(answer).then((v) => { if (v === 'play') play(r.uid); });
+  Promise.resolve(answer).then((v) => { if (v === 'play') play(r.uid); else if (v === 'scene' && T.root && T.mode === 'table' && !T.show) again([r.uid]); });
 }
 
+/** One or two matches of the open table once more, a moment each; then the table again. */
+function again(uids) { startShow(uids); draw(); }
 const play = (uid, btn = null) => playAway(T.app, uid, { from: 'day', btn }).catch((err) => console.error('[day] away', err));
 
 /* ------------------------------------------------------------------ going about */
@@ -561,7 +551,6 @@ function draw(next = false) {
   T.root.dataset.td = T.mode;
   T.root.innerHTML = `<div class="wrap mt-wrap td td-${T.mode}${next && !isStill() ? ' is-next-round' : ''}">${T.mode === 'pick' ? pickHTML() : T.mode === 'table' ? tableHTML() : openHTML()}</div>`;
   T.root.scrollTop = was === T.mode ? top : 0;
-  if (T.show && T.show.box && T.show.shown) showFilm(T.show);
   const to = T.mode === 'pick' ? T.root.querySelector('#td-hand [data-k]:not(:disabled)') : had ? T.root : null;
   if (to) { try { to.focus({ preventScroll: true }); } catch { /* the page has it */ } }
   lookAway();

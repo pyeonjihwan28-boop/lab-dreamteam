@@ -10,6 +10,7 @@ const R = await import('../game/day-rules.js');
 const { buildDB } = await import('../game/data.js');
 const { headline, placeText, peopleOf, shownRows, dayView } = await import('../game/day.js');
 const S = await import('../game/day-story.js');
+const { duel } = await import('../game/day-lines.js');
 
 let n = 0, bad = 0;
 async function test(name, fn) { try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
@@ -159,26 +160,52 @@ await test('the lobby\'s button over a month: its words, and the dot only for a 
   assert.equal(say(30), task(30)); play(30); assert.equal(say(30, 23), '오늘의 드래프트 / 완료');
 });
 
-/** A root in which the running results can be looked at: the two parts they are drawn into, and rows that can be asked for. */
-function liveRoot() {
-  const root = fakeRoot(), rows = { innerHTML: '', querySelectorAll() { return [...this.innerHTML.matchAll(/data-uid="([^"]+)"/g)].map((m) => ({ dataset: { uid: m[1] }, getBoundingClientRect: () => ({ top: 0 }) })); } }, q = root.querySelector.bind(root);
-  root.querySelector = (s) => (s === '#td-rows' ? rows : q(s)); return Object.assign(root, { rows });
-}
-await test('after the seventh card the results come in one by one within eight seconds (the picture of the goal needs a canvas: not here), the match of the day goal by goal; then the whole table', async () => {
-  const root = liveRoot(), app = fakeApp({ people: () => Array.from({ length: 9 }, (_, i) => person(`p${i}`, `감독${i}`, [8], (c, z) => -Math.abs(c.ovr - z.fair) + ((i * 7 + c.ovr * 3) % 9))) }); app.fast = false; app.reducedMotion = false;
-  dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app);
-  const t0 = performance.now(), many = [], said = new Set();
-  assert.match(text(root), /경기 시작/); assert.match(text(root), /바로 보기/); assert.ok(!/함께한 팀 .*로비로/.test(text(root)));
-  while (/td-skip/.test(root.innerHTML) && performance.now() - t0 < 12000) { await wait(40); many.push((root.rows.innerHTML.match(/data-uid/g) || []).length); said.add(root.parts['#td-live'] ? root.parts['#td-live'].innerHTML.replace(/<[^>]*>/g, ' ') : ''); }
-  const took = performance.now() - t0; assert.ok(took > 4000 && took < 8500, `${Math.round(took)} ms`);
-  assert.ok(many.every((n, i) => !i || n >= many[i - 1]), 'teams only come'); assert.equal(Math.max(...many), 14);
-  assert.ok([...said].filter((x) => /\d+분 /.test(x)).length >= 2, 'goals are told'); assert.match(text(root), /14팀/); assert.match(text(root), /로비로/); dayView.leave();
+/** What stands around the picture of the matches, as words: the board, the reasons, the small results. */
+const around = (root) => ['#tv-board', '#tv-why', '#tv-all'].map((k) => (root.parts[k] ? root.parts[k].innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : ''));
+await test('after the seventh card the matches are shown (the picture needs a canvas: not here): every result once, up to three matches told with a reason, the match of the day last; then the whole table', async () => {
+  const root = fakeRoot(), app = fakeApp({ people: () => Array.from({ length: 9 }, (_, i) => person(`p${i}`, `감독${i}`, [8], (c, z) => -Math.abs(c.ovr - z.fair) + ((i * 7 + c.ovr * 3) % 9))) }); app.fast = false; app.reducedMotion = false;
+  dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); const p = draft(root, app);
+  const t0 = performance.now(), many = [], board = [], why = new Set();
+  assert.match(text(root), /내 팀, 경기 나가요/); assert.match(text(root), /바로 보기/); assert.ok(!/로비로/.test(text(root)));
+  while (/td-skip/.test(root.innerHTML) && performance.now() - t0 < 15000) { await wait(30); const [x, y, l] = around(root); if (x && board[board.length - 1] !== x) board.push(x); if (y) why.add(y); many.push((l.match(/\d:\d/g) || []).length); }
+  const took = performance.now() - t0; assert.ok(took > 4000 && took < 13500, `${Math.round(took)} ms`);
+  assert.ok(many.every((n, i) => !i || n >= many[i - 1]), 'results only come'); assert.equal(Math.max(...many), 13);
+  assert.ok(board.some((x) => /오늘의 경기 · \d+분/.test(x)), board.join(' | ')); assert.ok([...why].some((x) => /(뚫|밀렸|막|골)/.test(x)));
+  // the last word of the show is the match as the table has it
+  const b = R.dayBoard(D0 + 8), end = /^나 (\d) : (\d) (\S+) (?:오늘의 경기 · )?(이겼어요|비겼어요|졌어요)$/.exec(board[board.length - 1]); assert.ok(end, board[board.length - 1]);
+  const rows = R.dayTable(b, [{ uid: 'u-me', name: '나', me: true, p }, ...app.profiles ? (await app.profiles.dailyEntries(0)).rows.map((r) => ({ uid: r.uid, name: r.name, p: r.got[0].p })) : []]), foe = rows.find((r) => r.name === end[3]);
+  assert.deepEqual(R.meet(b, p, foe.p), [Number(end[1]), Number(end[2])]);
+  assert.match(text(root), /14팀/); assert.match(text(root), /로비로/); dayView.leave();
+});
+await test('a match again out of a team\'s window: that one alone, then the table as it was', async () => {
+  const root = fakeRoot(), app = fakeApp({ people: () => [person('a', '가온', [8], (c) => c.ovr)] }); dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app); await wait(20);
+  root.press({ act: 'team', uid: 'a' }); assert.ok(!app.dialogs[0].actions.some((x) => x.value === 'scene'), 'not where motion is reduced');
+  app.fast = false; app.reducedMotion = false; const save = JSON.stringify(app.save); app.dialog = (o) => { app.dialogs.push(o); return Promise.resolve('scene'); };
+  root.press({ act: 'team', uid: 'a' }); await wait(5); assert.ok(app.dialogs[1].actions.some((x) => x.value === 'scene')); assert.match(text(root), /표로/);
+  const t0 = performance.now(); while (/td-skip/.test(root.innerHTML) && performance.now() - t0 < 9000) await wait(30);
+  assert.ok(performance.now() - t0 < 6000); assert.match(text(root), /로비로/); assert.equal(JSON.stringify(app.save), save, 'looking changes nothing'); dayView.leave();
+});
+await test('which matches are shown and what is said of them: at most three, one loss at most, the day\'s match last; a line is named only where it was really won or lost', () => {
+  const kinds = {}; let days = 0;
+  for (let q = 1; q < 60; q++) for (const N of [0, 1, 3, 8]) {
+    const d = R.LINES_FROM + q, b = R.dayBoard(d), rows = R.dayTable(b, Array.from({ length: N + 1 }, (_, i) => ({ uid: `p${i}`, name: `감독${i}`, me: !i, p: teamOf(d, (c, z) => -Math.abs(c.ovr - z.fair) + ((i * 7 + q + c.ovr * (3 + (i % 4)) + z.mates) % 11)) }))), me = rows.find((r) => r.me);
+    const best = S.matchOfDay(b, me, rows, S.linesOf(b, me, rows)), list = S.matchesToShow(b, me, rows, best), res = (r) => { const [g, h] = R.meet(b, me.p, r.p); return Math.sign(g - h); };
+    assert.ok(list.length <= 3 && new Set(list).size === list.length); if (best) assert.equal(list[list.length - 1], best); assert.ok(list.filter((r) => res(r) < 0).length <= 1); for (const r of list) assert.ok(r === best || !r.lab); days += 1;
+    const told = []; for (const r of list.slice().reverse()) {
+      const x = S.momentOf(b, me, r, told), m = R.meeting(b, me.p, r.p), l = duel(me.v, r.v); kinds[`${x.kind} ${x.side}`] = (kinds[`${x.kind} ${x.side}`] || 0) + 1;
+      if (x.kind === 'goal') { const g = m.goals[x.before.length]; assert.deepEqual([g.id, g.minute, g.mine], [x.shooter.id, x.minute, x.side === 'home']); } else assert.deepEqual(x.before, m.goals, 'a chance changes no score');
+      assert.ok(x.minute >= 1 && x.minute <= 30 && x.shooter.name);
+      if (/공격이 뚫었|수비가 막았|중앙을 뚫었/.test(x.word)) assert.equal(l[x.line], 1, x.word); else if (/뚫렸|밀렸|상대 수비에/.test(x.word)) assert.equal(l[x.line], -1, x.word); else assert.equal(x.line, -1, x.word);
+      assert.equal({ 공: 0, 중: 1, 수: 2 }[x.word[0]] ?? x.line, x.line, x.word);
+    }
+  }
+  assert.ok(kinds['goal home'] && kinds['goal away'] && kinds['save away'], JSON.stringify(kinds));
 });
 await test('the results: 바로 보기 ends them, leaving stops them, a silent store costs no wait', async () => {
-  const root = liveRoot(), app = fakeApp({ people: () => [person('a', '가온', [8])] }); app.fast = false; app.reducedMotion = false;
+  const root = fakeRoot(), app = fakeApp({ people: () => [person('a', '가온', [8])] }); app.fast = false; app.reducedMotion = false;
   dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app); await wait(60);
   root.press({ act: 'skip' }); assert.match(text(root), /로비로/); assert.match(text(root), /6팀/); assert.ok(!/td-skip/.test(root.innerHTML)); dayView.leave();
-  const r2 = liveRoot(), a2 = fakeApp({ people: () => [] }); a2.fast = false; a2.reducedMotion = false; a2.profiles.dailyEntries = () => new Promise(() => {});
+  const r2 = fakeRoot(), a2 = fakeApp({ people: () => [] }); a2.fast = false; a2.reducedMotion = false; a2.profiles.dailyEntries = () => new Promise(() => {});
   dayView.render(r2, {}, a2); r2.press({ act: 'start', d: String(D0 + 8) }); draft(r2, a2); await wait(60); r2.press({ act: 'skip' });
   assert.match(text(r2), /5팀/); assert.match(text(r2), /다른 팀을 불러와요/); assert.ok(!/td-blank/.test(r2.innerHTML)); dayView.leave(); const last = r2.innerHTML; await wait(1700); assert.equal(r2.innerHTML, last, 'nothing is drawn after leaving');
 });

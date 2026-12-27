@@ -49,6 +49,16 @@ test('a chance that is no goal stays none as long as it is seen: no rebound goes
   for (const [side, seed] of [[0, 3], [1, 40], [0, 900], [1, 7000], [0, 123456], [1, 5e7]]) { const { film } = find({ side, goal: false, seed }), A = again(film); while (A.st.tick < film.at + 1.15 * TICK_HZ) { go(A); assert.equal(A.st.phase, 'play', `side ${side} seed ${seed}`); } }
 });
 
+test('calm (오늘의 드래프트): after 막았어요 the attackers do not have the ball near the goal again while it is seen; without it the same scenes as ever', () => {
+  let same = 0;
+  for (const [side, seed] of [[0, 3], [1, 40], [0, 900], [1, 7000], [0, 123456], [1, 5e7], [0, 77], [1, 4242]]) {
+    const { film } = find({ side, goal: false, seed, inside: 2, calm: true }), A = again(film); while (A.st.tick < film.at) go(A);
+    while (A.st.tick < film.at + 2.4 * TICK_HZ) { go(A); assert.equal(A.st.phase, 'play'); const b = A.st.ball; assert.ok(!(b.owner >= 0 && Math.floor(b.owner / N) === side && Math.hypot((side ? 0 : 157.5) - b.x, 51 - b.y) < 30), `side ${side} seed ${seed}`); }
+    if (JSON.stringify(find({ side, goal: true, seed, calm: true }).film) === JSON.stringify(find({ side, goal: true, seed }).film)) same += 1;
+  }
+  assert.equal(same, 8, 'a goal is looked for as before');
+});
+
 test('seven men stand where their positions say, whoever they are', () => {
   for (const f of Object.values(FORMATIONS)) {
     const men = f.slots.map((s, i) => ({ name: `m${i}`, pos: s.pos })), l = lineOf(men.slice().reverse(), 'strange');

@@ -88,7 +88,7 @@ export function goalHands(goals, over = false) {
 }
 /** While he celebrates the picture is this near: so many metres round him alone, or round him and his mates; up = how far above his feet its middle is; push = nearer by this part a second; s = how heavy the camera is. */
 // (2026-12-26, the owner's "세레머니할떄 몸 클로즈업해서 하게": nearer still - his body fills most of the picture - and the camera is there sooner. Before: solo 14.5 x 11.5, team 19 x 13.5, s 0.34)
-export const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 10.4, h: 8.7, up: 3.1 }), team: Object.freeze({ w: 13.6, h: 10.2, up: 3 }), push: 0.03, s: 0.2 });
+export const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 10.4, h: 8.7, up: 3.1 }), team: Object.freeze({ w: 13.6, h: 10.2, up: 3 }), whole: Object.freeze({ w: 15, h: 12, up: 3 }), push: 0.03, s: 0.2 });
 /** The way from there to his face takes so long (s) before he has turned to us ... */
 export const PUSH_IN_S = 0.62;
 /** HYPERLAB before a goal: it begins `lead` s before he gets the ball, at most `most` s before his strike; from `strike` s before the strike on it runs at `slow` of life. */
@@ -150,12 +150,13 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
  *                            man. It draws by itself; done() is called when it is over, at once where nothing can be shown.
  *                            A key or a touch cuts it short
  *   destroy()                takes away what it put on the stage
+ * whole: after a goal the picture stays with the scorer from head to foot, whoever's goal it is, and does not go on to his face (a short scene, reel.js)
  */
 export function createShow(o) { return new Show(o); }
 
 class Show {
-  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, begins = null, faces = STORY_FACES } = {}) {
-    this.faces = !!faces;
+  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, begins = null, faces = STORY_FACES, whole = false } = {}) {
+    this.faces = !!faces; this.whole = whole;
     Object.assign(this, { self, hold, free, left, stands, ask, begins });
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
@@ -528,7 +529,7 @@ class Show {
     if (!g.own && g.who >= 0) f = { ...f, reaction: g.gesture, turn: t - turned };
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
-    if (!g.own && g.who >= 0 && t >= from) {
+    if (!g.own && g.who >= 0 && t >= from && !this.whole) {
       const V = this.view, { mood, gesture } = g, has = V.pictured && V.pictured(g.who, mood);
       const end = g.again ? GOAL_S.joy : STOPS.goal, s = V.size();
       const { x, y, h = 1.45 } = V.goalFrame ? V.goalFrame(g.who) : V.headOf(g.who);
@@ -559,10 +560,10 @@ class Show {
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
     const plan = this.view.actors?.party?.plan;
-    if (!against && plan) {
+    if ((!against || this.whole) && plan) {
       const size = this.view.size(), team = plan.c.cast.length || plan.crowd;
       // (near him while he celebrates: the owner's "세레머니할떄도 카메라 클로즈업", 2026-12-25. Room for a leap and for the mates who come to him, and it goes on nearer all the time)
-      const K = team ? CELE_CAM.team : CELE_CAM.solo, zoom = Math.max(K.w / size.w, K.h / size.h) * (1 - CELE_CAM.push * Math.min(t, 3));
+      const K = this.whole ? CELE_CAM.whole : team ? CELE_CAM.team : CELE_CAM.solo, zoom = Math.max(K.w / size.w, K.h / size.h) * (1 - CELE_CAM.push * Math.min(t, 3));
       return { ...f, cam: eye.go({ x: m.x, y: m.y - K.up, zoom: Math.min(close, zoom) }, dt, CELE_CAM.s) };
     }
     return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
