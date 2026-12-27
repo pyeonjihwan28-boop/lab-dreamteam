@@ -274,7 +274,7 @@ const FLOURISH = { star: '스타!', leg: '레전드!' };
  * there the "×N" sticker (its copies after this pack) once it is face up. open = the id of a card that had its entrance just now
  * (walkout.js): it lies face up from the start, and nothing is celebrated a second time.
  */
-function revealDialog(app, { title, en, items, summary, actions, open = null }) {
+function revealDialog(app, { title, en, items, summary, actions, open = null, tickets = null }) {
   const db = app.db;
   const fast = isFast(app);
   const cards = items.map((it) => db.byId[it.id]).filter(Boolean);
@@ -298,7 +298,7 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
         <p class="mt-reveal-note ${it.isNew ? 'is-new' : 'is-dup'}">${esc(it.note)}</p>
       </div>`;
   }).join('')}</div>
-    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>`;
+    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>${tickets ? `<p class="mt-reveal-sum tk-row is-mid">${gotTicketsHTML(tickets, 132)}</p>` : ''}`;
 
   const slots = [...node.querySelectorAll('.mt-reveal-slot')];
   const flipOf = (slot) => slot.querySelector('.flip') || slot.firstElementChild;
@@ -379,7 +379,8 @@ function packReveal(app, res, itemId) {
       const base = p.isNew ? '새 카드' : `한 장 더 · ×${fmt(copies)}`;
       return { id: p.id, isNew: !!p.isNew, copies, note: p.stars ? `★${p.stars} 강화 카드 · ${base}` : base };
     }),
-    summary: res.tickets ? `${summary} · ${TK.words(res.tickets)}` : summary,
+    summary,
+    tickets: res.tickets,
     actions,
     open: came,
   });

@@ -229,7 +229,7 @@ test('newSave is the SPEC starting save', () => {
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list
     goals: { lab: {}, fm: {}, gr: {}, cup: {}, hand: { w: {}, last: '', done: 0 }, week: null }, // 감독 수첩, 이번 주 도전 (2026-12-23; tests/goals.test.js)
     day: { v: 1, run: null, got: [], n: 0, top: 0, seen: 0, met: 0 }, // 오늘의 드래프트 (2026-12-26; tests/day-rules.test.js)
-    tk: { e: 70, n: 4, h: 2, d: 8, day: TICKET_DAY, o: 1, a: 0, m: 0, w: 0 }, // 티켓 (2026-12-27; tests/tickets.test.js), the last key
+    tk: { e: 70, n: 4, h: 2, d: 8, day: TICKET_DAY, o: 1, a: 0, m: 0, w: 0, c: 0, b: 0 }, // 티켓 (2026-12-27; tests/tickets.test.js), the last key
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
     'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals', 'day', 'tk'], 'key order (byte-identical round trips)');

@@ -1303,18 +1303,20 @@ export function cupRun(save) {
   };
 }
 
+/** The date the runs of a cup count on: the server's as soon as it has said it, so the clock of the device brings no fresh cup. */
+const cupDate = (now) => L.todayKey(TK.trueTime() || now);
 /** Today's runs at one cup: { runs, up } (up = how much stronger the opponents of the next run are, league-data.js CUP_DAY_STEP). */
 export function cupDay(save, cupId, now) {
   let runs = 0;
   try {
-    const n = dayOf(isObj(save) && isObj(save.league) ? save.league.cd : null, L.todayKey(now));
+    const n = dayOf(isObj(save) && isObj(save.league) ? save.league.cd : null, cupDate(now));
     runs = isObj(n) ? Math.max(0, Math.trunc(Number(n[cupId])) || 0) : 0;
   } catch { runs = 0; }
   return { runs, up: runs * CUP_DAY_STEP };
 }
 function countCup(g, cupId, now) {
   if (!CUP_DAY_STEP) return;
-  g.cd = turnDay(g.cd, L.todayKey(now), {});
+  g.cd = turnDay(g.cd, cupDate(now), {});
   if (!isObj(g.cd.n)) g.cd.n = {};
   g.cd.n[cupId] = (Math.trunc(Number(g.cd.n[cupId])) || 0) + 1;
 }
@@ -1481,7 +1483,7 @@ function settleCup(save, c, now) {
   }
   const champion = won && k === CUP_ROUNDS.length - 1;
   const done = !won || champion;
-  if (champion) { g.stat.cw += 1; tickets = TK.sum(tickets, TK.give(save, TK.T.cup[def.id])); }
+  if (champion) { g.stat.cw += 1; tickets = TK.sum(tickets, TK.claimed(save, TK.T.cup[def.id], def.id, now)); }
   if (prize && prize.tickets) tickets = TK.sum(tickets, prize.tickets);
   if (done) {
     g.cups[def.id] = offerNo(g, def.id) + 1; // new prizes next time
@@ -2548,7 +2550,7 @@ export function startDraftCup(save, rng = Math.random) {
   const labs = Object.keys(LAB).filter((c) => c !== fav).slice(0, 3), r = mulberry32(newSeed(rng));
   for (let i = labs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [labs[i], labs[j]] = [labs[j], labs[i]]; }
   const power = teamPower(save, t.formation, t.ids).power;
-  g.dc = { ...lcNew({ labs, power, seed: Math.floor(r() * 4294967296) >>> 0, unit: Math.round(lcStadium(power).fee * DRAFTCUP.unit) }), fav, team: { formation: t.formation, ids: t.ids }, at: 0, enh: {}, spent: 0 };
+  g.dc = { ...lcNew({ labs, power, seed: Math.floor(r() * 4294967296) >>> 0, unit: Math.round(lcStadium(power).fee * DRAFTCUP.unit) }), fav, team: { formation: t.formation, ids: t.ids }, at: 0, enh: {}, spent: 0, ...(save.lastResult.cup === true ? { f: 3 } : {}) };   // f: no free drafts behind the team of a free one (tickets.js)
   return { ok: true };
 }
 /** The run is given up: what it paid stays. */

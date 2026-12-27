@@ -876,6 +876,7 @@
 }
 .dr-hero-band span { white-space: nowrap; }
 .dr-hero-band span + span::before { content: '/'; margin: 0 9px; opacity: .65; }
+.dr-hero-tk { display: flex; flex-wrap: wrap; gap: 4px 12px; width: fit-content; margin-top: 8px; padding: 5px 12px 5px 6px; border-radius: 10px; background: var(--dr-black); }
 .dr-hero-r { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .dr-hero-k { font: 900 calc(15px * var(--fz))/1.1 var(--dr-fb); }
 .dr-rating {

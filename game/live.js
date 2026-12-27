@@ -38,7 +38,7 @@ import { bestPlayer, ratingsOf } from './live-stats.js';
 import { FORMATIONS, LAB } from './data.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
 import { feltOf, padMenus, rumble } from './live-pad.js';
-import { PLANS, isLevel, planSay } from './live-tactics.js';
+import { LEVELS, PLANS, isLevel, planSay } from './live-tactics.js';
 import { Film, GuestFilm } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
 import { cpuFaces } from './faces.js';
@@ -935,7 +935,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.hand ? esc(`${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''}`) : this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.hand ? esc(`${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''}${this.hand.first ? '' : levelWord(this.hand.level)}`) : this.practice ? `<span class="lv-wide">컴퓨터와 </span>${esc(`연습${levelWord(L.settingLevel(this.app.save))}`)}` : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
         <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
@@ -1618,6 +1618,9 @@ class LiveScreen {
 }
 
 let screen = null;
+
+/** " · 어려움" behind the name of a match against the computer, '' for one without a 난이도. */
+function levelWord(id) { const l = LEVELS.find((x) => x.id === id); return l ? ` · ${l.name}` : ''; }
 
 export const liveView = {
   id: 'live',

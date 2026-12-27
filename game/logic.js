@@ -1856,8 +1856,8 @@ export function spin(save, opts = {}, rng = Math.random) {
   const roll = doSpin(save, mom ? 'mom' : cur.charm ? 'charm' : 'normal', rng);
   if (!roll) return null;
   // a draft costs one 드래프트 티켓 at its first spin, once: before it nobody has seen a card and leaving costs nothing
-  if (first && !free) TK.pay(save, 'd');
-  if (free === 'cup') { save.league.dc.f = (Math.trunc(Number(save.league.dc.f)) || 0) + 1; cur.cup = true; }
+  if (first) TK.begin(save, free);
+  if (free === 'cup') cur.cup = true;
   const paid = price.cost;
   save.coins -= paid;
   bump(save, 'spinCoins', paid); // playtest data
@@ -2069,6 +2069,7 @@ export function finishDraft(save, now, rng = Math.random) {
   if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
   if (typeof cur.fav === 'string' && LAB[cur.fav]) result.fav = cur.fav;   // the 선호 연구실 of the draft (league.js startDraftCup)
+  if (cur.cup === true) result.cup = true;   // (a new 드래프트 대회 with this team has no free drafts: league.js startDraftCup)
   const tickets = cur.cup === true ? null : TK.drafted(save, rng);   // (the further drafts of a 드래프트 대회 cost none and bring none)
   if (tickets) result.tickets = tickets;
   save.lastResult = result;
@@ -3617,6 +3618,7 @@ function migrateResult(lr) {
   { let fav = null; try { fav = get(lr, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) out.fav = fav; }
   const tk = get(lr, 'tickets'), had = isObj(tk) ? TK.sum(Object.fromEntries(TK.KINDS.map((k) => [k, int(get(tk, k), 0, 0, 99)])), null) : null;
   if (had) out.tickets = had; // what the draft brought (tickets.js)
+  if (get(lr, 'cup') === true) out.cup = true;
   return out;
 }
 

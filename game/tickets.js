@@ -2,7 +2,7 @@
 // "팩이나 드래프트 보상등등 보상을 받을수잇는 곳에서 티켓이 나오게", "드래프트 티켓도 만들어", "근데 24시간 계속 끊어지지 않고 할수있게").
 // Rules only: no DOM, no import (logic.js and league.js use it). ALL NUMBERS STAND IN THE TABLE `T`: change one there and nothing else.
 //
-// save.tk = { e, n, h, d (how many of each), day (number of the last day whose tickets were given), o, a, m, w } - see below at `daily`.
+// save.tk = { e, n, h, d (how many of each), day (number of the last day whose tickets were given), o, a, m, w, c } - see below at `daily` -, b (drafts begun without a ticket, `freeDraft`).
 //
 // - A match of the 베스트 VII at a stadium or a special costs one ticket of its 난이도; a 연구실 대회 one 쉬움 as it begins. Nothing else that is played costs one.
 // - A draft costs one 드래프트 티켓 at its first spin (logic.js spin), once, however long it goes on.
@@ -14,7 +14,7 @@ export const T = {
   start: { e: 70, n: 4, h: 2, d: 8 },            // a new player (the first day's among them)
   old: { e: 100, n: 7, h: 3, d: 23 },            // a save from before the tickets, once (today's among them)
   day: { e: 50, n: 2, h: 1, d: 3 }, back: 3,     // every day by itself; after a pause at most so many days together
-  free: 3,                                       // the first drafts need no ticket
+  free: 3, tries: 6,                             // the first drafts need no ticket: until three are finished, six begun at most (the others are for mistakes)
   match: { d: 1 }, draft: { e: 10 }, low: { e: 30, d: 3 },   // while there are fewer than `low`: every match one 드래프트, every finished draft some 쉬움
   again: { e: 2 },                               // a draft given up and no 쉬움 and no 드래프트 left
   find: [['n', 1, 0.15], ['h', 1, 0.04]],        // on top of a finished draft, by chance (kind, how many, chance)
@@ -26,7 +26,7 @@ export const T = {
   shop: [['d', 1, 0.03]],
   attend: { 2: { n: 1 }, 4: { d: 2 }, 6: { n: 2 }, 7: { h: 2 } },   // 출석: the places of its row that have some
   mission: { n: 1 }, week: { h: 3 },                                // 오늘의 미션 (each), 이번 주 도전
-  cup: { t1: { e: 3 }, t2: { n: 1 }, t3: { n: 2 }, t4: { h: 1 }, t5: { h: 2 }, t6: { h: 3 } },   // the winner of a tournament
+  cup: { t1: { e: 3 }, t2: { n: 1 }, t3: { n: 2 }, t4: { h: 1 }, t5: { h: 2 }, t6: { h: 3 } },   // the winner of a tournament, each once a day
 };
 
 export const KINDS = ['e', 'n', 'h', 'd'];
@@ -38,8 +38,13 @@ export const kindOf = (level) => KINDS[level] || 'e';
 const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 const whole = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 // the rule tests on the first tables (league-data.js LEGACY) play without tickets
+const CUPS = Object.keys(T.cup);   // their places are the bits of tk.c
 const OFF = (() => { try { return globalThis.__LAB_LEAGUE_LEGACY__ === true; } catch { return false; } })();
 export const ON = !OFF;
+
+/** Where 보통 and 어려움 come from, in one line for somebody who has none. */
+const ELSE = { n: '미션, 출석, 승리 팩', h: '이번 주 도전, 토너먼트 우승' };
+export const sources = (k) => `매일 ${T.day[k]}장, ${ELSE[k]}`;
 
 /** How many of a kind there are. */
 export const count = (save, k) => (isObj(save) && isObj(save.tk) ? whole(save.tk[k], 0, MAX, 0) : 0);
@@ -70,14 +75,17 @@ export function dayNo(now) {
   const d = now instanceof Date ? now : new Date(now === undefined ? Date.now() : now);
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
 }
-const trueDay = () => (truth ? dayNo(new Date(truth.ms + watch() - truth.at)) : null);
+/** The server's time as a Date, null as long as it has said none. */
+export const trueTime = () => (truth ? new Date(truth.ms + watch() - truth.at) : null);
+const trueDay = () => (truth ? dayNo(trueTime()) : null);
 const weekNo = (day) => Math.floor((day + 3) / 7);   // Monday to Sunday
 
 /** The tickets of a save that has none yet: `from` = T.start or T.old. */
-export function fresh(from, now) { return { e: from.e, n: from.n, h: from.h, d: from.d, day: dayNo(now), o: 1, a: 0, m: 0, w: 0 }; }
+export function fresh(from, now) { return { e: from.e, n: from.n, h: from.h, d: from.d, day: dayNo(now), o: 1, a: 0, m: 0, w: 0, c: 0, b: 0 }; }
 
-/** A save from before the tickets that has just got its first ones. */
-export const isFirst = (save) => !OFF && isObj(save) && isObj(save.tk) && save.tk.o === 1 && !save.tk.w && KINDS.every((k) => save.tk[k] === T.old[k]);
+/** A save from before the tickets that has just got its first ones (readTickets, on this page: opened again they are its own). */
+const madeOld = new WeakSet();
+export const isFirst = (save) => !OFF && isObj(save) && madeOld.has(save.tk) && save.tk.o === 1 && !save.tk.w && KINDS.every((k) => save.tk[k] === T.old[k]);
 
 /** Puts tickets into the save; what was given, or null. */
 export function give(save, what) {
@@ -88,6 +96,7 @@ export function give(save, what) {
   return Object.keys(got).length ? got : null;
 }
 
+const turn = (tk, day) => { tk.a = 0; tk.m = 0; tk.c = 0; tk.day = day; };
 /** The tickets of the day, when there are any to give: { e, n, h, d } or null. Asked when the game opens, when the server answers and before a claim. */
 export function daily(save, now) {
   if (OFF || !isObj(save) || !isObj(save.tk)) return null;
@@ -95,17 +104,21 @@ export function daily(save, now) {
   let days = 0;
   if (real !== null) {
     if (tk.day > real + 1) { tk.day = real + 1; tk.o = 1; }   // the clock was ahead
-    if (real > tk.day) { days = Math.min(T.back, real - tk.day); tk.a = 0; tk.m = 0; tk.day = real; tk.o = 0; } else if (tk.o && real === tk.day) { days = tk.o - 1; tk.o = 0; }
-  } else if (!tk.o && dev > tk.day) { days = 1; tk.o = Math.min(T.back, dev - tk.day); tk.a = 0; tk.m = 0; tk.day = dev; }
+    if (real > tk.day) { days = Math.min(T.back, real - tk.day); turn(tk, real); tk.o = 0; } else if (tk.o && real === tk.day) { days = tk.o - 1; tk.o = 0; }
+  } else if (!tk.o && dev > tk.day) { days = 1; tk.o = Math.min(T.back, dev - tk.day); turn(tk, dev); }
   if (!days) { keep(save); return null; }
   return give(save, Object.fromEntries(KINDS.map((k) => [k, T.day[k] * days])));
 }
 
-/** The tickets of a claim that comes once a day (출석 'a', the three 미션 'm') or once a week ('w'): only on the day that was given, whatever the clock says. */
+/**
+ * The tickets of a claim that comes once a day (출석 'a', the three 미션 'm') or once a week ('w'): only on the day that was given, whatever the clock says.
+ * A won tournament ('t1' ..) counts for that day too, each of them once: a cup is easy again on every new date of the clock.
+ */
 export function claimed(save, what, kind, now) {
   if (OFF || !what || !isObj(save) || !isObj(save.tk)) return null;
   daily(save, now);
-  const tk = save.tk, wk = weekNo(tk.day);
+  const tk = save.tk, wk = weekNo(tk.day), cup = CUPS.indexOf(kind);
+  if (cup >= 0) { if (tk.c & (1 << cup)) return null; tk.c |= 1 << cup; return give(save, what); }
   if (dayNo(now) !== tk.day || (kind === 'w' ? wk <= tk.w : tk[kind] >= (kind === 'm' ? 3 : 1))) return null;
   if (kind === 'w') tk.w = wk; else tk[kind] += 1;
   return give(save, what);
@@ -133,9 +146,17 @@ export function pay(save, k) { if (!OFF && isObj(save.tk)) { save.tk[k] = Math.m
 /** Why the next draft needs no ticket: 'first' (the first ones, or no 베스트 VII: nothing else could be played), 'cup' (the next team of a 드래프트 대회), '' = it needs one. */
 export function freeDraft(save) {
   if (OFF) return 'first';
-  if (!isObj(save) || !save.bestXI || whole(isObj(save.stats) ? save.stats.drafts : 0, 0, 1e9, 0) < T.free) return 'first';
+  if (!isObj(save)) return 'first';
+  // (without a 베스트 VII and a ticket nothing at all could be played)
+  const tried = isObj(save.tk) ? whole(save.tk.b, 0, T.tries, T.tries) : 0, none = !save.bestXI;
+  if ((none || whole(isObj(save.stats) ? save.stats.drafts : 0, 0, 1e9, 0) < T.free) && tried < T.tries || none && !count(save, 'd')) return 'first';
   const dc = isObj(save.league) && isObj(save.league.dc) ? save.league.dc : null, n = dc && !dc.out && Array.isArray(dc.my) ? dc.my.length : 0;
   return n > 0 && n < 3 && whole(dc.f, 0, 3, 0) < n ? 'cup' : '';   // (one for each 예선 that was played: giving one up brings no other)
+}
+/** A draft begins (its first spin): its ticket goes, or it is counted as a free one. `free` = freeDraft before it. */
+export function begin(save, free) {
+  if (OFF || !isObj(save.tk)) return;
+  if (free === 'first') { save.tk.b = Math.min(T.tries, whole(save.tk.b, 0, T.tries, T.tries) + 1); keep(save); } else if (free === 'cup') save.league.dc.f = whole(save.league.dc.f, 0, 3, 0) + 1; else pay(save, 'd');
 }
 export const canDraft = (save) => !!freeDraft(save) || count(save, 'd') > 0;
 
@@ -153,17 +174,17 @@ export function again(save) {
 
 // ---------------------------------------------------------------------------
 // The save. An older page drops the key `tk` (logic.js migrate keeps only what it knows) but carries the ids of the read 공지 along: the same numbers stand there
-// too, as one more id (logic.js writeNote does the same with the league). "gt1-<e><n><h><d, four letters each>-<day o a m w>", base 36.
+// too, as one more id (logic.js writeNote does the same with the league). "gt1-<e><n><h><d, four letters each>-<day o a m w c b>", base 36.
 // ---------------------------------------------------------------------------
 
-const NOTE_RE = /^gt1-([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})-([0-9a-z]{4})([0-3])([01])([0-3])([0-9a-z]{3})$/;
+const NOTE_RE = /^gt1-([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})-([0-9a-z]{4})([0-3])([01])([0-3])([0-9a-z]{3})([0-9a-z]{2})([0-9a-z])$/;
 const NOTES_MAX = 60;
 export const isNote = (id) => typeof id === 'string' && NOTE_RE.test(id);
 const b36 = (n, len) => Math.max(0, n).toString(36).padStart(len, '0').slice(-len);
 export function noteOf(save) {
   const t = isObj(save) ? save.tk : null;
   // (a new save as it began has none: there is nothing to lose yet)
-  return OFF || !isObj(t) || (t.o === 1 && !t.a && !t.m && !t.w && KINDS.every((k) => t[k] === T.start[k])) ? '' : `gt1-${KINDS.map((k) => b36(t[k], 4)).join('')}-${b36(t.day, 4)}${t.o}${t.a}${t.m}${b36(t.w, 3)}`;
+  return OFF || !isObj(t) || (t.o === 1 && !t.a && !t.m && !t.w && !t.c && !t.b && KINDS.every((k) => t[k] === T.start[k])) ? '' : `gt1-${KINDS.map((k) => b36(t[k], 4)).join('')}-${b36(t.day, 4)}${t.o}${t.a}${t.m}${b36(t.w, 3)}${b36(t.c, 2)}${b36(t.b, 1)}`;
 }
 /** Writes the note into the save as it is now. */
 function keep(save) {
@@ -176,7 +197,7 @@ function clean(raw) {
   if (!isObj(raw) || !Number.isFinite(Number(raw.day)) || Number(raw.day) <= 0) return null;
   const t = {};
   for (const k of KINDS) t[k] = whole(raw[k], 0, MAX, 0);
-  t.day = whole(raw.day, 1, 1600000, 1); t.o = whole(raw.o, 0, T.back, 1); t.a = whole(raw.a, 0, 1, 1); t.m = whole(raw.m, 0, 3, 3); t.w = whole(raw.w, 0, 46655, 0);
+  t.day = whole(raw.day, 1, 1600000, 1); t.o = whole(raw.o, 0, T.back, 1); t.a = whole(raw.a, 0, 1, 1); t.m = whole(raw.m, 0, 3, 3); t.w = whole(raw.w, 0, 46655, 0); t.c = whole(raw.c, 0, 63, 0); t.b = whole(raw.b, 0, T.tries, 0);
   return t;
 }
 /** The tickets of a stored save: its own, else what the note says, else what a save from before them begins with. Never throws. */
@@ -186,7 +207,9 @@ export function readTickets(raw, seen, drafts, now) {
   if (t) return t;
   for (const id of Array.isArray(seen) ? seen : []) {
     const m = typeof id === 'string' ? NOTE_RE.exec(id) : null;
-    if (m) { const f = (i) => parseInt(m[i], 36); return clean({ e: f(1), n: f(2), h: f(3), d: f(4), day: f(5), o: f(6), a: f(7), m: f(8), w: f(9) }); }
+    if (m) { const f = (i) => parseInt(m[i], 36); return clean({ e: f(1), n: f(2), h: f(3), d: f(4), day: f(5), o: f(6), a: f(7), m: f(8), w: f(9), c: f(10), b: f(11) }); }
   }
-  return fresh(drafts > 0 ? T.old : T.start, now);
+  t = fresh(drafts > 0 ? T.old : T.start, now);
+  if (drafts > 0) madeOld.add(t);
+  return t;
 }

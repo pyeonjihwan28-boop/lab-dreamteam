@@ -574,6 +574,8 @@ claude-header.is-tighter .hdr-name { display: none; }
 .tk-row { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; }
 .tk-row.is-mid { display: flex; justify-content: center; }
 .mt-day-tk { display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--green); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
+.mt-day-tk.is-had { color: var(--muted); }
+.mt-day-tk.is-had .tk-pic { opacity: .4; }
 .tk-got { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .tk-got > b { color: var(--green); font: 700 calc(20px * var(--fz))/1 var(--f-label); }
 .tk-in { white-space: nowrap; }
@@ -3130,6 +3132,7 @@ button.slot { cursor: pointer; }
 }
 .dr-hero-band span { white-space: nowrap; }
 .dr-hero-band span + span::before { content: '/'; margin: 0 9px; opacity: .65; }
+.dr-hero-tk { display: flex; flex-wrap: wrap; gap: 4px 12px; width: fit-content; margin-top: 8px; padding: 5px 12px 5px 6px; border-radius: 10px; background: var(--dr-black); }
 .dr-hero-r { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .dr-hero-k { font: 900 calc(15px * var(--fz))/1.1 var(--dr-fb); }
 .dr-rating {
@@ -5512,6 +5515,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .dlg-actions #daily-claim:disabled { flex: 1.8 1 0; min-width: 0; padding: 0 10px; line-height: 1.2; white-space: normal; }
 .mt-day.is-done { border-color: #1a4a2c; background: #111a10; color: var(--mt-green); }
 .mt-day.is-today { border-color: var(--mt-green); background: var(--mt-green); color: var(--mt-black); }
+.mt-day.is-today:not(.is-done) .mt-day-tk { color: inherit; font-weight: 900; }   /* green on its green cell could not be read */
 .mt-day.is-today.is-done { border-color: var(--mt-green); background: #1b3a17; color: var(--mt-green); }
 .mt-day-d { font: 900 calc(14px * var(--fz))/1 var(--mt-fn); letter-spacing: .05em; }
 .mt-day-ic { display: grid; place-items: center; min-height: 30px; }
@@ -6155,6 +6159,10 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   font-weight: 700;
   line-height: 1.35;
 }
+/* no ticket of the 난이도: where they come from; the row of the opponents gives its place, so the button under it stays where it was */
+.st-notk { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; color: var(--paper); font-size: calc(14px * var(--fz)); font-weight: 700; line-height: 1.35; }
+.st-notk ~ .st-go { margin-top: 0; }
+.st-card:has(.st-notk) .st-opp { display: none; }
 .st-lock.is-run { color: var(--green); border-color: var(--green); }
 .st-card.is-locked .st-card-art { opacity: .45; }
 .st-card.is-locked h3 { color: var(--muted); }
@@ -6168,6 +6176,8 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .st-list:not(.st-list-low) .st-card-body { gap: 6px; }
   .st-list:not(.st-list-low) .st-kv { gap: 1px; }
 }
+/* the same on a PC window of a usual low height (1366 x 768) */
+@media (min-width: 900px) and (max-height: 800px) { .st-list:not(.st-list-low, .st-list-sp) .st-card-art { aspect-ratio: 16 / 6; } }
 .st-lv { display: flex; flex-wrap: nowrap; margin-top: auto; }
 .st-lv > button { flex: 1 1 0; min-width: 0; padding: 0 6px; gap: 5px; white-space: nowrap; }
 /* the tickets of a level (none left: red, the button can still be pressed to look at the match) */
@@ -6179,6 +6189,13 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
 @media (max-width: 379px) { .st-lv > button { padding: 0 2px; gap: 3px; } .st-lv .tk-pic { width: 19px; height: 12px; } .st-lv small { font-size: calc(12px * var(--fz)); } }
 .st-lv ~ .st-go, .st-lv ~ .st-cup-acts, .st-lv ~ .st-lock { margin-top: 0; }
 .st-prac { display: grid; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--sep); }
+/* 온라인 대전 on a phone: 컴퓨터와 연습 stays above the music strip with the row of three over it */
+@media (max-width: 599px) {
+  .st-duel { gap: 5px; padding: 10px 14px; }
+  .st-duel .st-kv { gap: 0; }
+  .st-duel .st-kv > div { min-height: 22px; }
+  .st-prac { gap: 6px; margin-top: 0; padding-top: 7px; }
+}
 .st-how { display: grid; gap: 6px; margin-top: 12px; }
 .st-how > span { color: var(--muted); font-size: calc(14px * var(--fz)); font-weight: 700; }
 /* not open yet: a low card, the picture beside the words */
@@ -8991,6 +9008,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 @media (max-width: 760px), (pointer: coarse), (hover: none) {
   .lv > .view-head { flex-wrap: wrap; }
   .lv > .view-head h1 { flex: 1 1 0; }
+  .lv-wide { display: none; }
+  .lv > .view-head h1:has(.lv-wide) { font-size: 19px; letter-spacing: -.02em; }
   .lv > .view-head > .lv-keys { display: none; }
   .lv > .view-head > .en { margin-left: auto; }
 }
@@ -13699,8 +13718,8 @@ function spin(save, opts = {}, rng = Math.random) {
   const roll = doSpin(save, mom ? 'mom' : cur.charm ? 'charm' : 'normal', rng);
   if (!roll) return null;
   // a draft costs one 드래프트 티켓 at its first spin, once: before it nobody has seen a card and leaving costs nothing
-  if (first && !free) TK.pay(save, 'd');
-  if (free === 'cup') { save.league.dc.f = (Math.trunc(Number(save.league.dc.f)) || 0) + 1; cur.cup = true; }
+  if (first) TK.begin(save, free);
+  if (free === 'cup') cur.cup = true;
   const paid = price.cost;
   save.coins -= paid;
   bump(save, 'spinCoins', paid); // playtest data
@@ -13912,6 +13931,7 @@ function finishDraft(save, now, rng = Math.random) {
   if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
   if (typeof cur.fav === 'string' && LAB[cur.fav]) result.fav = cur.fav;   // the 선호 연구실 of the draft (league.js startDraftCup)
+  if (cur.cup === true) result.cup = true;   // (a new 드래프트 대회 with this team has no free drafts: league.js startDraftCup)
   const tickets = cur.cup === true ? null : TK.drafted(save, rng);   // (the further drafts of a 드래프트 대회 cost none and bring none)
   if (tickets) result.tickets = tickets;
   save.lastResult = result;
@@ -15460,6 +15480,7 @@ function migrateResult(lr) {
   { let fav = null; try { fav = get(lr, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) out.fav = fav; }
   const tk = get(lr, 'tickets'), had = isObj(tk) ? TK.sum(Object.fromEntries(TK.KINDS.map((k) => [k, int(get(tk, k), 0, 0, 99)])), null) : null;
   if (had) out.tickets = had; // what the draft brought (tickets.js)
+  if (get(lr, 'cup') === true) out.cup = true;
   return out;
 }
 
@@ -15893,7 +15914,7 @@ __def("./tickets.js", function () {
 // "팩이나 드래프트 보상등등 보상을 받을수잇는 곳에서 티켓이 나오게", "드래프트 티켓도 만들어", "근데 24시간 계속 끊어지지 않고 할수있게").
 // Rules only: no DOM, no import (logic.js and league.js use it). ALL NUMBERS STAND IN THE TABLE `T`: change one there and nothing else.
 //
-// save.tk = { e, n, h, d (how many of each), day (number of the last day whose tickets were given), o, a, m, w } - see below at `daily`.
+// save.tk = { e, n, h, d (how many of each), day (number of the last day whose tickets were given), o, a, m, w, c } - see below at `daily` -, b (drafts begun without a ticket, `freeDraft`).
 //
 // - A match of the 베스트 VII at a stadium or a special costs one ticket of its 난이도; a 연구실 대회 one 쉬움 as it begins. Nothing else that is played costs one.
 // - A draft costs one 드래프트 티켓 at its first spin (logic.js spin), once, however long it goes on.
@@ -15905,7 +15926,7 @@ const T = {
   start: { e: 70, n: 4, h: 2, d: 8 },            // a new player (the first day's among them)
   old: { e: 100, n: 7, h: 3, d: 23 },            // a save from before the tickets, once (today's among them)
   day: { e: 50, n: 2, h: 1, d: 3 }, back: 3,     // every day by itself; after a pause at most so many days together
-  free: 3,                                       // the first drafts need no ticket
+  free: 3, tries: 6,                             // the first drafts need no ticket: until three are finished, six begun at most (the others are for mistakes)
   match: { d: 1 }, draft: { e: 10 }, low: { e: 30, d: 3 },   // while there are fewer than `low`: every match one 드래프트, every finished draft some 쉬움
   again: { e: 2 },                               // a draft given up and no 쉬움 and no 드래프트 left
   find: [['n', 1, 0.15], ['h', 1, 0.04]],        // on top of a finished draft, by chance (kind, how many, chance)
@@ -15917,7 +15938,7 @@ const T = {
   shop: [['d', 1, 0.03]],
   attend: { 2: { n: 1 }, 4: { d: 2 }, 6: { n: 2 }, 7: { h: 2 } },   // 출석: the places of its row that have some
   mission: { n: 1 }, week: { h: 3 },                                // 오늘의 미션 (each), 이번 주 도전
-  cup: { t1: { e: 3 }, t2: { n: 1 }, t3: { n: 2 }, t4: { h: 1 }, t5: { h: 2 }, t6: { h: 3 } },   // the winner of a tournament
+  cup: { t1: { e: 3 }, t2: { n: 1 }, t3: { n: 2 }, t4: { h: 1 }, t5: { h: 2 }, t6: { h: 3 } },   // the winner of a tournament, each once a day
 };
 
 const KINDS = ['e', 'n', 'h', 'd'];
@@ -15929,8 +15950,13 @@ const kindOf = (level) => KINDS[level] || 'e';
 const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 const whole = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 // the rule tests on the first tables (league-data.js LEGACY) play without tickets
+const CUPS = Object.keys(T.cup);   // their places are the bits of tk.c
 const OFF = (() => { try { return globalThis.__LAB_LEAGUE_LEGACY__ === true; } catch { return false; } })();
 const ON = !OFF;
+
+/** Where 보통 and 어려움 come from, in one line for somebody who has none. */
+const ELSE = { n: '미션, 출석, 승리 팩', h: '이번 주 도전, 토너먼트 우승' };
+const sources = (k) => `매일 ${T.day[k]}장, ${ELSE[k]}`;
 
 /** How many of a kind there are. */
 const count = (save, k) => (isObj(save) && isObj(save.tk) ? whole(save.tk[k], 0, MAX, 0) : 0);
@@ -15961,14 +15987,17 @@ function dayNo(now) {
   const d = now instanceof Date ? now : new Date(now === undefined ? Date.now() : now);
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
 }
-const trueDay = () => (truth ? dayNo(new Date(truth.ms + watch() - truth.at)) : null);
+/** The server's time as a Date, null as long as it has said none. */
+const trueTime = () => (truth ? new Date(truth.ms + watch() - truth.at) : null);
+const trueDay = () => (truth ? dayNo(trueTime()) : null);
 const weekNo = (day) => Math.floor((day + 3) / 7);   // Monday to Sunday
 
 /** The tickets of a save that has none yet: `from` = T.start or T.old. */
-function fresh(from, now) { return { e: from.e, n: from.n, h: from.h, d: from.d, day: dayNo(now), o: 1, a: 0, m: 0, w: 0 }; }
+function fresh(from, now) { return { e: from.e, n: from.n, h: from.h, d: from.d, day: dayNo(now), o: 1, a: 0, m: 0, w: 0, c: 0, b: 0 }; }
 
-/** A save from before the tickets that has just got its first ones. */
-const isFirst = (save) => !OFF && isObj(save) && isObj(save.tk) && save.tk.o === 1 && !save.tk.w && KINDS.every((k) => save.tk[k] === T.old[k]);
+/** A save from before the tickets that has just got its first ones (readTickets, on this page: opened again they are its own). */
+const madeOld = new WeakSet();
+const isFirst = (save) => !OFF && isObj(save) && madeOld.has(save.tk) && save.tk.o === 1 && !save.tk.w && KINDS.every((k) => save.tk[k] === T.old[k]);
 
 /** Puts tickets into the save; what was given, or null. */
 function give(save, what) {
@@ -15979,6 +16008,7 @@ function give(save, what) {
   return Object.keys(got).length ? got : null;
 }
 
+const turn = (tk, day) => { tk.a = 0; tk.m = 0; tk.c = 0; tk.day = day; };
 /** The tickets of the day, when there are any to give: { e, n, h, d } or null. Asked when the game opens, when the server answers and before a claim. */
 function daily(save, now) {
   if (OFF || !isObj(save) || !isObj(save.tk)) return null;
@@ -15986,17 +16016,21 @@ function daily(save, now) {
   let days = 0;
   if (real !== null) {
     if (tk.day > real + 1) { tk.day = real + 1; tk.o = 1; }   // the clock was ahead
-    if (real > tk.day) { days = Math.min(T.back, real - tk.day); tk.a = 0; tk.m = 0; tk.day = real; tk.o = 0; } else if (tk.o && real === tk.day) { days = tk.o - 1; tk.o = 0; }
-  } else if (!tk.o && dev > tk.day) { days = 1; tk.o = Math.min(T.back, dev - tk.day); tk.a = 0; tk.m = 0; tk.day = dev; }
+    if (real > tk.day) { days = Math.min(T.back, real - tk.day); turn(tk, real); tk.o = 0; } else if (tk.o && real === tk.day) { days = tk.o - 1; tk.o = 0; }
+  } else if (!tk.o && dev > tk.day) { days = 1; tk.o = Math.min(T.back, dev - tk.day); turn(tk, dev); }
   if (!days) { keep(save); return null; }
   return give(save, Object.fromEntries(KINDS.map((k) => [k, T.day[k] * days])));
 }
 
-/** The tickets of a claim that comes once a day (출석 'a', the three 미션 'm') or once a week ('w'): only on the day that was given, whatever the clock says. */
+/**
+ * The tickets of a claim that comes once a day (출석 'a', the three 미션 'm') or once a week ('w'): only on the day that was given, whatever the clock says.
+ * A won tournament ('t1' ..) counts for that day too, each of them once: a cup is easy again on every new date of the clock.
+ */
 function claimed(save, what, kind, now) {
   if (OFF || !what || !isObj(save) || !isObj(save.tk)) return null;
   daily(save, now);
-  const tk = save.tk, wk = weekNo(tk.day);
+  const tk = save.tk, wk = weekNo(tk.day), cup = CUPS.indexOf(kind);
+  if (cup >= 0) { if (tk.c & (1 << cup)) return null; tk.c |= 1 << cup; return give(save, what); }
   if (dayNo(now) !== tk.day || (kind === 'w' ? wk <= tk.w : tk[kind] >= (kind === 'm' ? 3 : 1))) return null;
   if (kind === 'w') tk.w = wk; else tk[kind] += 1;
   return give(save, what);
@@ -16024,9 +16058,17 @@ function pay(save, k) { if (!OFF && isObj(save.tk)) { save.tk[k] = Math.max(0, c
 /** Why the next draft needs no ticket: 'first' (the first ones, or no 베스트 VII: nothing else could be played), 'cup' (the next team of a 드래프트 대회), '' = it needs one. */
 function freeDraft(save) {
   if (OFF) return 'first';
-  if (!isObj(save) || !save.bestXI || whole(isObj(save.stats) ? save.stats.drafts : 0, 0, 1e9, 0) < T.free) return 'first';
+  if (!isObj(save)) return 'first';
+  // (without a 베스트 VII and a ticket nothing at all could be played)
+  const tried = isObj(save.tk) ? whole(save.tk.b, 0, T.tries, T.tries) : 0, none = !save.bestXI;
+  if ((none || whole(isObj(save.stats) ? save.stats.drafts : 0, 0, 1e9, 0) < T.free) && tried < T.tries || none && !count(save, 'd')) return 'first';
   const dc = isObj(save.league) && isObj(save.league.dc) ? save.league.dc : null, n = dc && !dc.out && Array.isArray(dc.my) ? dc.my.length : 0;
   return n > 0 && n < 3 && whole(dc.f, 0, 3, 0) < n ? 'cup' : '';   // (one for each 예선 that was played: giving one up brings no other)
+}
+/** A draft begins (its first spin): its ticket goes, or it is counted as a free one. `free` = freeDraft before it. */
+function begin(save, free) {
+  if (OFF || !isObj(save.tk)) return;
+  if (free === 'first') { save.tk.b = Math.min(T.tries, whole(save.tk.b, 0, T.tries, T.tries) + 1); keep(save); } else if (free === 'cup') save.league.dc.f = whole(save.league.dc.f, 0, 3, 0) + 1; else pay(save, 'd');
 }
 const canDraft = (save) => !!freeDraft(save) || count(save, 'd') > 0;
 
@@ -16044,17 +16086,17 @@ function again(save) {
 
 // ---------------------------------------------------------------------------
 // The save. An older page drops the key `tk` (logic.js migrate keeps only what it knows) but carries the ids of the read 공지 along: the same numbers stand there
-// too, as one more id (logic.js writeNote does the same with the league). "gt1-<e><n><h><d, four letters each>-<day o a m w>", base 36.
+// too, as one more id (logic.js writeNote does the same with the league). "gt1-<e><n><h><d, four letters each>-<day o a m w c b>", base 36.
 // ---------------------------------------------------------------------------
 
-const NOTE_RE = /^gt1-([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})-([0-9a-z]{4})([0-3])([01])([0-3])([0-9a-z]{3})$/;
+const NOTE_RE = /^gt1-([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})([0-9a-z]{4})-([0-9a-z]{4})([0-3])([01])([0-3])([0-9a-z]{3})([0-9a-z]{2})([0-9a-z])$/;
 const NOTES_MAX = 60;
 const isNote = (id) => typeof id === 'string' && NOTE_RE.test(id);
 const b36 = (n, len) => Math.max(0, n).toString(36).padStart(len, '0').slice(-len);
 function noteOf(save) {
   const t = isObj(save) ? save.tk : null;
   // (a new save as it began has none: there is nothing to lose yet)
-  return OFF || !isObj(t) || (t.o === 1 && !t.a && !t.m && !t.w && KINDS.every((k) => t[k] === T.start[k])) ? '' : `gt1-${KINDS.map((k) => b36(t[k], 4)).join('')}-${b36(t.day, 4)}${t.o}${t.a}${t.m}${b36(t.w, 3)}`;
+  return OFF || !isObj(t) || (t.o === 1 && !t.a && !t.m && !t.w && !t.c && !t.b && KINDS.every((k) => t[k] === T.start[k])) ? '' : `gt1-${KINDS.map((k) => b36(t[k], 4)).join('')}-${b36(t.day, 4)}${t.o}${t.a}${t.m}${b36(t.w, 3)}${b36(t.c, 2)}${b36(t.b, 1)}`;
 }
 /** Writes the note into the save as it is now. */
 function keep(save) {
@@ -16067,7 +16109,7 @@ function clean(raw) {
   if (!isObj(raw) || !Number.isFinite(Number(raw.day)) || Number(raw.day) <= 0) return null;
   const t = {};
   for (const k of KINDS) t[k] = whole(raw[k], 0, MAX, 0);
-  t.day = whole(raw.day, 1, 1600000, 1); t.o = whole(raw.o, 0, T.back, 1); t.a = whole(raw.a, 0, 1, 1); t.m = whole(raw.m, 0, 3, 3); t.w = whole(raw.w, 0, 46655, 0);
+  t.day = whole(raw.day, 1, 1600000, 1); t.o = whole(raw.o, 0, T.back, 1); t.a = whole(raw.a, 0, 1, 1); t.m = whole(raw.m, 0, 3, 3); t.w = whole(raw.w, 0, 46655, 0); t.c = whole(raw.c, 0, 63, 0); t.b = whole(raw.b, 0, T.tries, 0);
   return t;
 }
 /** The tickets of a stored save: its own, else what the note says, else what a save from before them begins with. Never throws. */
@@ -16077,12 +16119,14 @@ function readTickets(raw, seen, drafts, now) {
   if (t) return t;
   for (const id of Array.isArray(seen) ? seen : []) {
     const m = typeof id === 'string' ? NOTE_RE.exec(id) : null;
-    if (m) { const f = (i) => parseInt(m[i], 36); return clean({ e: f(1), n: f(2), h: f(3), d: f(4), day: f(5), o: f(6), a: f(7), m: f(8), w: f(9) }); }
+    if (m) { const f = (i) => parseInt(m[i], 36); return clean({ e: f(1), n: f(2), h: f(3), d: f(4), day: f(5), o: f(6), a: f(7), m: f(8), w: f(9), c: f(10), b: f(11) }); }
   }
-  return fresh(drafts > 0 ? T.old : T.start, now);
+  t = fresh(drafts > 0 ? T.old : T.start, now);
+  if (drafts > 0) madeOld.add(t);
+  return t;
 }
 
-return { T, KINDS, NAME, MAX, SHOWN_MAX, kindOf, ON, count, shown, words, sum, setTruth, dayNo, fresh, isFirst, give, daily, claimed, waiting, roll, canPlay, pay, freeDraft, canDraft, played, drafted, again, isNote, noteOf, readTickets };
+return { T, KINDS, NAME, MAX, SHOWN_MAX, kindOf, ON, sources, count, shown, words, sum, setTruth, dayNo, trueTime, fresh, isFirst, give, daily, claimed, waiting, roll, canPlay, pay, freeDraft, begin, canDraft, played, drafted, again, isNote, noteOf, readTickets };
 });
 
 // ---- ./trade-net.js ----
@@ -22707,18 +22751,20 @@ function cupRun(save) {
   };
 }
 
+/** The date the runs of a cup count on: the server's as soon as it has said it, so the clock of the device brings no fresh cup. */
+const cupDate = (now) => L.todayKey(TK.trueTime() || now);
 /** Today's runs at one cup: { runs, up } (up = how much stronger the opponents of the next run are, league-data.js CUP_DAY_STEP). */
 function cupDay(save, cupId, now) {
   let runs = 0;
   try {
-    const n = dayOf(isObj(save) && isObj(save.league) ? save.league.cd : null, L.todayKey(now));
+    const n = dayOf(isObj(save) && isObj(save.league) ? save.league.cd : null, cupDate(now));
     runs = isObj(n) ? Math.max(0, Math.trunc(Number(n[cupId])) || 0) : 0;
   } catch { runs = 0; }
   return { runs, up: runs * CUP_DAY_STEP };
 }
 function countCup(g, cupId, now) {
   if (!CUP_DAY_STEP) return;
-  g.cd = turnDay(g.cd, L.todayKey(now), {});
+  g.cd = turnDay(g.cd, cupDate(now), {});
   if (!isObj(g.cd.n)) g.cd.n = {};
   g.cd.n[cupId] = (Math.trunc(Number(g.cd.n[cupId])) || 0) + 1;
 }
@@ -22885,7 +22931,7 @@ function settleCup(save, c, now) {
   }
   const champion = won && k === CUP_ROUNDS.length - 1;
   const done = !won || champion;
-  if (champion) { g.stat.cw += 1; tickets = TK.sum(tickets, TK.give(save, TK.T.cup[def.id])); }
+  if (champion) { g.stat.cw += 1; tickets = TK.sum(tickets, TK.claimed(save, TK.T.cup[def.id], def.id, now)); }
   if (prize && prize.tickets) tickets = TK.sum(tickets, prize.tickets);
   if (done) {
     g.cups[def.id] = offerNo(g, def.id) + 1; // new prizes next time
@@ -23952,7 +23998,7 @@ function startDraftCup(save, rng = Math.random) {
   const labs = Object.keys(LAB).filter((c) => c !== fav).slice(0, 3), r = mulberry32(newSeed(rng));
   for (let i = labs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [labs[i], labs[j]] = [labs[j], labs[i]]; }
   const power = teamPower(save, t.formation, t.ids).power;
-  g.dc = { ...lcNew({ labs, power, seed: Math.floor(r() * 4294967296) >>> 0, unit: Math.round(lcStadium(power).fee * DRAFTCUP.unit) }), fav, team: { formation: t.formation, ids: t.ids }, at: 0, enh: {}, spent: 0 };
+  g.dc = { ...lcNew({ labs, power, seed: Math.floor(r() * 4294967296) >>> 0, unit: Math.round(lcStadium(power).fee * DRAFTCUP.unit) }), fav, team: { formation: t.formation, ids: t.ids }, at: 0, enh: {}, spent: 0, ...(save.lastResult.cup === true ? { f: 3 } : {}) };   // f: no free drafts behind the team of a free one (tickets.js)
   return { ok: true };
 }
 /** The run is given up: what it paid stays. */
@@ -37785,8 +37831,8 @@ function ticketChances(table) {
 }
 /** The same as a reward row of the missions writes it (goals.js). */
 const ticketRewardHTML = (what) => has(what).map((k) => `<span class="mt-rw is-tk">${ticketIcon(k, 18)}<span>${TK.NAME[k]} <b>${what[k]}</b>장</span></span>`).join('');
-/** One day of 출석 (a narrow cell), the winner's row of a tournament: the ticket and how many. */
-const ticketCellHTML = (what) => has(what).map((k) => `<small class="mt-day-tk" title="${TK.NAME[k]}">${ticketIcon(k, 19)}<span aria-hidden="true">×${what[k]}</span><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></small>`).join('');
+/** One day of 출석 (a narrow cell), the winner's row of a tournament (`had`: taken today, once a day): the ticket and how many. */
+const ticketCellHTML = (what, had = false) => has(what).map((k) => `<small class="mt-day-tk${had ? ' is-had' : ''}" title="${TK.NAME[k]}">${ticketIcon(k, 19)}<span${had ? '' : ' aria-hidden="true"'}>${had ? '받음' : `×${what[k]}`}</span><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></small>`).join('');
 /** A message of tickets: what it is about and the kinds side by side with their numbers. It stands at the top, away from the 플레이 button. */
 function ticketMessage(app, title, what) {
   const row = has(what).map((k, i) => `<span class="tk-say" style="--i:${i}">${ticketIcon(k, 24)}<b class="num" aria-hidden="true">${TK.shown(what[k])}</b><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></span>`).join('');
@@ -38097,7 +38143,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '616f684a3317';
+const VERSION = '5342f403bf28';
 
 return { VERSION };
 });
@@ -49414,7 +49460,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'bestxi', view: 'draft', title: '베스트 VII',
-    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전은 난이도 티켓 1장',
+    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장에 몇 번이든 다시 출전',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', ...RESULT_STEP,
   },
@@ -49426,7 +49472,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
-    text: '경기장은 베스트 VII로 출전 · 한 경기에 난이도 티켓 1장 · 온라인 대전은 횟수 제한 없음',
+    text: '방금 뽑은 팀은 티켓 없이 한 번 출전 · 그다음은 베스트 VII로, 한 경기에 난이도 티켓 1장',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
@@ -49935,7 +49981,7 @@ const { bestPlayer, ratingsOf } = __req("./live-stats.js");
 const { FORMATIONS, LAB } = __req("./data.js");
 const { MatchInput, HOLD_MS } = __req("./live-input.js");
 const { feltOf, padMenus, rumble } = __req("./live-pad.js");
-const { PLANS, isLevel, planSay } = __req("./live-tactics.js");
+const { LEVELS, PLANS, isLevel, planSay } = __req("./live-tactics.js");
 const { Film, GuestFilm } = __req("./live-loop.js");
 const { KITS, createMatchView } = __req("./view/match-view.js");
 const { cpuFaces } = __req("./faces.js");
@@ -50832,7 +50878,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.hand ? esc(`${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''}`) : this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.hand ? esc(`${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''}${this.hand.first ? '' : levelWord(this.hand.level)}`) : this.practice ? `<span class="lv-wide">컴퓨터와 </span>${esc(`연습${levelWord(L.settingLevel(this.app.save))}`)}` : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
         <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
@@ -51515,6 +51561,9 @@ class LiveScreen {
 }
 
 let screen = null;
+
+/** " · 어려움" behind the name of a match against the computer, '' for one without a 난이도. */
+function levelWord(id) { const l = LEVELS.find((x) => x.id === id); return l ? ` · ${l.name}` : ''; }
 
 const liveView = {
   id: 'live',
@@ -56758,6 +56807,7 @@ class DraftScreen {
         <span class="dr-kicker" aria-hidden="true">/// FULL TIME</span>
         <h1 class="dr-hero-t">드림팀 완성</h1>
         <div class="dr-hero-band">${bits.map((b) => `<span>${b}</span>`).join('')}</div>
+        ${res.tickets ? `<div class="dr-hero-tk">${gotTicketsHTML(res.tickets, 62)}</div>` : ''}
       </div>
       <div class="dr-hero-r">
         ${res.isBest ? `<div class="dr-best${animate ? '' : ' is-in'}" id="dr-best">${ic('trophy', 18)}<span>새 최고 기록!</span>${prev}</div>` : ''}
@@ -60568,7 +60618,7 @@ const FLOURISH = { star: '스타!', leg: '레전드!' };
  * there the "×N" sticker (its copies after this pack) once it is face up. open = the id of a card that had its entrance just now
  * (walkout.js): it lies face up from the start, and nothing is celebrated a second time.
  */
-function revealDialog(app, { title, en, items, summary, actions, open = null }) {
+function revealDialog(app, { title, en, items, summary, actions, open = null, tickets = null }) {
   const db = app.db;
   const fast = isFast(app);
   const cards = items.map((it) => db.byId[it.id]).filter(Boolean);
@@ -60592,7 +60642,7 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
         <p class="mt-reveal-note ${it.isNew ? 'is-new' : 'is-dup'}">${esc(it.note)}</p>
       </div>`;
   }).join('')}</div>
-    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>`;
+    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>${tickets ? `<p class="mt-reveal-sum tk-row is-mid">${gotTicketsHTML(tickets, 132)}</p>` : ''}`;
 
   const slots = [...node.querySelectorAll('.mt-reveal-slot')];
   const flipOf = (slot) => slot.querySelector('.flip') || slot.firstElementChild;
@@ -60673,7 +60723,8 @@ function packReveal(app, res, itemId) {
       const base = p.isNew ? '새 카드' : `한 장 더 · ×${fmt(copies)}`;
       return { id: p.id, isNew: !!p.isNew, copies, note: p.stars ? `★${p.stars} 강화 카드 · ${base}` : base };
     }),
-    summary: res.tickets ? `${summary} · ${TK.words(res.tickets)}` : summary,
+    summary,
+    tickets: res.tickets,
     actions,
     open: came,
   });
@@ -61077,6 +61128,8 @@ function missionsRender(root, params, app) {
   const ready = [...readyM, ...readyA, ...readyW];
   const readySum = rewardSum([...readyA, ...readyW]);
   readySum.coins += rewardSum(readyM, false).coins;
+  // (each of them as its own row promises it)
+  const readyTk = readyM.reduce((a) => TK.sum(a, TK.waiting(app.save, TK.T.mission, 'm', now)), readyW.length ? TK.waiting(app.save, TK.T.week, 'w', now) : null);
   const msDone = ms.filter((m) => m.done).length;
   const achDone = ach.filter((a) => a.done || a.claimed).length; // reached, its reward taken or not
   const title = titleOf(app);
@@ -61086,14 +61139,14 @@ function missionsRender(root, params, app) {
     <section class="mt-paper mt-mis-band" aria-label="받을 보상">
       <span class="mt-paper-tag">받을 보상</span>
       <div class="mt-paper-body">
-        ${ready.length ? `<p class="mt-ready"><b class="mt-ready-n">${ready.length}</b><span>개</span><span class="mt-ready-c">${rewardHTML(readySum, true)}</span></p>
+        ${ready.length ? `<p class="mt-ready"><b class="mt-ready-n">${ready.length}</b><span>개</span><span class="mt-ready-c">${rewardHTML(readySum, true)}${ticketRewardHTML(readyTk)}</span></p>
           <button type="button" class="btn btn-dark mt-claim-all" data-act="claim-all">${ico('check', 18)}<span>모두 받기</span></button>`
         : `<p class="mt-ready is-none">지금 받을 보상은 없어요 <span class="mt-dim-ink">미션을 깨면 여기서 받아요</span></p>`}
       </div>
     </section>
     <div class="mt-daily-row${ds.canClaim ? ' is-ready' : ''}">
       <span class="mt-daily-ic" aria-hidden="true">${ico('calendar', 24)}</span>
-      <p class="mt-daily-t">${ds.canClaim ? `<b>출석 보상 ${num(ds.day, 1)}일째</b> <span class="mt-daily-c">${coin(num(ds.reward))}</span>` : `<b>오늘 출석 완료</b> <span class="mt-dim">${num(ds.streak)}번째 출석</span>`}</p>
+      <p class="mt-daily-t">${ds.canClaim ? `<b>출석 보상 ${num(ds.day, 1)}일째</b> <span class="mt-daily-c">${coin(num(ds.reward))}</span>${ticketRewardHTML(TK.waiting(app.save, TK.T.attend[num(ds.day, 1)], 'a', now))}` : `<b>오늘 출석 완료</b> <span class="mt-dim">${num(ds.streak)}번째 출석</span>`}</p>
       <button type="button" class="btn ${ds.canClaim ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="daily">${ds.canClaim ? '받으러 가기' : '출석 보기'}</button>
     </div>
     ${weekHTML(week, TK.waiting(app.save, TK.T.week, 'w', now))}
@@ -62508,9 +62561,11 @@ function goHTML(s, hasTeam, save = null) {
   if (!s.open) return `<p class="st-lock">${ic('lock', 18)}<span>${esc(s.lockText)}</span></p>`;
   const fee = s.free ? '무료' : coinHTML(s.fee);
   if (!hasTeam) return `${NO_TEAM}<button type="button" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
-  if (save && !TK.canPlay(save, s.level || 0)) return s.level
-    ? `<button type="button" class="btn st-go" disabled><span>${withTickets(G.noTicket(TK.kindOf(s.level)), 17)}</span></button>`
-    : `<button type="button" class="btn btn-primary st-go" data-act="draft"><span>${withTickets(`드래프트하고 쉬움 티켓 ${TK.T.draft.e}장 받기`, 17)}</span></button>`;
+  if (save && !TK.canPlay(save, s.level || 0)) {   // none of this 난이도: where they come from, and what can be played now
+    const k = TK.kindOf(s.level), why = s.level ? `<p class="st-notk">${ticketIcon(k, 16)}<span><span class="sr-only">${esc(TK.NAME[k])} </span>없음 · ${esc(TK.sources(k))}</span></p>` : '';
+    return why + (s.level && TK.canPlay(save, 0) ? `<button type="button" class="btn btn-primary st-go" data-act="lv" data-id="${esc(s.id)}" data-v="0"><span>쉬움으로 하기</span></button>`
+      : `<button type="button" class="btn btn-primary st-go" data-act="draft"><span>${withTickets(`드래프트하고 쉬움 티켓 ${TK.T.draft.e}장 받기`, 17)}</span></button>`);
+  }
   if (!s.canPay) return `<button type="button" class="btn st-go" disabled><span>코인 부족</span><i aria-hidden="true">·</i>${fee}</button>`;
   return `<button type="button" class="btn btn-primary st-go" data-act="play" data-id="${esc(s.id)}"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
 }
@@ -62607,12 +62662,12 @@ function offerPicHTML(o, byId) {
 }
 
 /** A cup's three rewards in round order; the 트로피 are what winning that round adds (o.gain), as its result says. */
-function offersHTML(offers, won = -1, byId = null, cupId = '') {
+function offersHTML(offers, won = -1, byId = null, cupId = '', had = false) {
   return `<ol class="st-offers">${offers.map((o, i) => `<li class="${i < won ? 'is-won' : ''}">
       <span class="st-of-rd">${esc(CUP_ROUNDS[i])} 승리</span>
       ${offerPicHTML(o, byId)}
       <span class="st-of-tx">${esc(o.text)}</span>
-      <span class="st-of-mile">${trophyHTML(o.gain, '+')}${i === CUP_ROUNDS.length - 1 && TK.ON && TK.T.cup[cupId] ? ticketCellHTML(TK.T.cup[cupId]) : ''}</span>
+      <span class="st-of-mile">${trophyHTML(o.gain, '+')}${i === CUP_ROUNDS.length - 1 && TK.ON && TK.T.cup[cupId] ? ticketCellHTML(TK.T.cup[cupId], had) : ''}</span>
     </li>`).join('')}</ol>`;
 }
 
@@ -62634,18 +62689,18 @@ function cupCardHTML(c, hasTeam, anyRun, byId, power = null, win = null) {
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
     <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span>${win === null ? '' : ` · <span class="st-odds-in">내 팀 우승 확률 <b class="num">${esc(win)}%</b></span>`}${cupAgain(c) ? ` · <span class="st-cup-up">${esc(cupAgain(c))}</span>` : ''}</p>
-    ${offersHTML(c.offers, -1, byId, c.id)}
+    ${offersHTML(c.offers, -1, byId, c.id, c.had)}
     ${c.open && !c.running ? levelsHTML(GROUND_ROWS, c.level || 0, 'lv', c.id) : ''}
     ${go}
   </article>`;
 }
 
-function runHTML(run, byId) {
+function runHTML(run, byId, had = false) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   return `<section class="st-run" aria-label="진행 중인 토너먼트">
     <div class="sec-head"><h2>${esc(G.placeName(run.def))}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
-    ${offersHTML(run.offers, run.won, byId, run.def.id)}
+    ${offersHTML(run.offers, run.won, byId, run.def.id, had)}
     <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
@@ -62826,7 +62881,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}">${accountHTML(f.id, name, { friend: true })}<div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
+    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 티켓 없이. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -63030,8 +63085,9 @@ class Screen {
     } else if (this.tab === 'labcup') {
       body = labCupHTML(G.labCup(save), G.labCupOffer(save, app.now()));
     } else if (this.tab === 'cup') {
-      const cups = G.cupList(save, app.now(), half).map(at);
-      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null, cur ? G.teamCupOdds(save, c, cur) : null)).join('')}</div>`;
+      const had = (id) => TK.ON && !TK.waiting(save, TK.T.cup[id], id, app.now());   // its tickets come once a day
+      const cups = G.cupList(save, app.now(), half).map((c) => ({ ...at(c), had: had(c.id) }));
+      body = `${run ? runHTML(run, byId, had(run.def.id)) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null, cur ? G.teamCupOdds(save, c, cur) : null)).join('')}</div>`;
     } else {
       const list = listOrder(G.stadiumList(save, half)).map(at);
       const open = list.filter((s) => s.open), shut = list.filter((s) => !s.open);

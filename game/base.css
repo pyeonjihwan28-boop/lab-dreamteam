@@ -550,6 +550,8 @@ claude-header.is-tighter .hdr-name { display: none; }
 .tk-row { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; }
 .tk-row.is-mid { display: flex; justify-content: center; }
 .mt-day-tk { display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--green); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
+.mt-day-tk.is-had { color: var(--muted); }
+.mt-day-tk.is-had .tk-pic { opacity: .4; }
 .tk-got { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .tk-got > b { color: var(--green); font: 700 calc(20px * var(--fz))/1 var(--f-label); }
 .tk-in { white-space: nowrap; }

@@ -177,6 +177,46 @@ test('드래프트 대회: the first draft costs one, the next ones none, one fo
   draft(g, r, at(0), { stop: 1 }); assert.equal(g.tk.d, d); assert.equal(TK.freeDraft(g), '', 'given up: the next one costs a ticket');
 });
 
+test('a tournament gives its tickets once a day that was given: no further run, no clock set forward or back brings them again, and its +3 stays with the server\'s day', () => {
+  const cup = (s, id, now, k) => { G.startCup(s, G.BESTXI_AT, id, rng(k), now); let r = null; while (G.cupRun(s)) r = end(s, G.playCupRound(s, rng(k + 7), now), now); return r; };
+  for (const online of [true, false]) {
+    const s = ready({ d: 50, e: 50 }); s.tk.day = TK.dayNo(at(0)); s.tk.o = 0; let won = 0;
+    for (let k = 0; k < 30; k++) { TK.setTruth(online ? at(0).getTime() : null); if (!online) TK.daily(s, at(k)); s.league.packs = []; const h = s.tk.n; const r = cup(s, 't3', at(online ? (k % 2 ? k : -k) : k), k); if (r && r.champion) { won += 1; assert.ok(s.tk.n - h <= 2 + 3); } }
+    const days = online ? 0 : 1, packs = 30;   // (off line the clock gives tomorrow's once; the packs of the prizes roll their own)
+    assert.ok(won > (online ? 0 : 5), `${won} won`); assert.equal(s.tk.day - TK.dayNo(at(0)), days);
+    assert.ok(s.tk.c === 1 << 2, 'marked'); assert.equal(TK.waiting(s, TK.T.cup.t3, 't3', at(0)), null); assert.deepEqual(TK.waiting(s, TK.T.cup.t4, 't4', at(0)), { h: 1 });
+    if (online) assert.equal(G.cupDay(s, 't3', at(9)).runs, packs, 'the clock of the device starts no new day of the cup');
+  }
+  TK.setTruth(null);
+  const s = ready(); s.tk.day = TK.dayNo(at(0)); s.tk.o = 0; assert.deepEqual(TK.claimed(s, TK.T.cup.t5, 't5', at(0)), { h: 2 }); assert.equal(TK.claimed(s, TK.T.cup.t5, 't5', at(0)), null);
+  const back = clone(s); delete back.tk; assert.equal(TK.claimed(L.migrate(back), TK.T.cup.t5, 't5', at(0)), null, 'an older page does not forget it');
+  TK.setTruth(at(1).getTime()); assert.deepEqual(TK.claimed(s, TK.T.cup.t5, 't5', at(1)), { h: 2 }, 'tomorrow again'); TK.setTruth(null);
+});
+
+test('a newcomer may begin six drafts for nothing and give them up, then each costs one; whoever has no team and no ticket can always draft', () => {
+  const s = L.newSave(at(0)), r = rng(5); let free = 0;
+  for (let i = 0; i < 40 && s.tk.d > 0; i++) { const d = s.tk.d; draft(s, r, at(0), { stop: 1 }); if (s.tk.d === d) free += 1; }
+  assert.equal(free, TK.T.tries); assert.equal(s.tk.d, 0); assert.equal(TK.freeDraft(s), 'first', 'no team, no ticket: never shut out');
+  const back = clone(s); delete back.tk; assert.equal(L.migrate(back).tk.b, TK.T.tries, 'an older page does not forget it');
+  const t = ready({ d: 3 }); t.stats.drafts = 2; t.tk.b = TK.T.tries; assert.equal(TK.freeDraft(t), '');
+  t.tk.b = 0; for (let i = 0; i < 5; i++) { L.startDraft(t, '321', at(0)); L.abandonDraft(t); } assert.equal(t.tk.b, 0, 'left before the first spin: not counted');
+});
+
+test('드래프트 대회 given up and begun again with the team of a free draft: no further free ones, also after a reload', () => {
+  let s = ready({ d: 6, e: 0 }); const r = rng(6); let n = 0;
+  draft(s, r, at(0)); assert.equal(s.tk.d, 5);
+  for (let i = 0; i < 12; i++) {
+    assert.equal(G.startDraftCup(s, r).ok, true); G.playDraftCup(s, r); const d = s.tk.d; L.clearResult(s);
+    assert.ok(draft(s, r, new Date(at(0).getTime() + (i + 1) * 6e4))); if (s.tk.d === d) n += 1; if (i % 2) s = L.migrate(clone(s)); G.quitDraftCup(s); s.tk.d = 6;
+  }
+  assert.ok(n <= 6, `${n} of 12 free: only behind a paid one`);
+});
+
+test('an old save is told of the tickets once: when it is opened again they are its own', () => {
+  const raw = clone(ready()); delete raw.tk; raw.social.noticeSeen = [];
+  const s = L.migrate(raw); assert.equal(TK.isFirst(s), true); const again = L.migrate(clone(s)); assert.deepEqual(hold(again), hold(s)); assert.equal(TK.isFirst(again), false);
+});
+
 test('오늘의 드래프트 takes no ticket and brings none', async () => {
   const { readFileSync } = await import('node:fs');
   for (const f of ['day.js', 'day-rules.js', 'day-data.js']) assert.ok(!/tickets\.js|startDraft\(|L\.spin\(/.test(readFileSync(new URL(`../game/${f}`, import.meta.url), 'utf8')), f);

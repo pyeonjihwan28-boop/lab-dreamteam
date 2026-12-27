@@ -1585,6 +1585,7 @@ class DraftScreen {
         <span class="dr-kicker" aria-hidden="true">/// FULL TIME</span>
         <h1 class="dr-hero-t">드림팀 완성</h1>
         <div class="dr-hero-band">${bits.map((b) => `<span>${b}</span>`).join('')}</div>
+        ${res.tickets ? `<div class="dr-hero-tk">${gotTicketsHTML(res.tickets, 62)}</div>` : ''}
       </div>
       <div class="dr-hero-r">
         ${res.isBest ? `<div class="dr-best${animate ? '' : ' is-in'}" id="dr-best">${ic('trophy', 18)}<span>새 최고 기록!</span>${prev}</div>` : ''}

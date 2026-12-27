@@ -40,6 +40,8 @@
 @media (max-width: 760px), (pointer: coarse), (hover: none) {
   .lv > .view-head { flex-wrap: wrap; }
   .lv > .view-head h1 { flex: 1 1 0; }
+  .lv-wide { display: none; }
+  .lv > .view-head h1:has(.lv-wide) { font-size: 19px; letter-spacing: -.02em; }
   .lv > .view-head > .lv-keys { display: none; }
   .lv > .view-head > .en { margin-left: auto; }
 }

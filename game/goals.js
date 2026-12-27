@@ -102,6 +102,8 @@ function missionsRender(root, params, app) {
   const ready = [...readyM, ...readyA, ...readyW];
   const readySum = rewardSum([...readyA, ...readyW]);
   readySum.coins += rewardSum(readyM, false).coins;
+  // (each of them as its own row promises it)
+  const readyTk = readyM.reduce((a) => TK.sum(a, TK.waiting(app.save, TK.T.mission, 'm', now)), readyW.length ? TK.waiting(app.save, TK.T.week, 'w', now) : null);
   const msDone = ms.filter((m) => m.done).length;
   const achDone = ach.filter((a) => a.done || a.claimed).length; // reached, its reward taken or not
   const title = titleOf(app);
@@ -111,14 +113,14 @@ function missionsRender(root, params, app) {
     <section class="mt-paper mt-mis-band" aria-label="받을 보상">
       <span class="mt-paper-tag">받을 보상</span>
       <div class="mt-paper-body">
-        ${ready.length ? `<p class="mt-ready"><b class="mt-ready-n">${ready.length}</b><span>개</span><span class="mt-ready-c">${rewardHTML(readySum, true)}</span></p>
+        ${ready.length ? `<p class="mt-ready"><b class="mt-ready-n">${ready.length}</b><span>개</span><span class="mt-ready-c">${rewardHTML(readySum, true)}${ticketRewardHTML(readyTk)}</span></p>
           <button type="button" class="btn btn-dark mt-claim-all" data-act="claim-all">${ico('check', 18)}<span>모두 받기</span></button>`
         : `<p class="mt-ready is-none">지금 받을 보상은 없어요 <span class="mt-dim-ink">미션을 깨면 여기서 받아요</span></p>`}
       </div>
     </section>
     <div class="mt-daily-row${ds.canClaim ? ' is-ready' : ''}">
       <span class="mt-daily-ic" aria-hidden="true">${ico('calendar', 24)}</span>
-      <p class="mt-daily-t">${ds.canClaim ? `<b>출석 보상 ${num(ds.day, 1)}일째</b> <span class="mt-daily-c">${coin(num(ds.reward))}</span>` : `<b>오늘 출석 완료</b> <span class="mt-dim">${num(ds.streak)}번째 출석</span>`}</p>
+      <p class="mt-daily-t">${ds.canClaim ? `<b>출석 보상 ${num(ds.day, 1)}일째</b> <span class="mt-daily-c">${coin(num(ds.reward))}</span>${ticketRewardHTML(TK.waiting(app.save, TK.T.attend[num(ds.day, 1)], 'a', now))}` : `<b>오늘 출석 완료</b> <span class="mt-dim">${num(ds.streak)}번째 출석</span>`}</p>
       <button type="button" class="btn ${ds.canClaim ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="daily">${ds.canClaim ? '받으러 가기' : '출석 보기'}</button>
     </div>
     ${weekHTML(week, TK.waiting(app.save, TK.T.week, 'w', now))}

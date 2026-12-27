@@ -196,6 +196,10 @@
   font-weight: 700;
   line-height: 1.35;
 }
+/* no ticket of the 난이도: where they come from; the row of the opponents gives its place, so the button under it stays where it was */
+.st-notk { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; color: var(--paper); font-size: calc(14px * var(--fz)); font-weight: 700; line-height: 1.35; }
+.st-notk ~ .st-go { margin-top: 0; }
+.st-card:has(.st-notk) .st-opp { display: none; }
 .st-lock.is-run { color: var(--green); border-color: var(--green); }
 .st-card.is-locked .st-card-art { opacity: .45; }
 .st-card.is-locked h3 { color: var(--muted); }
@@ -209,6 +213,8 @@
   .st-list:not(.st-list-low) .st-card-body { gap: 6px; }
   .st-list:not(.st-list-low) .st-kv { gap: 1px; }
 }
+/* the same on a PC window of a usual low height (1366 x 768) */
+@media (min-width: 900px) and (max-height: 800px) { .st-list:not(.st-list-low, .st-list-sp) .st-card-art { aspect-ratio: 16 / 6; } }
 .st-lv { display: flex; flex-wrap: nowrap; margin-top: auto; }
 .st-lv > button { flex: 1 1 0; min-width: 0; padding: 0 6px; gap: 5px; white-space: nowrap; }
 /* the tickets of a level (none left: red, the button can still be pressed to look at the match) */
@@ -220,6 +226,13 @@
 @media (max-width: 379px) { .st-lv > button { padding: 0 2px; gap: 3px; } .st-lv .tk-pic { width: 19px; height: 12px; } .st-lv small { font-size: calc(12px * var(--fz)); } }
 .st-lv ~ .st-go, .st-lv ~ .st-cup-acts, .st-lv ~ .st-lock { margin-top: 0; }
 .st-prac { display: grid; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--sep); }
+/* 온라인 대전 on a phone: 컴퓨터와 연습 stays above the music strip with the row of three over it */
+@media (max-width: 599px) {
+  .st-duel { gap: 5px; padding: 10px 14px; }
+  .st-duel .st-kv { gap: 0; }
+  .st-duel .st-kv > div { min-height: 22px; }
+  .st-prac { gap: 6px; margin-top: 0; padding-top: 7px; }
+}
 .st-how { display: grid; gap: 6px; margin-top: 12px; }
 .st-how > span { color: var(--muted); font-size: calc(14px * var(--fz)); font-weight: 700; }
 /* not open yet: a low card, the picture beside the words */

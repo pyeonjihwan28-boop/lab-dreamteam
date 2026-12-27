@@ -355,6 +355,7 @@
 .dlg-actions #daily-claim:disabled { flex: 1.8 1 0; min-width: 0; padding: 0 10px; line-height: 1.2; white-space: normal; }
 .mt-day.is-done { border-color: #1a4a2c; background: #111a10; color: var(--mt-green); }
 .mt-day.is-today { border-color: var(--mt-green); background: var(--mt-green); color: var(--mt-black); }
+.mt-day.is-today:not(.is-done) .mt-day-tk { color: inherit; font-weight: 900; }   /* green on its green cell could not be read */
 .mt-day.is-today.is-done { border-color: var(--mt-green); background: #1b3a17; color: var(--mt-green); }
 .mt-day-d { font: 900 calc(14px * var(--fz))/1 var(--mt-fn); letter-spacing: .05em; }
 .mt-day-ic { display: grid; place-items: center; min-height: 30px; }

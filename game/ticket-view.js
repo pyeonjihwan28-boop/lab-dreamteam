@@ -49,8 +49,8 @@ export function ticketChances(table) {
 }
 /** The same as a reward row of the missions writes it (goals.js). */
 export const ticketRewardHTML = (what) => has(what).map((k) => `<span class="mt-rw is-tk">${ticketIcon(k, 18)}<span>${TK.NAME[k]} <b>${what[k]}</b>장</span></span>`).join('');
-/** One day of 출석 (a narrow cell), the winner's row of a tournament: the ticket and how many. */
-export const ticketCellHTML = (what) => has(what).map((k) => `<small class="mt-day-tk" title="${TK.NAME[k]}">${ticketIcon(k, 19)}<span aria-hidden="true">×${what[k]}</span><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></small>`).join('');
+/** One day of 출석 (a narrow cell), the winner's row of a tournament (`had`: taken today, once a day): the ticket and how many. */
+export const ticketCellHTML = (what, had = false) => has(what).map((k) => `<small class="mt-day-tk${had ? ' is-had' : ''}" title="${TK.NAME[k]}">${ticketIcon(k, 19)}<span${had ? '' : ' aria-hidden="true"'}>${had ? '받음' : `×${what[k]}`}</span><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></small>`).join('');
 /** A message of tickets: what it is about and the kinds side by side with their numbers. It stands at the top, away from the 플레이 button. */
 export function ticketMessage(app, title, what) {
   const row = has(what).map((k, i) => `<span class="tk-say" style="--i:${i}">${ticketIcon(k, 24)}<b class="num" aria-hidden="true">${TK.shown(what[k])}</b><span class="sr-only">${TK.NAME[k]} ${what[k]}장</span></span>`).join('');
