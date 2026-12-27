@@ -134,6 +134,16 @@ await test('the lobby: the button says it until it was read, after the results o
   const press = () => { const el = { id: 'lob-day', classList: { contains: () => false }, dataset: {}, closest: (q) => (q === 'button' ? el : null) }; onLobbyClick({ target: el, currentTarget: { contains: () => true } }, app, x); return app.went.pop(); };
   assert.deepEqual(press(), ['day', { mode: 'away' }]); A.sawRows(app); refreshLobby(root, app, x); assert.doesNotMatch(said(), /한 판/); assert.equal(press()[0], 'day');
 });
+await test('every door leads to the same card with the 난이도: the row, the button of a team window, a profile; the lobby\'s 다음 line brings the rows into sight', async () => {
+  const { people: [a, b] } = world(2), d = D0 + 1, p = (w) => R.pickBy(R.dayBoard(d), w);
+  a.save.day.got = [{ d, s: R.dayStamp(), p: p((c) => c.ovr) }]; b.save.day.got = [{ d, s: R.dayStamp(), p: p((c, z) => -Math.abs(c.ovr - z.fair)) }]; await a.write(); await b.write();
+  const app = b.app(); let asked = null, moved = 0; app.dialog = (o) => { asked = o; return Promise.resolve('play'); }; page.root.isConnected = true; page.$('.aw').scrollIntoView = () => { moved += 1; }; page.$('.aw-rows').getBoundingClientRect = () => ({ top: 300, bottom: 500, height: 200 });
+  dayView.render(page.root, { mode: 'away' }, app); assert.equal(moved, 0); dayView.leave();
+  dayView.render(page.root, { mode: 'away', down: true }, app); assert.equal(moved, 1); await wait(40); assert.match(text(page.root.innerHTML), /하루/);
+  page.press('team', { uid: a.uid }); assert.ok(asked.actions.some((x) => x.label === '베스트 VII로 한 판' && x.value === 'play'), JSON.stringify(asked.actions)); await wait(40); const [win] = app.went.splice(0);
+  page.press('away-play', { uid: a.uid }); await wait(40); const [row] = app.went.splice(0); dayView.leave();
+  assert.equal(win[0], 'live'); assert.deepEqual(win, row); assert.equal(win[1].hand, true); assert.ok(!('level' in win[1]), 'the 난이도 is asked on the card of the match (away-match.test.js), not on the way');
+});
 await test('the seven he has gone away: the word for it, no match; offline the seven that was read is played', async () => {
   const { pr, people: [a, b] } = world(2); await a.write(); await b.write(); let v = await sees(a);
   b.save.bestXI = null; await b.ps.publish(L.newSave(), { force: true }); assert.equal(await A.playAway(v.app, b.uid, { from: 'day' }), false); assert.match(v.app.toasts[0], /상대의 베스트 VII가 아직 없어요/); assert.equal(v.app.went.length, 0);

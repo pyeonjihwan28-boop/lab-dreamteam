@@ -3791,6 +3791,19 @@ MOM 티켓 1,500 in its DEC-0014 section).
 **난이도의 상금** (`T.prize` 한 줄, `league.js atLevel`이 읽는다): 이기면 쉬움 1배(전과 같음), 보통 1.5배, 어려움 3배의 코인과 트로피. 입장료, 비길 때, 질 때 잃는 것은 세 난이도가 같다. 토너먼트는 라운드마다의 트로피에 곱하고 상품의 개수는 그대로다. 카드와 묻는 창의 상금이 곱한 값이다.
 - **알림의 자리** (`base.css`, `lobby.css`, `tests/messages.test.js`): 티켓 알림은 맨 위, 다른 알림(한 판의 패배, 출석 코인)은 아래. 둘이 다 위에 서는 화면(오늘의 드래프트, 낮은 창의 조작법 카드)에서는 티켓 알림도 차례대로 줄을 선다. 티켓 알림 둘은 한 자리라서 새 것만 보인다. 320x568의 로비에서는 한 줄 알림이 플레이 아래에 선다.
 
+### 로비가 부르는 순서 (2026-12-27)
+
+One call for one thing, one message at a time. From the most important down; what stands higher silences what would lead to the same place:
+
+1. **플레이**, always whole and in sight at 320x568, 390x844, 844x390, 1366x768: its small line says what comes ("첫 드림팀 뽑기", "이어하기", "결과 보기", "드림팀 드래프트").
+2. **The line under 플레이** (`#lob-sub`): no 드래프트 티켓 (and where the next one comes from), or too few coins for a spin. Without a 드래프트 티켓 there is no 다음 line.
+3. **The 오늘의 드래프트 button**, its one line (`lobby.js dayOf`): the results of a day ("어제 결과 나왔어요") > "내 팀이 한 판 했어요" > a draft under way (n / 7) > "완료" or who came after me > what the day asks.
+   The first two are news (`dayNews`): then the 다음 line leads neither to 오늘의 드래프트 nor to a 한 판.
+4. **The 다음 line** (newcomers only, below). While it leads to 오늘의 드래프트 the button there has no green dot of its own.
+
+Counts on 보상, 출석, 우편함, 도감 and a pack that can be opened are numbers on their own buttons and stay. The tickets of the day are told by one message at the top that goes by itself; the lobby has no row of them.
+Tests: `tests/next-line.test.js`, `tests/away-store.test.js` (every door of a 한 판 leads to the card with the 난이도).
+
 ### 처음 온 사람 (2026-12-27)
 
 The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처음오는 사람들이 게임 기능을 효율적으로 이해하면 좋겠어". Nothing here changes a rule, a price, a chance or a reward.
@@ -3807,7 +3820,7 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
   (`syncBestXI`), so a new card used to change it in silence. Where cards come in, the line that said how many went into the 도감 now says
   "내 베스트 VII가 세졌어요 / 김태경 77 → 이백호 80 / 팀 86 → 87": the 승리 팩 (`shop.js winPackModal`), the shop's packs and 오늘의 스카우트 (`revealDialog`, once every card
   lies open), and the band at the end of a draft (`draft.js bestXINoticeHTML`; the team before is remembered from the start of the draft, not over a reload). The two men are
-  the greatest change ("외 1명" for more); the 평점 stands there only when it rose. Nothing stronger, no team yet, a line-up set by hand: the lines are as before. No dialog and no press more.
+  the greatest change ("외 1명" for more; a 티켓 of the same pack stands under it, on a phone lying down small beside it); the 평점 stands there only when it rose. Nothing stronger, no team yet, a line-up set by hand: the lines are as before. No dialog and no press more.
 - **What a card of the 거래소 is good for**: a listing that would play for me says so in the place of the line about copies (`trade.js meLine`, `.trd-sale-me.is-team`, also in the
   question before buying and in the message after it): "내 팀에서 · 김현빈 85 → 천서준 88", and "· 팀 88 → 89" only when the 평점 rises. It is asked with `gainWith`, the
   same rule that sets the 베스트 VII, for the rows that are drawn, and remembered while cards and team stay the same. Every other listing reads as before.
@@ -3818,10 +3831,12 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
   tutorial open): 스핀 glows until it is pressed, and beside 리롤 stands "숫자가 클수록 잘해요" until the first card is picked. Whoever owns a card never sees them.
 - 랩's speech bubble does not come up during a draft and on its result (`lab.js labSay`): it lay over the buttons.
 - **다음, the lobby's line for somebody new** (`next-line.js`, tested in `tests/next-line.test.js`). In the place of the five leagues above 플레이 (`#lob-track.is-next`; on the low
-  upright phones, where the leagues are hidden, in a row of its own under 플레이) stands one thing of the game he has not done yet, with its reason in one short line; a press goes
+  upright phones, where the leagues are hidden, beside 플레이 as on a phone lying down: a row of its own lay over 보상, 미션 and the packs) stands one thing of the game he has not done yet, with its reason in one short line; a press goes
   there. In this order: 첫 드림팀, the first match (ground and reason from `advice.js stepOf`), the first 승리 팩 once it is ready, the next goal of the 베스트 VII's 평점 up to 90,
   a listing of the 거래소 that would make his team stronger and that he can buy now (`trade.js bestBuy`; none, no word of it), the first tournament with a fair chance, a match by
-  hand, 오늘의 드래프트 from the second day on, the first 강화, and at last "더 궁금하면 랩".
+  hand, 난이도 보통 (once he has won, has a 보통 티켓 and a ground where its chance is fair; `advice.js level`), 오늘의 드래프트 from the second day on, a 한 판 (second day, once
+  somebody is there to be played; its rows are brought into the window), the first 강화, and at last "더 궁금하면 랩".
+  - Never to a match without its 티켓, never to a ground that is shut. The line for the first team is not drawn: 플레이 says "첫 드림팀 뽑기" itself.
   - A line is gone for good once the thing is done, once it was opened, or after two visits of the lobby without a press (`LOOKS`); 첫 드림팀 alone waits as long as it takes. What
     stands there does not change by itself. Rewards are not named, the 보상 button says them. No count of days, nothing that runs out.
   - Up to 8 teams and 30 matches (`FEW_DRAFTS`, `FEW_MATCHES`), or until all is known; then, and for every save that is past that, the lobby is as it always was.

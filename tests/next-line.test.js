@@ -80,7 +80,7 @@ test('never to a match without its 티켓, never to a place that is shut', () =>
 
 test('the new things have a line each: 보통 once it can be won, 한 판 from the second day on and only when somebody is there', () => {
   const s = past(['level']), l = nextLine(s, NOW);
-  assert.equal(l.id, 'level'); assert.equal(l.title, '난이도 보통에 도전'); assert.equal(l.why, '이기면 상금 1.5배'); assert.equal(l.action.params.tab, 'stadium');
+  assert.equal(l.id, 'level'); assert.equal(l.title, '난이도 보통 도전'); assert.equal(l.why, '이기면 상금 1.5배'); assert.equal(l.action.params.tab, 'stadium');
   const team = G.bestXITeam(s), def = G.stadiumList(s, true).find((x) => x.id === l.action.params.id); assert.ok(G.teamOdds(s, G.atLevel(def, 1), team).win >= 40);
   assert.equal(id(past(['level'], 0)), null, 'nothing won yet: first that'); s.tk.n = 0; assert.equal(id(s), null); s.tk.n = 4;
   L.setGroundLevel(s, def.id, 1); assert.equal(id(s), null, 'he has chosen one: he knows');

@@ -90,13 +90,13 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.match(t.$('#lob-league').textContent, /루키 리그/);
   assert.ok(t.$('#hdr').classList.contains('is-lobby'), 'the header hides its coins in the lobby');
   assert.match(t.$('#btn-start').textContent, /플레이/);
-  assert.match(t.$('#btn-start').textContent, /드림팀 드래프트/);
+  assert.match(t.$('#btn-start').textContent, /첫 드림팀 뽑기/);
   assert.equal(t.$('#lob-xi').hidden, true, 'no 베스트 VII pitch before the first draft');
   assert.equal(t.d.querySelectorAll('#lob-slots .lob-slot').length, 4, 'four slots');
   assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 0, 'no pack on a fresh save');
   assert.match(t.$('#lob-slots').textContent, /승리 팩 보관함 0 \/ 4/);
   // somebody new has the next thing to do there, whoever knows the game the five leagues (next-line.js, 2026-12-27)
-  assert.ok(t.$('#lob-track').classList.contains('is-next')); assert.match(t.$('#lob-track').textContent, /다음첫 드림팀선수 7명 뽑기/);
+  assert.ok(!t.$('#lob-track').classList.contains('is-next'), '플레이 says it itself: one call for one thing');
   const knows = L.newSave(0); knows.stats.drafts = 9; const k = await boot(knows);
   assert.equal(k.d.querySelectorAll('#lob-track .lob-step').length, 5); assert.equal(k.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1); assert.equal(k.$('#lob-track').classList.contains('is-next'), false);
   k.click('#lob-track'); await sleep(20); assert.equal(k.view(), 'stadium'); k.close();

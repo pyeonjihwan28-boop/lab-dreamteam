@@ -2,10 +2,13 @@
 import assert from 'node:assert/strict';
 import { buildDB, FORMATIONS } from '../game/data.js';
 import * as L from '../game/logic.js';
+import { readFileSync } from 'node:fs';
+import { makePage } from './tools/page.mjs';
 import { gain, gainHTML, gainWith, gainWords, lineup } from '../game/team-gain.js';
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
+makePage(); await import('../game/shop.js'); const { modals } = await import('../game/meta.js'), src = (f) => readFileSync(new URL(`../game/${f}`, import.meta.url), 'utf8');
 const DB = buildDB(), clone = (x) => JSON.parse(JSON.stringify(x));
 /** A team of the weakest cards, one of each man, and nothing else. */
 function weak() {
@@ -60,6 +63,15 @@ test('silence where nothing got stronger: no team yet, a card that would not pla
   const hand = clone(s); hand.bestXI.manual = true;
   assert.equal(gainWith(hand, best('GK').id), null);
   assert.equal(gain({ ...lineup(s), formation: '222' }, lineup(s)), null);
+});
+
+test('a pack that brings a 티켓 too says both, the won one and the bought one; every draft, with or without a 드래프트 티켓, begins at the one place that remembers the team', () => {
+  const s = weak(), c = best('FW'), g = gainWith(s, c.id), said = [], pack = [{ id: c.id, isNew: true, copies: 1 }], app = { save: s, db: DB, fast: true, reducedMotion: true, now: () => new Date(2026, 11, 27, 15), sfx() {}, dialog(o) { said.push(o.body); return Promise.resolve('ok'); } };
+  assert.ok(g && gainHTML(g)); modals.pack(app, { ok: true, grade: 3, name: '에이스 팩', pack, tickets: { n: 1 }, gain: g });
+  for (const h of said) { assert.match(h, /내 베스트 VII가 세졌어요/); assert.match(h, /보통 티켓 1장/); assert.ok(h.indexOf('세졌어요') < h.indexOf('보통 티켓')); }
+  assert.equal(said.length, 1);
+  const shop = src('shop.js'), i = shop.indexOf('function packReveal('), reveal = shop.slice(i, shop.indexOf('\nfunction ', i + 5)); assert.match(reveal, /tickets: res\.tickets,\s+better: res\.gain,/);
+  const draft = src('draft.js'); assert.equal((draft.match(/L\.startDraft\(/g) || []).length, 1); assert.ok(draft.indexOf('teamWas = lineup(save);') > 0 && draft.indexOf('teamWas = lineup(save);') < draft.indexOf('L.startDraft('));
 });
 
 console.log(`\nteam-gain.test: ${n}/${n + bad} passed`);

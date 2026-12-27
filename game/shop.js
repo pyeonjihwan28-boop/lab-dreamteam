@@ -303,7 +303,7 @@ function revealDialog(app, { title, en, items, summary, actions, open = null, be
         <p class="mt-reveal-note ${it.isNew ? 'is-new' : 'is-dup'}">${esc(it.note)}</p>
       </div>`;
   }).join('')}</div>
-    ${better ? `<div class="mt-reveal-sum">${gainHTML(better)}</div>` : `<p class="mt-reveal-sum" role="status">${esc(summary)}</p>`}${tickets ? `<p class="mt-reveal-sum tk-row is-mid">${gotTicketsHTML(tickets, 132)}</p>` : ''}`;
+    ${better ? `<div class="mt-reveal-sum">${gainHTML(better)}${tickets ? `<p class="tk-row is-mid">${gotTicketsHTML(tickets, 132)}</p>` : ''}</div>` : `<p class="mt-reveal-sum" role="status">${esc(summary)}</p>${tickets ? `<p class="mt-reveal-sum tk-row is-mid">${gotTicketsHTML(tickets, 132)}</p>` : ''}`}`;
 
   const slots = [...node.querySelectorAll('.mt-reveal-slot')];
   const flipOf = (slot) => slot.querySelector('.flip') || slot.firstElementChild;

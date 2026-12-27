@@ -329,6 +329,9 @@
 .mt-reveal-sum:has(> .tg) { position: sticky; bottom: 0; z-index: 2; pointer-events: none; }
 .mt-reveal-sum > .tg { padding: 6px 12px; background: #1d3325; }
 .mt-reveal-sum > .tg small { flex: none; }
+.mt-reveal-sum:has(> .tk-row) { display: flex; align-items: center; gap: 8px; }
+.mt-reveal-sum:has(> .tk-row) > .tg { flex: 1 1 0; }
+.mt-reveal-sum > .tk-row { margin: 0; padding: 4px 8px; border-radius: 8px; background: #1e1e1e; }
 }
 /* rarity flourish (pillar P3): a label + ring burst behind a 스타 / 레전드 card as it flips.
    Only transform / opacity animate, on elements without filters; the bursts are clipped just
