@@ -219,7 +219,7 @@ test('the seams after a goal: the replay opens on the ball, ends on the man whos
     q.view.preparePov = () => {}; const g = q.show.goal; if (!g || q.show.goal !== g || f.goals.length > 1) return; const t = (f.tick - g.tick) / 60, r = t - GOAL_S.joy, w = 115;
     if (d.cam && r > 0.1 && r < OPEN.till) { opened += 1; assert.ok(d.ball.x - d.cam.x > -0.06 * w * d.cam.zoom, `the ball left of the middle at ${r} s`); }
     const cut = AGAIN_S.top + leadOf('lab');
-    if (d.cam && !d.pov && g.pov && r > cut - 0.3 && r < cut) { ended += 1; const h = q.view.headOf(g.who); assert.ok(Math.abs(h.x - d.cam.x + SEAM.left * w * d.cam.zoom) < 0.05 * w * d.cam.zoom && d.cam.zoom < 0.2, `him at ${r} s, zoom ${d.cam.zoom}`); }
+    if (d.cam && !d.pov && g.pov && r > cut - 0.3 && r < cut) { ended += 1; const h = q.view.headOf(g.who); assert.ok(Math.abs(h.x - d.cam.x + SEAM.left[g.right ? 1 : 0] * w * d.cam.zoom) < 0.05 * w * d.cam.zoom && d.cam.zoom < 0.2, `him at ${r} s, zoom ${d.cam.zoom}`); }
     if (d.pov) { pov += 1; still = last !== null && d.tick - last < 0.1 ? still + 1 : 0; most = Math.max(most, still); last = d.tick; }
   });
   assert.ok(opened > 8 && ended > 8 && pov > 200, `${ended} ${pov}`); assert.ok(most < 6, `${most} pictures of HYPERLAB stood still`);

@@ -107,9 +107,9 @@ export const OPEN = Object.freeze({ x: 0.02, y: 0.2, till: 0.55, s: 0.9 });
 /**
  * Before HYPERLAB the picture goes to the man whose eyes come next (the owner, 2026-12-27: "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘"). The order and the lengths are as they were.
  * It sets off `at` s before the blade does, when the ball lies in the net, and has him `s` s later: w, h = so many metres round him, down = the middle of it so far below his head (he is seen from head to foot),
- * left = he stands so far left of the middle (part of the width): the blade comes from the right, and he is the last it covers.
+ * left = he stands so far left of the middle (part of the width; at the left goal, at the right goal): the blade comes from the right, and he is the last it covers; at the left goal the net keeps its place beside him.
  */
-export const SEAM = Object.freeze({ at: 0.4, s: 0.6, w: 18, h: 12.5, down: 2.2, left: 0.2 });
+export const SEAM = Object.freeze({ at: 0.4, s: 0.6, w: 18, h: 12.5, down: 2.2, left: Object.freeze([0.02, 0.2]) });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 export const RAMP_S = 0.24;
 export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
@@ -660,7 +660,7 @@ class Show {
   into(q, g, s) {
     if (!(s > 0) || !q.cam) return q;
     const V = this.view, S = V.size(), I = SEAM, c = q.cam, h = V.headOf(g.who), k = pushIn(s / I.s), zoom = c.zoom * (Math.min(c.zoom, Math.max(I.w / S.w, I.h / S.h)) / c.zoom) ** k;
-    return { ...q, cam: { x: h.x + I.left * S.w * zoom * k - ((h.x - c.x) / c.zoom) * (1 - k) * zoom, y: h.y + I.down * k - ((h.y - c.y) / c.zoom) * (1 - k) * zoom, zoom } };
+    return { ...q, cam: { x: h.x + I.left[g.right ? 1 : 0] * S.w * zoom * k - ((h.x - c.x) / c.zoom) * (1 - k) * zoom, y: h.y + I.down * k - ((h.y - c.y) / c.zoom) * (1 - k) * zoom, zoom } };
   }
 
   /** The picture of the film R (filmOf) r seconds after it began. */
