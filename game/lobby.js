@@ -26,6 +26,8 @@ import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
 import { lobbyDay, dayTurn } from './day-rules.js';
 import { gain, lineup } from './team-gain.js';
+import { follow } from './goal-rules.js';
+import { nextLine, opened } from './next-line.js';
 
 const db = buildDB();
 
@@ -185,6 +187,9 @@ function parts(app, x) {
   out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 가득' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(trophyText(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
+  // somebody new has the next thing to do in the place of the leagues (next-line.js; its class: lobbyHTML, refreshLobby)
+  const nl = nextOf(app, x);
+  if (nl) out['lob-track'] = `<span class="lob-nx-k">다음</span><span class="lob-nx-tx"><b>${esc(nl.title)}</b><small>${esc(nl.why)}</small></span>${ic('chev-right', 20)}`;
   out['lob-sub'] = esc(cta.sub || '');
 
   // small links
@@ -199,6 +204,16 @@ function parts(app, x) {
 const SLOTS = 4;
 const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 const MORE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
+
+const nextOf = (app, x) => safe(() => nextLine(app.save, app.now(), x), null);
+/** A press on the 다음 line: there it goes, and what is known by that does not come again. */
+function goNext(app, x, line) {
+  const a = line.action;
+  if (opened(app.save, line.id)) app.commit();
+  if (line.id === 'pack') { openSlot(app, x, a.params.pack); return; }
+  app.sfx('click');
+  if (a.lab) app.openLab(); else follow(app, a);
+}
 
 export function lobbyHTML(app, x) {
   const p = parts(app, x);
@@ -249,7 +264,7 @@ export function lobbyHTML(app, x) {
     <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward has-pic')}${b('tile-missions', 'lob-btn has-pic lob-ms')}</div>
     <div class="lob-slots" id="lob-slots">${p['lob-slots']}</div>
     <div class="lob-go">
-      ${b('lob-track', 'lob-track')}
+      ${b('lob-track', `lob-track${nextOf(app, x) ? ' is-next' : ''}`)}
       ${b('btn-start', 'lob-play')}
       <p class="lob-sub lb-cta-sub" id="lob-sub"${p['lob-sub'] ? '' : ' hidden'}>${p['lob-sub']}</p>
     </div>
@@ -272,6 +287,7 @@ export function refreshLobby(root, app, x) {
       el.__lobHTML = html;
     }
     if (id === 'lob-sub' || id === 'lob-xi') el.hidden = !html;
+    if (id === 'lob-track') el.classList.toggle('is-next', html.includes('lob-nx-tx'));
   }
 }
 
@@ -340,7 +356,8 @@ export function onLobbyClick(e, app, x) {
     case 'btn-start': app.sfx('click'); x.start(); break;
     // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
     // the "+" beside the coins leads to where coins are won (the user's "+누르면 상점 말고 경기장 메뉴 가게", 2026-12-21)
-    case 'lob-league': case 'lob-track': case 'tile-stadium': case 'lob-coins': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
+    case 'lob-track': { const line = nextOf(app, x); if (line) goNext(app, x, line); else go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break; }
+    case 'lob-league': case 'tile-stadium': case 'lob-coins': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;

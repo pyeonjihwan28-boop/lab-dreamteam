@@ -3729,3 +3729,12 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
   the old start back. In its place the draft says two things, each at the place where it is needed and never both at once (`draft.js firstEver`: not one card owned, no
   tutorial open): 스핀 glows until it is pressed, and beside 리롤 stands "숫자가 클수록 잘해요" until the first card is picked. Whoever owns a card never sees them.
 - 랩's speech bubble does not come up during a draft and on its result (`lab.js labSay`): it lay over the buttons.
+- **다음, the lobby's line for somebody new** (`next-line.js`, tested in `tests/next-line.test.js`). In the place of the five leagues above 플레이 (`#lob-track.is-next`; on the low
+  upright phones, where the leagues are hidden, in a row of its own under 플레이) stands one thing of the game he has not done yet, with its reason in one short line; a press goes
+  there. In this order: 첫 드림팀, the first match (ground and reason from `advice.js stepOf`), the first 승리 팩 once it is ready, the next goal of the 베스트 VII's 평점 up to 90,
+  a listing of the 거래소 that would make his team stronger and that he can buy now (`trade.js bestBuy`; none, no word of it), the first tournament with a fair chance, a match by
+  hand, 오늘의 드래프트 from the second day on, the first 강화, and at last "더 궁금하면 랩".
+  - A line is gone for good once the thing is done, once it was opened, or after two visits of the lobby without a press (`LOOKS`); 첫 드림팀 alone waits as long as it takes. What
+    stands there does not change by itself. Rewards are not named, the 보상 button says them. No count of days, nothing that runs out.
+  - Up to 8 teams and 30 matches (`FEW_DRAFTS`, `FEW_MATCHES`), or until all is known; then, and for every save that is past that, the lobby is as it always was.
+  - It is kept in `save.tips` { at, n, seen } (`logic.cleanTips`), a field that only a save that had such a line has. A new thing of the game is one more row in `STEPS`.

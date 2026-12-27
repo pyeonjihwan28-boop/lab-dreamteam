@@ -2316,6 +2316,15 @@ export const tradeView = {
 // ---------------------------------------------------------------------------
 
 /** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
+/** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
+export function bestBuy(app) {
+  if (S.phase !== 'online' || !S.sure) return null;
+  const now = Date.now(), rows = S.open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
+  const by = (r) => (r.better.to - r.better.from) * 100 + r.better.in.ovr - r.better.out.ovr, price = (r) => Number(r.o.want.coins) || 0;
+  const best = rows.sort((a, b) => by(b) - by(a) || price(a) - price(b))[0];
+  return best ? { name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
+}
+
 export function tradeTile(app) {
   // the store may have come since the phase was set (bootTrade looks for it)
   const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase === 'none' ? 'idle' : S.phase;

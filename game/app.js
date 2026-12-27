@@ -17,6 +17,7 @@ import * as A from './art.js';
 import * as C from './components.js';
 import { warmMen, watchMen } from './card-men.js';
 import * as LB from './lobby.js';
+import { look } from './next-line.js';
 import { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } from './ui.js';
 import { syncSeason, seasonEndText } from './league.js';
 import { startPresence } from './presence.js';
@@ -1081,6 +1082,7 @@ function ctaSubText() {
 function lobbyCtx() {
   return {
     tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
+    buy: () => (mods.trade && typeof mods.trade.bestBuy === 'function' ? mods.trade.bestBuy(app) : null), // for the 다음 line (next-line.js)
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');
@@ -1152,6 +1154,7 @@ const lobbyView = {
     root.classList.add('lob-view');
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
+    try { if (look(save, app.now(), lobbyCtx())) commit(); } catch (err) { console.error('[shell] next', err); }   // the 다음 line has its turn (newcomers only)
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     paintLobbyOnline();
     try { worldStop(); } catch (err) { /* ignore */ }

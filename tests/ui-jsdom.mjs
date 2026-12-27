@@ -95,8 +95,11 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.equal(t.d.querySelectorAll('#lob-slots .lob-slot').length, 4, 'four slots');
   assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 0, 'no pack on a fresh save');
   assert.match(t.$('#lob-slots').textContent, /승리 팩 보관함 0 \/ 4/);
-  assert.equal(t.d.querySelectorAll('#lob-track .lob-step').length, 5);
-  assert.equal(t.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1);
+  // somebody new has the next thing to do there, whoever knows the game the five leagues (next-line.js, 2026-12-27)
+  assert.ok(t.$('#lob-track').classList.contains('is-next')); assert.match(t.$('#lob-track').textContent, /다음첫 드림팀선수 7명 뽑기/);
+  const knows = L.newSave(0); knows.stats.drafts = 9; const k = await boot(knows);
+  assert.equal(k.d.querySelectorAll('#lob-track .lob-step').length, 5); assert.equal(k.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1); assert.equal(k.$('#lob-track').classList.contains('is-next'), false);
+  k.click('#lob-track'); await sleep(20); assert.equal(k.view(), 'stadium'); k.close();
   // the buttons sit where the reference has them: left stack 기록실, 상점, 베스트 VII, then 도감 + 거래소
   assert.deepEqual([...t.d.querySelectorAll('.lob-stage > button')].map((b) => b.id), ['tile-records', 'tile-shop', 'tile-bestxi', 'tile-album', 'tile-trade', 'tile-friends', 'tile-arena']);
   // the right column, with 온라인 대전 under 경기장 (2026-12-20)
@@ -112,7 +115,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   }
   await t.dialogOk();
   assert.equal(t.view(), 'lobby');
-  t.click('#lob-track'); await sleep(20); assert.equal(t.view(), 'stadium'); assert.ok(!t.$('#hdr').classList.contains('is-lobby'), 'and shows them again elsewhere'); t.click('#btn-home'); await sleep(20);
+  t.click('#tile-stadium'); await sleep(20); assert.equal(t.view(), 'stadium'); assert.ok(!t.$('#hdr').classList.contains('is-lobby'), 'and shows them again elsewhere'); t.click('#btn-home'); await sleep(20);
   t.click('#lob-scout'); await sleep(20); assert.equal(t.view(), 'shop'); t.click('#btn-home'); await sleep(20);
   assert.match(t.$('#tile-special').textContent, /종료까지/);
   noBad(t.$('#view').textContent, 'lobby');
