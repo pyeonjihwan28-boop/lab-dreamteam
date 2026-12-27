@@ -181,9 +181,9 @@ await test('a match again out of a team\'s window: that one alone, then the tabl
   const root = fakeRoot(), app = fakeApp({ people: () => [person('a', '가온', [8], (c) => c.ovr)] }); dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app); await wait(20);
   root.press({ act: 'team', uid: 'a' }); assert.ok(!app.dialogs[0].actions.some((x) => x.value === 'scene'), 'not where motion is reduced');
   app.fast = false; app.reducedMotion = false; const save = JSON.stringify(app.save); app.dialog = (o) => { app.dialogs.push(o); return Promise.resolve('scene'); };
-  root.press({ act: 'team', uid: 'a' }); await wait(5); assert.ok(app.dialogs[1].actions.some((x) => x.value === 'scene')); assert.match(text(root), /표로/);
+  root.scrollTop = 240; root.press({ act: 'team', uid: 'a' }); await wait(5); assert.equal(root.scrollTop, 0, 'the score is on the screen'); assert.ok(app.dialogs[1].actions.some((x) => x.value === 'scene')); assert.match(text(root), /표로/);
   const t0 = performance.now(); while (/td-skip/.test(root.innerHTML) && performance.now() - t0 < 9000) await wait(30);
-  assert.ok(performance.now() - t0 < 6000); assert.match(text(root), /로비로/); assert.equal(JSON.stringify(app.save), save, 'looking changes nothing'); dayView.leave();
+  assert.ok(performance.now() - t0 < 6000); assert.match(text(root), /로비로/); assert.equal(root.scrollTop, 240); assert.equal(JSON.stringify(app.save), save, 'looking changes nothing'); dayView.leave();
 });
 await test('which matches are shown and what is said of them: at most three, one loss at most, the day\'s match last; a line is named only where it was really won or lost', () => {
   const kinds = {}; let days = 0;
@@ -219,10 +219,10 @@ await test('who came after my last look is told once, with our match, and can be
   assert.equal(R.lobbyDay(app.save, app.ms).v, '완료'); assert.equal(R.lobbyDay(app.save, app.ms, 2).v, '그 뒤 2명이 더 했어요');
   // in the evening two more
   all = [...all, person('b', '나래', [8]), person('c', '다솜', [8], (c, z) => 10 * z.mates - Math.abs(c.ovr - z.fair))]; root = fakeRoot(); app.fast = false; app.reducedMotion = false; dayView.render(root, {}, app); await wait(20);
-  assert.match(text(root), /그 뒤 2명이 더 했어요 · 나 \d : \d (나래|다솜)/); assert.match(text(root), /새 경기 보기/); assert.equal(app.save.day.got[0].m.length, 3);
+  assert.match(text(root), /그 뒤 2명이 더 했어요 나 \d : \d (나래|다솜)/); assert.match(text(root), /새 경기 보기/); assert.equal(app.save.day.got[0].m.length, 3);
   root.press({ act: 'new' }); assert.match(text(root), /표로/); root.press({ act: 'skip' }); assert.match(text(root), /그 뒤 2명이 더 했어요/); dayView.leave(); app.fast = true; app.reducedMotion = true;
   // the next day one more has come (the last hour), told beside the result of yesterday; then never again
-  all = [...all, person('d', '라온', [8], (c, z) => c.ovr * (c.pos === 'FW' ? 2 : 1) + 3 * z.mates)]; app.ms = at(9, 13); root = fakeRoot(); dayView.render(root, {}, app); await wait(20); assert.match(text(root), /어제 결과/); assert.match(text(root), /그 뒤 1명이 더 했어요 · 나 \d : \d 라온/); dayView.leave();
+  all = [...all, person('d', '라온', [8], (c, z) => c.ovr * (c.pos === 'FW' ? 2 : 1) + 3 * z.mates)]; app.ms = at(9, 13); root = fakeRoot(); dayView.render(root, {}, app); await wait(20); assert.match(text(root), /어제 결과/); assert.match(text(root), /그 뒤 1명이 더 했어요 나 \d : \d 라온/); dayView.leave();
   root = fakeRoot(); dayView.render(root, {}, app); await wait(20); assert.ok(!/그 뒤/.test(text(root))); dayView.leave();
   const { sharedDay, normalizeDay } = await import('../game/day-data.js'); assert.ok(sharedDay(app.save, D0 + 9).dd.every((x) => /^\d{5}\.[a-z0-9-]+\.[0-3]{7}$/.test(x)));
   assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(app.save))).day), JSON.stringify(app.save.day), 'kept over a reload');

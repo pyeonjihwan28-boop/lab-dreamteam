@@ -558,7 +558,7 @@ class Show {
       return { ...f, face: 1, near, cam };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
-    const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
+    const i = against && (!this.whole || g.own) ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
     const plan = this.view.actors?.party?.plan;
     if ((!against || this.whole) && plan) {
       const size = this.view.size(), team = plan.c.cast.length || plan.crowd;
@@ -566,7 +566,7 @@ class Show {
       const K = this.whole ? CELE_CAM.whole : team ? CELE_CAM.team : CELE_CAM.solo, zoom = Math.max(K.w / size.w, K.h / size.h) * (1 - CELE_CAM.push * Math.min(t, 3));
       return { ...f, cam: eye.go({ x: m.x, y: m.y - K.up, zoom: Math.min(close, zoom) }, dt, CELE_CAM.s) };
     }
-    return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
+    return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against && !this.whole ? close * 1.12 : close }, dt, against && !this.whole ? 0.6 : 0.42) };
   }
 
   /** HYPERLAB comes every second time there is a moment for it - a goal, a save, a miss alike - beginning with the first (the owner, 2026-12-26: "하이퍼랩은 나올 상황 발생하면 2번중에 1번만"). */

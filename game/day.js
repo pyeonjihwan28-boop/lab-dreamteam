@@ -122,11 +122,11 @@ async function counted(d) {
   const g = T.app && T.app.save === save && rowOf(d);
   if (g && Number.isInteger(n) && n > 0 && g.c !== n) { g.c = n; T.app.commit(); }
 }
-/** '그 뒤 2명이 더 했어요 · 나 3 : 2 하준': the best of their matches with me; '' without news. Nothing about a place that went down. */
+/** (HTML) '그 뒤 2명이 더 했어요 나 3 : 2 하준': the best of their matches with me; '' without news. Nothing about a place that went down. */
 function laterText(d, rows) {
   const l = T.later.get(d), me = rows.find((r) => r.me); if (!l || !me) return '';
   const b = R.dayBoard(d), r = newRows(d, rows).pop(), s = r ? R.meet(b, me.p, r.p) : null;
-  return `그 뒤 ${l.n}명이 더 했어요${r ? ` · 나 ${s[0]} : ${s[1]} ${r.name}` : ''}`;
+  return `그 뒤 ${l.n}명이 더 했어요${r ? ` <span>나 ${s[0]} : ${s[1]} ${esc(r.name)}</span>` : ''}`;
 }
 /** Up to two of those who came later: the one I lost to first, the one I did best against last. */
 function newRows(d, rows) {
@@ -156,7 +156,7 @@ function lastHTML(last) {
   return `<section class="td-last" aria-labelledby="td-last-h">
     <div class="td-last-tx"><h2 id="td-last-h">${yesterday ? '어제 결과' : `${R.dayText(last.d)} 결과`}</h2>
       <p class="td-word" role="status">${wordHTML(word)}</p>
-      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p>${rows && laterText(last.d, rows) ? `<p class="td-say">${esc(laterText(last.d, rows))}</p>` : ''}</div>
+      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p>${rows && laterText(last.d, rows) ? `<p class="td-say">${laterText(last.d, rows)}</p>` : ''}</div>
     <button type="button" class="btn btn-ghost btn-sm" data-act="table" data-d="${last.d}">표 보기</button>
   </section>`;
 }
@@ -354,7 +354,7 @@ function endShow(me = T.show) {
   if (!me || T.show !== me) return;
   clearTimeout(me.ms); T.show = null; endFilm(me);
   if (T.wait) T.wait = 'long';      // the others are not there yet: the lab teams' table meanwhile
-  if (T.root && T.root.isConnected && T.mode === 'table') draw();
+  if (T.root && T.root.isConnected && T.mode === 'table') { draw(); T.root.scrollTop = me.top || 0; }      // (where the finger was)
 }
 const scoreOf = (goals) => [true, false].map((mine) => goals.filter((g) => g.mine === mine).length);
 async function runShow(me) {
@@ -520,7 +520,7 @@ function tableHTML() {
       <section class="td-mine" aria-label="내 팀">
         <div class="td-mine-tx"><p class="td-word" role="status">${wordHTML(blank ? '순위를 불러와요' : headline(rows, !!g.late))}</p>
           <p class="td-sub">${blank ? '&nbsp;' : `${rows.length}팀${why ? ` · <span>${esc(why)}</span>` : ''}`}</p>
-          ${later ? `<p class="td-say">${esc(later)}</p>${isStill() || !newRows(T.d, rows).length ? '' : '<button type="button" class="btn btn-ghost btn-sm td-new" data-act="new">새 경기 보기</button>'}` : ''}
+          ${later ? `<p class="td-say">${later}</p>${isStill() || !newRows(T.d, rows).length ? '' : '<button type="button" class="btn btn-ghost btn-sm td-new" data-act="new">새 경기 보기</button>'}` : ''}
           ${blank || !best ? '' : `<button type="button" class="td-best" data-act="team" data-uid="${esc(best.uid)}"><small>${today ? '오늘의 경기' : '그날의 경기'}</small><span><b class="num">${x} : ${y}</b> ${esc(best.name)}</span><small>${esc(lines.get(best.uid).text)}</small></button>`}</div>
         <div class="td-mine-pitch">${pitchHTML(b.form, me.ids, { db: T.app.db, links: me.stats.links })}</div>
       </section>
@@ -575,7 +575,7 @@ function showTeam(uid) {
 }
 
 /** One or two matches of the open table once more, a moment each; then the table again. */
-function again(uids) { startShow(uids); draw(); }
+function again(uids) { const top = T.root.scrollTop; startShow(uids); T.show.top = top; draw(); T.root.scrollTop = 0; }
 const play = (uid, btn = null) => playAway(T.app, uid, { from: 'day', btn }).catch((err) => console.error('[day] away', err));
 
 /* ------------------------------------------------------------------ going about */
