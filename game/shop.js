@@ -6,6 +6,7 @@ import * as logic from './logic.js';
 import * as art from './art.js';
 import * as ui from './components.js';
 import * as league from './league.js';
+import { gain, gainHTML, lineup } from './team-gain.js';
 import { LEAGUES as LEAGUE_LIST } from './league-data.js';
 import { PACK_PACE, packPick, playWalkout, warmWalkout } from './walkout.js';
 import { FUN_LINE, esc, fmt, coin, ico, pct, clamp, num, untilMidnight, isFast, sfx, pressHeld, whenAttached, copiesOf, copiesTag, headHTML, secHead, mount, rerender, bind, pickCount, markPaid, modals } from './meta.js';
@@ -201,6 +202,7 @@ function shopRender(root, params, app) {
 
 async function buyItem(app, itemId, redraw) {
   const it = (logic.SHOP_ITEMS || []).find((x) => x.id === itemId);
+  const was = lineup(app.save);
   const res = logic.buy(app.save, itemId);
   if (!res || !res.ok) {
     sfx(app, 'error');
@@ -212,7 +214,7 @@ async function buyItem(app, itemId, redraw) {
   app.commit();
   redraw();
   if (Array.isArray(res.pack) && res.pack.length) {
-    const again = await packReveal(app, res, itemId);
+    const again = await packReveal(app, { ...res, gain: gain(was, lineup(app.save)) }, itemId);
     if (again === 'again') buyItem(app, itemId, redraw);
   } else {
     app.toast(`${it ? it.name : '아이템'} 구매 완료`, { kind: 'good', icon: it?.icon });
@@ -237,6 +239,7 @@ async function buyFeat(app, cardId, redraw) {
     ok: '영입하기',
   });
   if (!ok) return;
+  const was = lineup(app.save);
   const res = logic.buyFeatured(app.save, cardId, app.now());
   if (!res || !res.ok) {
     sfx(app, 'error');
@@ -257,6 +260,7 @@ async function buyFeat(app, cardId, redraw) {
     summary: isNew
       ? `${c.name} 카드 영입!`
       : `${c.name} 카드 영입 · 도감에 한 장 추가 (${fmt(copies)}장).`,
+    better: gain(was, lineup(app.save)),
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
 }
@@ -270,9 +274,10 @@ const FLOURISH = { star: '스타!', leg: '레전드!' };
  * label is static and nothing bursts). A 레전드 holds the sequence a moment longer.
  * items: [{ id, isNew, copies, note }]: a card new to the 도감 gets the NEW sticker, a card already
  * there the "×N" sticker (its copies after this pack) once it is face up. open = the id of a card that had its entrance just now
- * (walkout.js): it lies face up from the start, and nothing is celebrated a second time.
+ * (walkout.js): it lies face up from the start, and nothing is celebrated a second time. better = what the cards did to the team
+ * (team-gain.js gain): said instead of the summary, once all lie open.
  */
-function revealDialog(app, { title, en, items, summary, actions, open = null }) {
+function revealDialog(app, { title, en, items, summary, actions, open = null, better = null }) {
   const db = app.db;
   const fast = isFast(app);
   const cards = items.map((it) => db.byId[it.id]).filter(Boolean);
@@ -296,7 +301,7 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
         <p class="mt-reveal-note ${it.isNew ? 'is-new' : 'is-dup'}">${esc(it.note)}</p>
       </div>`;
   }).join('')}</div>
-    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>`;
+    ${better ? `<div class="mt-reveal-sum">${gainHTML(better)}</div>` : `<p class="mt-reveal-sum" role="status">${esc(summary)}</p>`}`;
 
   const slots = [...node.querySelectorAll('.mt-reveal-slot')];
   const flipOf = (slot) => slot.querySelector('.flip') || slot.firstElementChild;
@@ -378,6 +383,7 @@ function packReveal(app, res, itemId) {
       return { id: p.id, isNew: !!p.isNew, copies, note: p.stars ? `★${p.stars} 강화 카드 · ${base}` : base };
     }),
     summary,
+    better: res.gain,
     actions,
     open: came,
   });
@@ -386,7 +392,7 @@ function packReveal(app, res, itemId) {
 }
 
 /**
- * What a 승리 팩 of the lobby's 보관함 held (res = league.openWinPack): the cards are in the 도감 already.
+ * What a 승리 팩 of the lobby's 보관함 held (res = league.openWinPack, and gain: what it did to the team, team-gain.js): the cards are in the 도감 already.
  */
 function winPackModal(app, res) {
   const cards = res.pack.map((p) => {
@@ -400,7 +406,7 @@ function winPackModal(app, res) {
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
-    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
+    body: `<ul class="lob-pk">${cards}</ul>${res.gain ? gainHTML(res.gain) : `<p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`}`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();

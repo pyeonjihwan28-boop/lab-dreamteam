@@ -26,6 +26,7 @@ import * as G from './league.js';
 import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 import { createReel } from './view/reel.js';
 import { calmHands } from './ui.js';
+import { gain, gainWords, lineup } from './team-gain.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -269,6 +270,7 @@ const LEGEND_HTML = `<div class="dr-legend" aria-label="케미 연결">
 /* ---------- view object ---------- */
 
 let live = null; // the DraftScreen currently mounted
+let teamWas = null; // the 베스트 VII before this draft (team-gain.js lineup); not kept over a reload: then the end says what it always said
 
 export const draftView = {
   id: 'draft',
@@ -1414,6 +1416,7 @@ class DraftScreen {
     const slots = cur.slots.slice();
     const result = r.complete ? L.finishDraft(save, app.now()) : null;
     app.commit();
+    if (result) { this.better = gain(teamWas, lineup(app.save)); teamWas = null; }
     this.sel = null;
     this.busy = 'place';
     this.revealed = false;
@@ -1595,23 +1598,27 @@ class DraftScreen {
 
   // P4: this team became the 베스트 VII. "베스트 VII 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
   // XI! 평점 84" for the first one (bestXIFrom 0); a result saved before bestXIFrom existed shows the
-  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button.
+  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button. Cards of a draft go into the
+  // 도감 one by one and may make the 베스트 VII stronger without this team becoming it: then the band says who came in for
+  // whom (this.better, team-gain.js; 2026-12-27: it happened in silence).
   bestXINoticeHTML(res) {
-    if (!res || res.bestXI !== true) return '';
+    const g = this.better;
+    if (!res || (res.bestXI !== true && !g)) return '';
     const rating = Number(res.rating) || 0;
     const from = Number(res.bestXIFrom);
     const known = Number.isFinite(from) && from >= 0 && res.bestXIFrom != null;
     const first = known && from === 0;
-    const title = first ? '새 베스트 VII!' : '베스트 VII 갱신!';
-    const fig = known && !first && from !== rating
+    const title = first ? '새 베스트 VII!' : res.bestXI === true ? '베스트 VII 갱신!' : '내 베스트 VII가 세졌어요';
+    const w = g && !first ? gainWords(g) : null;
+    const fig = w ? `<span>${esc(w.men)}</span>${w.team ? `<span>${esc(w.team)}</span>` : ''}` : known && !first && from !== rating
       ? `평점 <i>${esc(from)}</i><em aria-hidden="true">→</em><span class="dr-sr">에서</span><b>${esc(rating)}</b>`
       : `평점 <b>${esc(rating)}</b>`;
     const anim = this.bxIntro ? ' is-anim' : '';
     this.bxIntro = false;
     return `<div class="dr-bx${anim}" id="dr-bx">
         <span class="dr-bx-ic" aria-hidden="true">${ic('star', 22)}</span>
-        <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r">${fig}</span></p>
-        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 VII 보기</span>${ic('chev-right', 18)}</button>
+        <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r${w ? ' is-men' : ''}">${fig}</span></p>
+        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"${w ? ' aria-label="베스트 VII 보기"' : ''}><span>${w ? '<span class="dr-bx-w">베스트 VII </span>' : '베스트 VII '}보기</span>${ic('chev-right', 18)}</button>
       </div>`;
   }
 
@@ -2076,6 +2083,7 @@ function startWith(app, fid, fav = null) {
     // (inside a 드래프트 대회 the 선호 연구실 is the run's)
     const run = G.draftCup(save);
     if (run && !run.done && run.fav) fav = run.fav;
+    teamWas = lineup(save);
     if (save.lastResult) L.clearResult(save);
     L.startDraft(save, fid, undefined, { fav });
     if (fav && save.settings) save.settings.favLab = fav;

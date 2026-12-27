@@ -25,6 +25,7 @@ import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
 import { lobbyDay, dayTurn } from './day-rules.js';
+import { gain, lineup } from './team-gain.js';
 
 const db = buildDB();
 
@@ -314,11 +315,12 @@ function openSlot(app, x, k) {
     app.toast(`${slot.name}: ${slot.left} 뒤에 열 수 있어요`);
     return;
   }
+  const was = safe(() => lineup(app.save), null);
   const res = safe(() => G.openWinPack(app.save, k, Math.random, app.now()), null);
   if (!res || !res.ok) { app.toast(res && res.reason ? res.reason : '팩을 열지 못했어요'); return; }
   app.commit();
   app.sfx('fanfare');
-  app.openModal('pack', res); // shop.js: what was in it
+  app.openModal('pack', { ...res, gain: safe(() => gain(was, lineup(app.save)), null) }); // shop.js: what was in it, and what it did to the team
 }
 
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */

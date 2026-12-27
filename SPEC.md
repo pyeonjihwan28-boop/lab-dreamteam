@@ -3715,3 +3715,8 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
 - The last choice ("지난번", focused) is `settings.favLab`; `migrate` keeps it (it was lost with every reload) and drops a code that is no lab.
 - When the 선호 연구실 comes in a spin, its emblem on the reel has a green ring (`.dr-reel.is-fav`). The small line `#dr-fav` under the cards is gone.
 - Tests: `tests/lab-pick.test.js`.
+- **A team that gets stronger says so** (`team-gain.js`: `lineup(save)`, `gain(before, after)`, `gainWith(save, id, stars)`, `gainWords`, `gainHTML`). The 베스트 VII sets itself
+  (`syncBestXI`), so a new card used to change it in silence. Where cards come in, the line that said how many went into the 도감 now says
+  "내 베스트 VII가 세졌어요 / 김태경 77 → 이백호 80 / 팀 86 → 87": the 승리 팩 (`shop.js winPackModal`), the shop's packs and 오늘의 스카우트 (`revealDialog`, once every card
+  lies open), and the band at the end of a draft (`draft.js bestXINoticeHTML`; the team before is remembered from the start of the draft, not over a reload). The two men are
+  the greatest change ("외 1명" for more); the 평점 stands there only when it rose. Nothing stronger, no team yet, a line-up set by hand: the lines are as before. No dialog and no press more.
