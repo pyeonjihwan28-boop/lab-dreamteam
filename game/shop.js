@@ -503,7 +503,7 @@ function oddsModal(app, mode = 'base') {
     <p class="mt-odds-desc" id="mt-odds-desc"></p>
     <ul class="mt-odds-bars" id="mt-odds-bars" aria-live="polite"></ul>
     <div class="mt-odds-lg" id="mt-odds-lg" hidden></div>
-    ${TK.ON ? `<p class="mt-odds-desc" id="mt-odds-tk">${esc(`${ticketChances(TK.T.find)} · 드래프트를 끝낼 때`)}</p>` : ''}
+    ${TK.ON ? `<p class="mt-odds-desc" id="mt-odds-tk">${esc(`${ticketChances(TK.T.find)} · 드래프트를 끝낼\u00a0때`)}</p>` : ''}
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];

@@ -24,7 +24,9 @@ export function ticketChances(table) {
 }
 /** The same as a reward row of the missions writes it (goals.js). */
 export const ticketRewardHTML = (what) => TK.KINDS.filter((k) => what && what[k] > 0).map((k) => `<span class="mt-rw is-tk">${ticketIcon(k)}<span>${TK.NAME[k]} <b>${what[k]}</b>장</span></span>`).join('');
-/** One day of 출석: "보통 1" with its picture. */
+/** One day of 출석 (a narrow cell): "보통 1", "드래프트" over "2". */
+export const ticketCellHTML = (what) => TK.KINDS.filter((k) => what && what[k] > 0).map((k) => `<small class="mt-day-tk is-cell">${SHORT[k]} ${what[k]}</small>`).join('');
+/** The ticket of a tournament's winner: "보통 1" with its picture. */
 export const ticketDayHTML = (what) => TK.KINDS.filter((k) => what && what[k] > 0).map((k) => `<small class="mt-day-tk">${ticketIcon(k, 14)}<span>${SHORT[k]} ${what[k]}</span></small>`).join('');
 /** "오늘의 티켓 · 쉬움 50 · 보통 2 · 어려움 1 · 드래프트 3" */
 export const dayText = (what) => `오늘의 티켓 · ${TK.KINDS.filter((k) => what[k] > 0).map((k) => `${SHORT[k]} ${what[k]}`).join(' · ')}`;

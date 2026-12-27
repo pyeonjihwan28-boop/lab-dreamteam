@@ -4,7 +4,7 @@ import * as logic from './logic.js';
 import { weekStatus } from './goal-rules.js';
 import { WEEK_REWARD } from './goal-data.js';
 import * as TK from './tickets.js';
-import { ticketRewardHTML, ticketDayHTML, ticketToast } from './ticket-view.js';
+import { ticketRewardHTML, ticketCellHTML, ticketToast } from './ticket-view.js';
 import { takeNewest } from './hub.js';
 import { esc, fmt, coin, ico, pct, clamp, num, untilMidnight, sfx, whole, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, headHTML, secHead, mount, rerender, bind, modals } from './meta.js';
 
@@ -218,7 +218,7 @@ function dailyModal(app) {
     return `<li class="mt-day ${state}${d === rewards.length ? ' is-big' : ''}" aria-label="${esc(label)}">
           <span class="mt-day-d">DAY ${d}</span>
           <span class="mt-day-ic">${ico(d <= doneUpTo ? 'check' : 'coin', d === rewards.length ? 30 : 24)}</span>
-          <b class="mt-day-r">${fmt(r)}</b>${on ? ticketDayHTML(on) : ''}
+          <b class="mt-day-r">${fmt(r)}</b>${on ? ticketCellHTML(on) : ''}
         </li>`;
   }).join('')}</ol>
       <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>${num(st.streak)}번째 출석</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루 쉬어도 이어짐</span></p>`;

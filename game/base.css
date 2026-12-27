@@ -544,6 +544,7 @@ claude-header.is-tighter .hdr-name { display: none; }
 .tk-row { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; }
 .tk-row.is-mid { display: flex; justify-content: center; }
 .mt-day-tk { display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--green); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
+.mt-day-tk.is-cell { display: block; font-size: calc(11px * var(--fz)); text-align: center; white-space: normal; word-break: keep-all; }
 .tk-got { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .tk-got .icon { flex: none; color: var(--green); }
 
