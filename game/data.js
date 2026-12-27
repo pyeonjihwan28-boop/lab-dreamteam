@@ -414,3 +414,8 @@ export function buildDB() {
   if (!memo) memo = build();
   return memo;
 }
+
+/** The card that stands for a lab where one is chosen (선호 연구실): its highest OVR, of equals the first of the cards. A plain rule over the data, no name is written anywhere. null: a lab without cards. */
+export function topCard(code, cards = buildDB().cards) {
+  return cards.reduce((best, c) => (c.lab === code && (!best || c.ovr > best.ovr) ? c : best), null);
+}

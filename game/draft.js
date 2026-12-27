@@ -470,7 +470,6 @@ class DraftScreen {
           <div class="dr-acts" id="dr-acts"></div>
           <div class="dr-cards" id="dr-cards" role="group" tabindex="-1" aria-label="이번 라운드 카드"></div>
           <div class="dr-note">
-            ${this.app.save.current && this.app.save.current.fav && D.LAB[this.app.save.current.fav] ? `<span class="dr-fav" id="dr-fav">선호 연구실 <b>${esc(D.LAB[this.app.save.current.fav].short)}</b></span>` : ''}
             <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           </div>
           <div class="dr-foot">
@@ -751,9 +750,12 @@ class DraftScreen {
     reel.classList.remove('is-spinning');
     reel.classList.toggle('is-landed', !!sq && !idle);
     reel.classList.toggle('is-idle', !sq || idle);
+    // the 선호 연구실 has come: a ring round its emblem
+    const cur = this.app.save.current, fav = !!sq && !!cur && cur.fav === sq.lab;
+    reel.classList.toggle('is-fav', fav);
     const lab = sq && D.LAB[sq.lab];
     reel.setAttribute('aria-label', sq && lab
-      ? `스핀 결과: ${lab.name} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''}` : '스핀 전');
+      ? `스핀 결과: ${fav ? '선호 연구실 ' : ''}${lab.name} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''}` : '스핀 전');
   }
 
   fillerLabs(n, finalLab) {
@@ -825,7 +827,7 @@ class DraftScreen {
     const sq = this.squad(roll.squad);
     if (!reel || !sq) return;
     this.setReelLabel(!!roll.mom);
-    reel.classList.remove('is-landed', 'is-idle');
+    reel.classList.remove('is-landed', 'is-idle', 'is-fav');
     reel.classList.add('is-spinning');
     const long = dur >= 600;
     const p1 = this.rollWindow(reel.querySelector('[data-win="lab"]'), this.fillerLabs(long ? 11 : 4, sq.lab),
@@ -2038,16 +2040,31 @@ function formationOptionHTML(app, fid, on, tag) {
   </button>`;
 }
 
-/** 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null. */
+/**
+ * 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null.
+ * Every lab is its highest card (data.js topCard; 2026-12-27, the owner: "각 연구실 대표를 카드로 보여줘서 연구실 선택하게"). One press on a card chooses, as the names did.
+ */
 async function askFav(app) {
   if (L.LEGACY_RULES || typeof app.dialog !== 'function') return null;
   const last = app.save && app.save.settings ? app.save.settings.favLab : null;
+  const body = document.createElement('div');
+  body.className = 'dr-lpick';
+  body.innerHTML = `<p class="dr-lpick-t">고른 연구실은 <b>★ 카드</b>가 두 배로, <b>센 카드</b>도 더 자주 나와요</p>
+    <div class="dr-lopts" role="group" aria-label="연구실">${D.LABS.map((lab) => {
+    const c = D.topCard(lab.code), was = lab.code === last;
+    return `<button type="button" class="dr-lopt" id="dr-l-${esc(lab.code)}" data-lab="${esc(lab.code)}" aria-pressed="${was}" aria-label="${esc(lab.name)}${was ? ', 지난번' : ''}">
+      <span class="dr-lopt-c" aria-hidden="true">${c ? C.cardHTML(c, { size: 'sm' }) : ''}</span>
+      <span class="dr-lopt-n">${esc(lab.short)}</span>${was ? '<span class="dr-fopt-tag">지난번</span>' : ''}
+    </button>`;
+  }).join('')}</div>`;
   try {
-    const v = await app.dialog({
-      title: '선호 연구실', en: 'FAVOURITE LAB',
-      body: `<p class="dlg-text">이번 드래프트에서 밀어줄 연구실을 골라 주세요. 그 연구실의 에이스 이상 카드와 강화 카드가 더 자주 나와요.</p>`,
-      actions: [...D.LABS.map((lab) => ({ label: `${lab.short}${lab.code === last ? ' · 지난번' : ''}`, kind: lab.code === last ? 'primary' : 'ghost', value: lab.code })), { label: '고르지 않기', kind: 'ghost', value: 'none' }],
+    const p = app.dialog({
+      title: '선호 연구실', en: 'FAVOURITE LAB', body,
+      actions: [{ label: '고르지 않기', kind: 'ghost', value: 'none', id: 'dr-l-none' }],
+      onOpen: () => { (body.querySelector('.dr-lopt[aria-pressed="true"]') || body.querySelector('.dr-lopt')).focus({ preventScroll: true }); },
     });
+    body.addEventListener('click', (ev) => { const b = ev.target instanceof Element ? ev.target.closest('.dr-lopt') : null; if (b) p.close(b.dataset.lab); });
+    const v = await p;
     return typeof v === 'string' && D.LAB[v] ? v : null;
   } catch (err) { console.error('[draft] fav', err); return null; }
 }

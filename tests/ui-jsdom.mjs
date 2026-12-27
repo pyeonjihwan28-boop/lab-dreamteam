@@ -916,8 +916,7 @@ check('draft: a press before the spin says what comes first; 리롤 rests as it 
   L.startDraft(save, '321', new Date(), { fav: 'KH' });
   let t = await boot(save);
   t.click('#btn-start'); await sleep(60);
-  assert.equal(t.view(), 'draft'); assert.match(t.$('.dr-note #dr-fav').textContent, /선호 연구실/);
-  assert.equal(t.$('.dr-foot #dr-fav'), null, 'the 선호 연구실 takes no row of its own among the buttons');
+  assert.equal(t.view(), 'draft'); assert.equal(t.$('#dr-fav'), null, 'the 선호 연구실 is a ring round its emblem when it comes, no line of its own (2026-12-27)');
   assert.equal(t.$('#dr-hint').textContent, '');
   t.click('#dr-pitch [data-slot="3"]'); assert.match(t.$('#dr-hint').textContent, /스핀을 누르면 카드가 나와요/);
   await sleep(1900); assert.equal(t.$('#dr-hint').textContent, '');

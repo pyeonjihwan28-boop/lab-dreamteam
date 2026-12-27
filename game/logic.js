@@ -3275,6 +3275,8 @@ export function migrate(raw) {
         s.settings.music = bool(get(st, 'music'), true);
         s.settings.tutorial = bool(get(st, 'tutorial'), false);
         if (get(st, 'shake') === false) s.settings.shake = false;
+        const fav = get(st, 'favLab');   // the 선호 연구실 of the last draft (it was lost with every reload until 2026-12-27)
+        if (LABS.some((l) => l.code === fav)) s.settings.favLab = fav;
         setSetting(s, 'plan', get(st, 'plan'));
         setSetting(s, 'level', get(st, 'level'));
         const vol = get(st, 'vol');

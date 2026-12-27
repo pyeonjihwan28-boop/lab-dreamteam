@@ -2312,7 +2312,7 @@ app.refreshLobby()             // redraws the lobby's CTA and tiles while the lo
   (segmented radio group), `.muted`, `.num` (Barlow Condensed 800 italic), `.table` (poster-style
   rows with thin separators, `.table-wrap` with overflow-x:auto), dialog styles (`dialog.dlg`,
   `.dlg-head`, `.dlg-body`, `.dlg-actions`), toasts (`.toasts`, `.toast`). In `.dlg-actions` a label that does not
-  fit its share of the row takes the next one (2026-12-26: the names of the 선호 연구실 ran out of their pills). In a low
+  fit its share of the row takes the next one (2026-12-26). In a low
   window (under 800 px on a PC, under 500 px on a phone held sideways) `.view-head` and the dialogs' rows are lower.
 - Focus (2026-12-26, `ui.js installFocus`, `holdFocus`): a press after which the screen draws itself again, and a dialog
   whose opener was drawn again meanwhile, give the focus to the button that now stands in its place (same id, or same
@@ -2446,8 +2446,8 @@ differs, this paragraph holds).**
   tag and 랩 (`showCards`, `bringUp`; at once under reduced motion). The smallest phones begin where 스핀 can be pressed.
 - A press on an empty place or a closed card (or 1-4) before the spin says "스핀을 누르면 카드가 나와요" in the hint's place;
   where that place is out of the window, as a toast (`flashHint`, also for its other lines).
-- 확률표, 로비로 and 드래프트 포기 stand in one row on every width (the narrowest and the larger letters without pictures);
-  the 선호 연구실 (`#dr-fav`) begins the line of the hint (`.dr-note`) and takes no row of its own. 포기 stays filled red.
+- 확률표, 로비로 and 드래프트 포기 stand in one row on every width (the narrowest and the larger letters without pictures).
+  포기 stays filled red.
 - The result always opens at its top. On a phone, upright or on its side, 이 팀으로 경기장 출전 stands right under the 평점
   (`#dr-go`, `placeGo`), and at 390 x 844 the pitch is so low that the
   보너스 페널티킥 ends above the song's tag; in two columns it is in the row that stays below, as before. The 보너스 페널티킥 stands above
@@ -3702,3 +3702,16 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - **온 날** `vd`: 프로필에 최근 온 날 14개. 저장소의 시계로 그날 게임을 열었거나 화면이나 키를 누른 날만 센다. 켜 둔 채 자정을 넘긴 창과 스스로 새로 고친 창은 누르기 전에는 세지 않는다. 브라우저의 `lab-dreamteam:visits`에 두어 새로 고침, 마지막 쓰기, 다른 탭에도 남고 세이브에는 넣지 않는다. 쓰기는 늘지 않는다(이미 쓰는 프로필에 얹음). 한 쪽을 연 뒤 첫 쓰기 앞에 내 프로필을 한 번 읽어 거기 있던 날과 합친다(읽기 1): 브라우저 저장이 막혔거나 지워졌거나 옛 판이 프로필을 덮어도 앞서 온 날이 사라지지 않는다.
 - **셀 수 없는 것**: 사람이 아니라 계정이다(기기를 바꾸거나 브라우저 기록을 지우면 둘). 옛 판을 켜 둔 사람과 프로필을 못 쓰는 사람은 빠진다. 그래서 많을 수도 적을 수도 있고, 지난 날의 수도 조금 바뀔 수 있다(화면의 말도 그렇다). 세지 못하는 저장소에서는 `연결된 곳에서만 셀 수 있어요`.
 - 시험: `tests/profile.test.js`, `tests/goals.test.js`.
+
+### 처음 온 사람 (2026-12-27)
+
+The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처음오는 사람들이 게임 기능을 효율적으로 이해하면 좋겠어". Nothing here changes a rule, a price, a chance or a reward.
+
+- **선호 연구실 as cards** ("각 연구실 대표를 카드로 보여줘서 연구실 선택하게"): the question after the formation (`draft.js askFav`, `.dr-lpick`) shows every lab of
+  `data.LABS` as its highest card (`data.js topCard(code)`: the highest OVR, of equals the first of `db.cards`), a card of the game as it is, the lab's name under it.
+  The rule reads the data; no name stands in the code and nobody is called the head of a lab. One press on a card starts the draft (as many presses as before),
+  고르지 않기 and X start it without one. The words promise only what the draw does ("★ 카드가 두 배로" = 1 / `DRAFT_STAR_K`); the card shown comes no
+  sooner than any other. Two rows of two, four in a row from 600 px and on a phone lying down; no scrolling at 320x640, 390x844, 844x390, 1440x900.
+- The last choice ("지난번", focused) is `settings.favLab`; `migrate` keeps it (it was lost with every reload) and drops a code that is no lab.
+- When the 선호 연구실 comes in a spin, its emblem on the reel has a green ring (`.dr-reel.is-fav`). The small line `#dr-fav` under the cards is gone.
+- Tests: `tests/lab-pick.test.js`.
