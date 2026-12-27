@@ -5757,6 +5757,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-day span { font: 700 calc(13px * var(--fz))/1.2 var(--f-body); text-align: center; }
 /* 시작 is on the screen from the first moment on, also where the words are longer than the window */
 @media (max-width: 479px) and (min-height: 520px) { .td-today-tx { display: flex; flex-direction: column; align-items: stretch; } #td-start { position: sticky; z-index: 3; bottom: 0; box-shadow: 0 6px 0 10px var(--panel); }
+  #td-count { margin-top: 6px; }     /* (clear of that edge, which cut the tops of its letters) */
   body[data-view="day"]:has(#td-start) #view > .view { padding-bottom: 12px; } }
 .td-day.is-done { background: var(--panel); box-shadow: none; }
 .td-day.is-done span { color: var(--green); }
@@ -5800,7 +5801,19 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-beat { display: flex; gap: 3px; }
 .td-beat .td-em { width: 22px; height: 22px; border-radius: 50%; opacity: .32; filter: grayscale(1); }
 .td-beat .td-em.is-on { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--green); }
-.td-beat .td-em.is-new { box-shadow: 0 0 0 2px #d9ffd6; }
+.td-beat .td-em.is-near { opacity: .62; filter: grayscale(.35); box-shadow: 0 0 0 1px var(--green); }
+.td-beat .td-em.is-on.is-new { box-shadow: 0 0 0 2px #d9ffd6; }
+/* the teams two of my lines beat: a mark under their badges; the word beside it opens the rules, and so does the whole board */
+.td-lines { position: relative; }
+.td-two { min-height: 18px; }
+.td-two dt { color: var(--muted); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); }
+.td-two dd > b { color: var(--muted); font-size: calc(17px * var(--fz)); }
+.td-two.is-some dd > b { color: var(--green); }
+.td-help { justify-self: end; padding: 0; border: 0; background: none; color: var(--ink); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.td-help::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.td-help:focus-visible { outline: none; } .td-help:focus-visible::after { outline: 2px solid var(--green); }
+.td-beat i { display: grid; place-items: center; width: 22px; height: 14px; }
+.td-beat i.is-on::before { content: ''; width: 5px; height: 10px; margin-top: -4px; border: solid var(--green); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .td-give { display: block; margin-top: 5px; color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); text-align: center; white-space: nowrap; }
 .is-over .td-give { opacity: .45; }
 .td-soon { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); }
@@ -5808,6 +5821,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-soon b { color: var(--ink); font-size: calc(16px * var(--fz)); }
 /* a narrow phone: the bars need the room; whom a line meets is said on the first screen */
 @media (max-width: 379px) { .td-line { grid-template-columns: calc(32px * var(--fz)) minmax(0, 1fr); } .td-line dt small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .td-soon { gap: 2px 8px; } }
+/* a low upright window: the board is drawn closer, so that the pitch keeps its place */
+@media (max-width: 479px) and (max-height: 700px) { .td-lines { gap: 2px; padding: 5px 10px; } .td-line { min-height: 22px; } .td-two { min-height: 14px; } }
 @container (max-height: 120px) { .td-play.has-lines .pitch { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .is-next-round .td-c { animation: td-in .2s var(--ease) both; }
@@ -5858,7 +5873,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-team { display: grid; justify-items: center; gap: 12px; }
 .td-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; margin: 0; font: 900 calc(17px * var(--fz))/1.2 var(--f-display); }
 .td-score span:first-child { text-align: right; }
-.td-score b { color: var(--green); font-size: calc(32px * var(--fz)); line-height: 1; white-space: nowrap; }
+.td-score.is-won b { color: var(--green); } .td-score.is-lost b { color: var(--muted); }
+.td-score b { font-size: calc(32px * var(--fz)); line-height: 1; white-space: nowrap; }
 .td-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; font: 700 calc(14px * var(--fz))/1.5 var(--f-body); }
 .td-goals ul { margin: 0; padding: 0; list-style: none; }
 .td-goals ul:first-child { text-align: right; }
@@ -5952,8 +5968,7 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
 /* the four facts do not fit side by side there: the round is seen on the pitch */
 @media (max-width: 339px) { .td-now { grid-template-columns: repeat(3, auto); } .td-now > div:first-child { display: none; } }
 @media (max-width: 479px) { :root[data-text="3"] .td-now { grid-template-columns: repeat(3, auto); } :root[data-text="3"] .td-now > div:first-child { display: none; } }
-@media (max-width: 379px) { .td-nm small { white-space: normal; } }
-@media (max-width: 479px) { :root[data-text="3"] .td-nm small { white-space: normal; } }
+@media (max-width: 479px) { .td-nm small { white-space: normal; word-break: keep-all; } }     /* (the reason is read whole) */
 @media (max-width: 339px) { .td-nm i { display: none; } .td-row.is-lab small::before { content: '컴퓨터 · '; } }
 
 /* ---------- the matches are shown: the picture fills the window, the score over it, the reasons and all results under it (beside it where it is wide) ---------- */
@@ -47946,6 +47961,8 @@ const ODDS = [[93, 77], [96, 72], [99, 66]];
 const BEFORE = 5.4, AFTER = 1.15;
 /** ... and so long after a chance it stays quiet, where that is asked for (search `calm`). */
 const CALM = 2.4;
+/** ... and at the shot of a goal at most `men` stand within `m` metres of the ball (he and the keeper among them), or the best of the first `tries` attacks is taken: out of a crowd nobody sees who scored. */
+const OPEN = Object.freeze({ m: 7, men: 3, tries: 14 });
 /** An attack that takes longer than this is no scene (s). */
 const LONGEST = 9;
 /**
@@ -47953,6 +47970,8 @@ const LONGEST = 9;
  * never nearer to the edge than `edge` (part of the picture), or it is wide at once.
  */
 const NEAR = Object.freeze({ s: 1.3, before: 2, w: 36, h: 23, edge: 0.13 });
+/** After a chance that was held, in a short scene: so long (s) the picture still follows the ball, then it goes to the keeper, no wider than `zoom`. */
+const STAY = Object.freeze({ s: 0.35, zoom: 0.8 });
 const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** Chance that is the same every time for the same number. */
 const dice = (seed) => { let r = ((Math.abs(Math.trunc(seed)) % 2147483000) * 7919 + 13) % 2147483647 || 1; const next = () => { r = (r * 16807) % 2147483647; return r / 2147483647; }; next(); next(); return next; };
@@ -48017,7 +48036,7 @@ function outcome(A) {
     if ((e.name === 'parry' || e.name === 'catch') && e.extra === 1 && Math.floor(e.actor / N) !== D.side) { A.by = e.other >= 0 ? e.other : A.by; return 'save'; }
     if (e.name === 'post' || e.name === 'bar') { A.by = e.actor; return 'post'; }
     if (e.name === 'miss') { A.by = e.actor; return 'miss'; }
-    if (SHOTS.includes(e.name)) A.by = e.actor;
+    if (SHOTS.includes(e.name)) { A.by = e.actor; A.crowd = st.players.filter((p) => Math.hypot(p.x - st.ball.x, p.y - st.ball.y) < OPEN.m).length; }
   }
   A.lost = st.ball.owner >= 0 && Math.floor(st.ball.owner / N) !== D.side ? (A.lost || 0) + 1 : 0;
   return A.lost > 20 ? 'lost' : '';
@@ -48028,12 +48047,14 @@ function outcome(A) {
  * little at a time: it yields now and then and returns { side, seed, odds, forms, kind, from, at (ticks: where the scene begins, its moment), slot
  * (who scored, 0..6, or -1), by (whose chance it was, 0..13, or -1) }, or null when it has found nothing.
  * inside = the scene begins this long before its moment (s), in the middle of an attack that is longer.
- * calm = after a chance that is no goal the attackers do not have the ball again near that goal while the scene may still be seen (nobody says "막았어요" beside the next shot).
+ * calm = after a chance that is no goal the attackers do not have the ball again near that goal while the scene may still be seen (nobody says "막았어요" beside the next shot);
+ * and a goal is one that can be seen: not out of a crowd (OPEN).
  */
 function* search({ side, goal, seed, forms = null, tries = 260, inside = 0, calm = false }) {
   const least = (inside ? inside + 0.2 : 2.2) * TICK_HZ, before = Math.round((inside || BEFORE) * TICK_HZ);
-  let plain = null, long = false;
+  let plain = null, long = false, best = null, low = Infinity;
   for (let k = 0; k < tries; k++) {
+    if (k >= OPEN.tries && low < 100) return best;
     const odds = ODDS[k < 50 ? 0 : k < 120 ? 1 : 2], A = attack(side, seed + k * 101, odds, forms), start = A.st.tick, tape = new Tape(0.1); let kind = '';
     yield;
     while (!kind && A.st.tick - start < LONGEST * TICK_HZ) { go(A); for (const e of A.st.ev.list) if (e.n > tape.seen) { tape.seen = e.n; tape.events.push(e); } kind = outcome(A); if (A.st.tick % 60 === 0) yield; }
@@ -48046,12 +48067,18 @@ function* search({ side, goal, seed, forms = null, tries = 260, inside = 0, calm
       while (A.st.tick < till && A.st.phase === 'play' && !more) { go(A); more = calm && k < 90 && holds(A.st, side); }
       if (more || A.st.phase !== 'play') continue;
     }
+    if (goal && calm) {
+      const bad = (at - start > least ? 0 : 100) + (tape.story(side, at).passes.length ? 0 : 1) + Math.max(0, (A.crowd || 0) - OPEN.men);
+      if (bad < low) { low = bad; best = found; }
+      if (!bad || k > 60) return best;
+      continue;
+    }
     // a goal that came from a pass is the better scene; a man's way alone will do when no other comes soon
     if (!goal || at - start > least && tape.story(side, at).passes.length) return found;
     if (!plain || (inside && !long && at - start > least)) { plain = found; long = at - start > least; }
     if (k > 60) return plain;
   }
-  return plain;
+  return best || plain;
 }
 
 /** Has `side` the ball within 30 m of the goal it attacks? */
@@ -48249,6 +48276,9 @@ class Reel {
     // (every other build-up, when there is time for it)
     let near = !this.reduced() && !this.inside && film.at - first > (NEAR.s * pace + NEAR.before) * TICK_HZ && this.turn++ % 2 === 0 ? {} : null;
     const seen = () => { if (at) return; at = t; if (this.short) this.short.seen(film.kind); this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
+    // (a moment ends with the man who held it: the picture that followed the ball away showed empty grass and the crowd)
+    const keeper = (1 - side) * N + N - 1, held = this.short && film.kind !== 'goal'; let eye = null;
+    const stay = (f, dt) => { if (!eye) eye = new Glide(this.view.eye()); const p = f.players[keeper]; return eye.go({ x: p.x, y: p.y - 1.5, zoom: Math.min(eye.zoom, STAY.zoom) }, dt, 0.5); };
     const wide = () => { this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true; };
     return this.run((now, dt) => {
       // (what is told of the chance: the scene stands still behind it)
@@ -48258,7 +48288,7 @@ class Reel {
       const f = b.tick === a.tick ? b : mixFrames(a, b, lim(1 - (b.tick - first - t * TICK_HZ) / (b.tick - a.tick), 0, 1));
       const all = !at ? Infinity : film.kind !== 'goal' ? at + AFTER : at + (this.twice ? STOPS.goal : GOAL_S.joy);
       const cam = near && !at && t < NEAR.s * pace && !left ? this.close(f, near, dt) : null; if (!cam) near = null;
-      this.put(f, sc, now, cam);
+      this.put(f, sc, now, cam || (held && at && t - at > STAY.s ? stay(f, dt) : null));
       this.look(at ? 5 : 2);
       if (!cut && !this.short && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
       if (left) { this.show.stir(); seen(); this.show.cut(now); return wide(); }
@@ -50730,10 +50760,10 @@ const { DAY_KEEP, DAY_GRACE_MS, SEEN_MOST, kstDay, normalizeDay } = __req("./day
 const DAY_RULES = 2;
 const ROUNDS = 7;
 /**
- * The first day under the three lines (day-lines.js): 20816 = 2026-12-29. A day before it is played, shown and stamped as it always was, so an old page and a new one say the same about it.
+ * The first day under the three lines (day-lines.js): 20817 = 2026-12-30. A day before it is played, shown and stamped as it always was, so an old page and a new one say the same about it.
  * It must be a day AFTER the one on which this is published (tests/day-lines.test.js looks at it). To move it: this number, then tools/stamp-version.mjs and tools/build-single.mjs. After the publication it stays for ever.
  */
-const LINES_FROM = 20816;
+const LINES_FROM = 20817;
 const hasLines = (d) => d >= LINES_FROM;
 const DAY_MS = 86400000, KST = 9 * 3600000;
 const FORMS = ['321', '231', '312', '222'];     // one a day, in turn
@@ -51181,9 +51211,11 @@ function sumLines(b, p, chemBonus) {
 }
 /** Who takes each of my lines: [1 mine | 0 nobody | -1 theirs] x 3. */
 const duel = (v, u) => v.map((x, i) => Math.sign(x - u[FACES[i]]));
+/** A lead of up to so much is hardly more than an even line (two lines won, the closer one by this little: 42 % of such matches were won, with more 92 %; 799 matches, 2026-12-27). */
+const NEAR = 3;
 const taken = (v, u) => { const l = duel(v, u); return [l.filter((x) => x > 0).length, l.filter((x) => x < 0).length]; };
 
-// Goals: a won 공격 is worth 3, a won 중앙 1.7, a lost 수비 costs 3; a line won by far counts hardly more than one just won (SOFT). OPEN: a lively or a quiet match, for both alike.
+// Goals: a won 공격 is worth 3, a won 중앙 1.7, a lost 수비 costs 3; a line counts fully from a lead of about NEAR on: one won by 1 to 3 is worth little more than half (SOFT). OPEN: a lively or a quiet match, for both alike.
 const GOALS = Object.freeze({ least: -0.3, atk: 3, mid: 1.7, soft: 3, luck: 0.9, open: 0.9, cap: 5 });
 const share = (x) => 1 / (1 + Math.exp(-x / GOALS.soft));
 function goalsOfLines(v, u, rng) {
@@ -51192,10 +51224,10 @@ function goalsOfLines(v, u, rng) {
   return [n(GOALS.atk * a + GOALS.mid * m), n(GOALS.atk * z + GOALS.mid * (1 - m))];
 }
 
-/** Where a team is weakest and strongest, for the four lab teams on the first screen: '수비가 약해요' / '공격만 세요' / '고르게'. */
+/** Where a team is weakest and strongest, for the four lab teams on the first screen: '수비가 약해요' / '공격만 강해요' / '고르게'. */
 function planWord(v) {
   const s = v.map((x, i) => [x, i]).sort((x, y) => y[0] - x[0]), all = v[0] + v[1] + v[2] || 1;
-  if (s[0][0] > all * .7) return `${LINES[s[0][1]]}만 세요`;
+  if (s[0][0] > all * .7) return `${LINES[s[0][1]]}만 강해요`;
   if (s[2][0] < all * .22) return `${LINES[s[2][1]]}${s[2][1] === 2 ? '가' : '이'} 약해요`;
   return '고르게';
 }
@@ -51205,18 +51237,26 @@ function richLine(b) {
   return sum.indexOf(Math.max(...sum));
 }
 
-const WON = { 111: '세 줄 모두 이겼어요', 110: '공격이 뚫었고 중앙도 이겼어요', 101: '공격이 뚫었고 수비도 버텼어요', '011': '중앙을 이겼고 수비도 버텼어요', 100: '공격이 뚫었어요', '010': '중앙을 이겼어요', '001': '수비가 버텼어요' };
-const LOST = { 111: '세 줄 모두 밀렸어요', 110: '공격이 막혔고 중앙도 밀렸어요', 101: '공격이 막혔고 수비도 뚫렸어요', '011': '중앙이 밀렸고 수비도 뚫렸어요', 100: '공격이 막혔어요', '010': '중앙이 밀렸어요', '001': '수비가 뚫렸어요' };
+// (every sentence says whose line it is: it stands under the other one's name in the table, and read as his there)
+const WON = { 111: '내가 세 줄 모두 이겼어요', 110: '내 공격이 뚫었고 중앙도 이겼어요', 101: '내 공격이 뚫었고 수비도 버텼어요', '011': '내가 중앙을 이겼고 수비도 버텼어요', 100: '내 공격이 뚫었어요', '010': '내가 중앙을 이겼어요', '001': '내 수비가 버텼어요' };
+const LOST = { 111: '내 세 줄이 모두 밀렸어요', 110: '내 공격이 막혔고 중앙도 밀렸어요', 101: '내 공격이 막혔고 수비도 뚫렸어요', '011': '내 중앙이 밀렸고 수비도 뚫렸어요', 100: '내 공격이 막혔어요', '010': '내 중앙이 밀렸어요', '001': '내 수비가 뚫렸어요' };
 const MANY = ['', '한 줄', '두 줄', '세 줄'];
 /** Why my match went as it did, one plain line that is true beside the score [mine, theirs]. */
 function whyLine(v, u, [g, h]) {
   const l = duel(v, u), mine = l.map((x) => (x > 0 ? 1 : 0)).join(''), theirs = l.map((x) => (x < 0 ? 1 : 0)).join(''), [w, z] = taken(v, u), res = Math.sign(g - h);
-  if (w > z) return res > 0 ? WON[mine] : `${MANY[w]}을 이겼지만 ${res ? '졌어요' : '비겼어요'}`;
-  if (z > w) return res < 0 ? LOST[theirs] : res ? `${MANY[z]}이 밀렸지만 이겼어요` : `${MANY[z]}이 밀렸지만 비겼어요`;
+  if (w > z) return res > 0 ? WON[mine] : `내가 ${MANY[w]}을 이겼지만 ${res ? '졌어요' : '비겼어요'}`;
+  if (z > w) return res < 0 ? LOST[theirs] : res ? `내 ${MANY[z]}이 밀렸지만 이겼어요` : `내 ${MANY[z]}이 밀렸지만 비겼어요`;
   return res ? `줄은 똑같이 나눴고 골에서 ${res > 0 ? '이겼어요' : '졌어요'}` : '줄도 골도 똑같았어요';
 }
+/** The same by the numbers of the one line that stood out most, for a table that has said the plain sentence already: '61 대 20, 내 공격이 뚫었어요'. '' where lines and score do not agree. */
+function whyNumbers(v, u, [g, h]) {
+  const res = Math.sign(g - h), [w, z] = taken(v, u);
+  if (!res || Math.sign(w - z) !== res) return '';
+  const gap = v.map((x, i) => res * (x - u[FACES[i]])), i = gap.indexOf(Math.max(...gap));
+  return `${v[i]} 대 ${u[FACES[i]]}, ${(res > 0 ? WON : LOST)[['100', '010', '001'][i]]}`;
+}
 
-return { LINES, FACES, BASE, linesOfDay, lineOf, sumLines, duel, taken, goalsOfLines, planWord, richLine, whyLine };
+return { LINES, FACES, BASE, linesOfDay, lineOf, sumLines, duel, NEAR, taken, goalsOfLines, planWord, richLine, whyLine, whyNumbers };
 });
 
 // ---- ./update.js ----
@@ -51360,7 +51400,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '62d4ca784fbe';
+const VERSION = '93a56e1a91bf';
 
 return { VERSION };
 });
@@ -66986,8 +67026,8 @@ const { headHTML, secHead, ico } = __req("./meta.js");
 const { takeNewest } = __req("./hub.js");
 const { awayDoor, awayHTML, awayRows, loadAway, playAway, sawRows } = __req("./away.js");
 const R = __req("./day-rules.js");
-const { LINES, FACES, duel, planWord, richLine, lineOf } = __req("./day-lines.js");
-const { topHalf, linesOf, matchOfDay, matchesToShow, momentOf, duels, lesson, halves, sameCards, tales, weakest, whyOf } = __req("./day-story.js");
+const { LINES, FACES, NEAR, duel, planWord, richLine, lineOf } = __req("./day-lines.js");
+const { topHalf, linesOf, matchOfDay, matchesToShow, momentOf, duels, lesson, halves, sameCards, tales, weakest, whyOf, whysOf } = __req("./day-story.js");
 const { createReel } = __req("./view/reel.js");
 
 const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity, later: new Map() };
@@ -67034,7 +67074,7 @@ function storyOf(d, rows) {
   const lines = linesOf(b, me, rows, (r) => (mine && y.has(r.uid) ? R.meet(R.dayBoard(d - 1), mine, y.get(r.uid)) : null));
   const best = matchOfDay(b, me, rows, lines);
   // (under the three lines a row says why; which match is the one of the day still goes by the tale)
-  if (me && me.v) for (const r of rows) if (!r.me) lines.set(r.uid, { ...lines.get(r.uid), text: whyOf(me, r, R.meet(b, me.p, r.p)) });
+  if (me && me.v) for (const [uid, text] of whysOf(b, me, rows)) lines.set(uid, { ...lines.get(uid), text });
   return { lines, best };
 }
 const countOn = (d) => (Array.isArray(T.rows) ? peopleOf(T.rows, d, null, T.me, '').length : null);
@@ -67140,7 +67180,13 @@ function foesHTML(b) {
     <p class="td-sub">센 카드는 ${LINES[richLine(b)]}에 많아요</p></div>`;
 }
 /** The three sentences of the rules: the first time, and on the first days under the lines. */
-const HOW = ['카드마다 오늘 힘을 보태는 줄이 하나 있어요: 공격, 중앙, 수비', '내 공격은 상대 수비와, 중앙은 중앙과, 내 수비는 상대 공격과 붙어요', '세 줄 가운데 두 줄을 이기면 거의 이겨요'];
+const HOW = ['공격, 중앙, 수비 세 줄 가운데 두 줄을 이기면 거의 이겨요', '카드마다 오늘 힘을 보태는 줄이 하나 있어요', '내 공격은 상대 수비와, 중앙은 중앙과, 내 수비는 상대 공격과 붙어요'];
+/** ... and how my three bars are read. To be had again at any time, from the bars themselves. */
+const BARS = ['막대의 하얀 금은 네 팀의 맞은편 줄이에요. 넘으면 그 팀 로고가 켜져요', `테두리가 가는 로고는 아슬아슬하게(${NEAR} 안쪽) 앞선 거예요`, '같은 팀 로고가 두 줄에서 켜지면 ✓'];
+function showRules() {
+  sfx('click');
+  T.app.dialog({ title: '세 줄로 싸워요', body: `<ol class="td-how">${[...HOW, ...BARS].map((x) => `<li>${x}</li>`).join('')}</ol>`, actions: [{ label: '확인', kind: 'primary', value: true }] });
+}
 const newRules = (st) => R.hasLines(st.d) && !(T.app.save.day && Array.isArray(T.app.save.day.got) ? T.app.save.day.got : []).some((g) => R.hasLines(g.d) && g.s === R.stampOf(g.d));
 
 function todayHTML(st) {
@@ -67154,8 +67200,8 @@ function todayHTML(st) {
     <div class="td-today-tx">
       <h2 id="td-today-h">${R.dayText(st.d)} 드래프트</h2>
       <dl class="td-facts"><div class="td-task"><dt>오늘의 조건</dt><dd>${esc(b.twist.text)}</dd></div><div><dt>포메이션</dt><dd class="num">${esc(b.name)}</dd></div><div><dt>OVR 합계 한도</dt><dd class="num">${b.limit}</dd></div></dl>
-      ${done ? '' : foesHTML(b)}
       ${first ? `<ol class="td-how">${(R.hasLines(st.d) ? [...(st.n ? [] : ['카드 넷 중 하나씩 일곱 번, 그다음 오늘 한 모두와 저절로 경기해요']), ...HOW] : ['카드 넷 중 하나씩, 일곱 번', 'OVR 합계는 한도 안에서, 오늘의 조건대로', '오늘 한 모두의 팀과 저절로 한 번씩 경기']).map((x) => `<li>${x}</li>`).join('')}</ol>` : '<p class="td-sub">모두 같은 카드 · 하루 한 번</p>'}
+      ${done ? '' : foesHTML(b)}
       ${say ? `<p class="td-say">${esc(say)}</p>` : ''}
       ${done ? `<button type="button" class="btn btn-primary btn-lg" data-act="table" data-d="${st.d}">표 보기</button>`
         : `<button type="button" class="btn btn-primary btn-lg" id="td-start" data-act="start" data-d="${st.d}">${st.state === 'run' ? `이어서 ${st.at} / ${R.ROUNDS}` : '시작'}</button>`}
@@ -67221,17 +67267,18 @@ function factsHTML(b, p) {
 /** The most any lab team has in a line: the length of the bars, the same for all three. */
 const fullLine = (b) => 1.12 * Math.max(...R.labTeams(b).flatMap((t) => R.linesAt(b, t.p)), 50);
 /**
- * My three lines as they grow. A stroke stands where a lab team's opposite line ends; its badge is lit once mine is longer. With a card looked at: what it adds, in the lighter part of the bar.
+ * My three lines as they grow. A stroke stands where a lab team's opposite line ends; its badge is lit once mine is longer, half lit as long as the lead is no more than NEAR. Under the badges a mark for each team that two of my lines beat. With a card looked at: what it adds, in the lighter part of the bar.
  */
 function linesHTML(b, p) {
   if (!R.hasLines(b.d)) return '';
-  const now = R.linesAt(b, p), v = T.sel >= 0 ? R.linesAt(b, `${p}${T.sel}`) : now, foes = R.labTeams(b).map((t) => ({ ...t, v: R.linesAt(b, t.p) })), full = fullLine(b), at = (x) => `${Math.min(100, (100 * x) / full).toFixed(1)}%`;
-  return LINES.map((k, i) => {
+  const now = R.linesAt(b, p), lit = (x, y) => (x > y + NEAR ? ' is-on' : x > y ? ' is-near' : ''), v = T.sel >= 0 ? R.linesAt(b, `${p}${T.sel}`) : now, foes = R.labTeams(b).map((t) => ({ ...t, v: R.linesAt(b, t.p) })), full = fullLine(b), at = (x) => `${Math.min(100, (100 * x) / full).toFixed(1)}%`;
+  const two = foes.map((t) => LINES.filter((_, i) => v[i] > t.v[FACES[i]] + NEAR).length > 1), n = two.filter(Boolean).length;
+  return `${LINES.map((k, i) => {
     const won = foes.filter((t) => v[i] > t.v[FACES[i]]).length, more = v[i] !== now[i];
     return `<div class="td-line${more ? ' is-next' : ''}"><dt><b>${k}</b><small>상대 ${LINES[FACES[i]]}</small></dt>
       <dd><span class="td-bar" aria-hidden="true"><i class="is-more" style="width:${at(v[i])}"></i><i style="width:${at(Math.min(v[i], now[i]))}"></i>${foes.map((t) => `<u style="left:${at(t.v[FACES[i]])}"></u>`).join('')}</span><b class="num">${v[i]}</b>
-      <span class="td-beat" aria-hidden="true">${foes.map((t) => `<span class="td-em${v[i] > t.v[FACES[i]] ? ' is-on' : ''}${v[i] > t.v[FACES[i]] && !(now[i] > t.v[FACES[i]]) ? ' is-new' : ''}">${emblemSVG(t.lab, { size: 20 })}</span>`).join('')}</span><span class="sr-only">컴퓨터 네 팀 가운데 ${won}팀을 이겨요</span></dd></div>`;
-  }).join('');
+      <span class="td-beat" aria-hidden="true">${foes.map((t) => `<span class="td-em${lit(v[i], t.v[FACES[i]])}${v[i] > t.v[FACES[i]] && !(now[i] > t.v[FACES[i]]) ? ' is-new' : ''}">${emblemSVG(t.lab, { size: 20 })}</span>`).join('')}</span><span class="sr-only">컴퓨터 네 팀 가운데 ${won}팀에 앞서요</span></dd></div>`;
+  }).join('')}<div class="td-line td-two${n ? ' is-some' : ''}"><dt>두 줄 앞선 팀</dt><dd><button type="button" class="td-help" data-act="rules" aria-label="규칙 보기">규칙</button><b class="num">${n}</b><span class="td-beat" aria-hidden="true">${two.map((x) => `<i${x ? ' class="is-on"' : ''}></i>`).join('')}</span></dd></div>`;
 }
 /** What card k adds to its line, 케미 of the others in it: '수비 +29'. */
 function giveText(b, p, k) { const i = lineOf(b, p.length, k), a = R.linesAt(b, p), z = R.linesAt(b, `${p}${k}`), n = z[i] - a[i]; return `${LINES[i]} ${n < 0 ? `−${-n}` : `+${n}`}`; }
@@ -67299,6 +67346,7 @@ function take() {
   T.app.commit();
   if (!r.done) { draw(true); return; }
   finish(r.done);
+  T.quietTo = performance.now() + 500;      // ('바로 보기' stands where 넣기 stood: the second half of a double press must not throw the evening away)
 }
 async function finish(row) {
   const gen = T.gen, ps = T.app.profiles, today = status().d;
@@ -67315,7 +67363,7 @@ async function finish(row) {
 // below, or beside it where the window is wide: my three lines against theirs, one line of why, and the results of all. The results come in one after the other, then up to three matches are seen, a
 // moment each (day-story.js matchesToShow, momentOf): a lost one, one won or held, and the match of the day at the end. '바로 보기' stands in the same place all the time and ends it at once.
 // The four lab teams begin, so a slow store costs no wait. One picture serves the whole evening: painted once behind the results, then only the other team changes.
-const SHOW = { open: 400, least: 160, most: 420, all: 2000, late: 2600, runs: [2, 2.8], joy: [950, 1500], held: 950, more: [200, 600], why: [1000, 1000], blade: 260, seen: 7000, get: 1500 };
+const SHOW = { open: 400, least: 160, most: 420, all: 2000, late: 2600, runs: [2, 2.8], joy: [950, 1500], held: 950, more: [320, 900], why: [1000, 1000], blade: 260, seen: 7000, get: 1500 };
 const pause = (ms) => new Promise((ok) => { if (!T.show) { ok(); return; } T.show.ms = setTimeout(ok, ms); T.show.ok = ok; });
 /** only: the uids of the matches to be seen again out of the table ('장면 보기', '새 경기 보기'); none: the evening. */
 function startShow(only = null) {
@@ -67374,7 +67422,7 @@ async function runShow(me) {
     await pause(goal ? SHOW.joy[last] : SHOW.held);
     // the goals that fell after this one
     const more = goal ? f.m.goals.slice(f.m.before.length + 1) : [];
-    for (const x of more) { if (!on()) return; score[x.mine ? 0 : 1] += 1; me.now.minute = x.minute; sfx('tick'); step(b); await pause(Math.min(SHOW.more[0], SHOW.more[1] / more.length)); }
+    for (const x of more) { if (!on()) return; score[x.mine ? 0 : 1] += 1; me.now.minute = x.minute; me.now.word = x.mine ? '내 골이 더 나왔어요' : '상대 골이 더 나왔어요'; me.now.good = x.mine; me.now.line = -1; sfx('tick'); step(b); await pause(Math.min(SHOW.more[0], SHOW.more[1] / more.length)); }
     if (!on()) return;
     me.met.add(f.r.uid); me.now = { ...me.now, live: false, end: true }; step(b); sfx(score[0] > score[1] ? 'reveal' : 'tick');
     await pause(Math.max(400, SHOW.why[last] - (last ? 0 : Math.min(400, 100 * more.length))));
@@ -67534,7 +67582,7 @@ function showTeam(uid) {
   sfx('click');
   const answer = T.app.dialog({
     title: r.lab ? `${r.name} · 컴퓨터` : r.name,
-    body: `<div class="td-team">${m ? `<p class="td-score"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
+    body: `<div class="td-team">${m ? `<p class="td-score${m.score[0] > m.score[1] ? ' is-won' : m.score[0] < m.score[1] ? ' is-lost' : ''}"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
       ${m.goals.length ? `<div class="td-goals"><ul aria-label="내 골">${goals(true)}</ul><ul aria-label="상대 골">${goals(false)}</ul></div>` : ''}
       ${k ? `<dl class="td-duel">${pair('내 공격', '상대 수비', k.atk)}${pair('내 수비', '상대 공격', k.def)}</dl>
       <p class="td-say">${esc(k.word)}</p>` : face()}
@@ -67596,10 +67644,12 @@ function openPick(d) {
   takeNewest(T.app);
   const why = R.whyNot(T.app.save, d, nowMs());
   if (why) { sfx('error'); T.app.toast(why, { kind: 'info', icon: 'info' }); if (rowOf(d)) openTable(d); else openFirst(); return; }
-  const had = T.app.save.day && T.app.save.day.run ? JSON.stringify(T.app.save.day.run) : '';
+  const was = T.app.save.day && T.app.save.day.run, had = was ? JSON.stringify(was) : '', old = !!was && was.d === d && !!was.p && was.s !== R.stampOf(d);
   const run = R.beginDay(T.app.save, d, nowMs());
   if (!run) { openFirst(); return; }
   if (JSON.stringify(run) !== had) T.app.commit();
+  // (begun on a page of before the lines: its picks went by other rules)
+  if (old) T.app.toast('새 규칙이라 처음부터 골라요', { kind: 'info', icon: 'info' });
   stopShow();
   T.mode = 'pick'; T.d = d; T.sel = -1;
   draw(true);
@@ -67629,7 +67679,8 @@ function onClick(e) {
     case 'open': sfx('click'); openFirst(); break;
     case 'take': if (!(e.isTrusted && performance.now() < T.quietTo)) take(); break;
     case 'all': sfx('click'); T.all = true; draw(); break;
-    case 'skip': endShow(); break;
+    case 'skip': if (!(e.isTrusted && performance.now() < T.quietTo)) endShow(); break;
+    case 'rules': showRules(); break;
     case 'new': { const l = newRows(T.d, tableOf(T.d)); if (l.length && !T.show) again(l.map((r) => r.uid)); break; }
     case 'past': sfx('click'); T.past = true; draw(); break;
     case 'away-play': play(b.dataset.uid, b); break;
@@ -67684,7 +67735,7 @@ __def("./day-story.js", function () {
 
 const { ROUNDS, meet, meeting, squadOf } = __req("./day-rules.js");
 const { hashStr } = __req("./data.js");
-const { LINES, duel, whyLine } = __req("./day-lines.js");
+const { LINES, duel, whyLine, whyNumbers } = __req("./day-lines.js");
 
 const HALF = (of) => Math.ceil(of / 2);
 const topHalf = (k, of) => k >= 1 && k <= HALF(of);
@@ -67743,7 +67794,7 @@ function linesOf(b, me, rows, before = () => null) {
 }
 
 /**
- * The match of the day: the best tale, a win before the rest. The row, or null. It is one against a person, however good the lab teams' matches were, as long as a goal fell in one of those: with one other
+ * The match of the day: the best tale, a win before the rest; a lost one only when nothing else is there, and then the closest: the evening ends with it. The row, or null. It is one against a person, however good the lab teams' matches were, as long as a goal fell in one of those: with one other
  * person the computer had the last word on 37 of 60 days, and under the three lines still on 13 of 60 with ten others (work/plus/look-days/crowd.mjs).
  */
 function matchOfDay(b, me, rows, lines) {
@@ -67752,7 +67803,7 @@ function matchOfDay(b, me, rows, lines) {
   for (const r of near.length ? near : rows) {
     if (r.me || r.p === me.p) continue;
     const [g, h] = meeting(b, me.p, r.p).score, t = lines.get(r.uid);
-    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : 0);
+    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : -20 - 10 * (h - g));
     if (g + h && v > top) { top = v; best = r; }
   }
   return best;
@@ -67773,7 +67824,8 @@ function momentOf(b, me, r, told = []) {
   const chance = (side, p, line, word) => { const c = squadOf(b, p).players.find((y) => y.pos === 'FW'); return { kind: 'save', side, minute: Math.min(30, last + 1 + (hashStr(`${me.p}${r.p}`) % 6)), shooter: { id: c.id, name: c.name }, before: goals, goals, line, word }; };
   const held = l[2] > 0 && g >= h ? () => chance('away', r.p, 2, '수비가 막았어요!') : null, stopped = l[0] < 0 && g <= h ? () => chance('home', me.p, 0, '상대 수비에 막혔어요') : null, wall = held || stopped;
   const goal = () => {
-    const line = x.mine ? (l[0] >= l[1] ? 0 : 1) : l[2] <= l[1] ? 2 : 1, sure = l[line] === (x.mine ? 1 : -1);
+    const own = x.mine ? x.line : 2 - x.line, his = own === 1 || own === (x.mine ? 0 : 2) ? own : -1;     // (the line of the man who scores, seen from mine: the word goes by it when that line did it)
+    const line = his >= 0 && l[his] === (x.mine ? 1 : -1) ? his : x.mine ? (l[0] >= l[1] ? 0 : 1) : l[2] <= l[1] ? 2 : 1, sure = l[line] === (x.mine ? 1 : -1);
     const word = sure ? (x.mine ? ['공격이 뚫었어요!', '중앙을 뚫었어요!'] : ['', '중앙이 밀렸어요', '수비가 뚫렸어요'])[line] : x.mine ? '골이에요!' : '골을 내줬어요';
     return { kind: 'goal', side: x.mine ? 'home' : 'away', minute: x.minute, shooter: { id: x.id, name: x.name }, before: goals.slice(0, goals.indexOf(x)), goals, line: sure ? line : -1, word };
   };
@@ -67786,6 +67838,16 @@ function momentOf(b, me, r, told = []) {
 
 /** One plain line, true beside the score [mine, theirs]. */
 const whyOf = (me, r, score) => (me.p === r.p ? '나와 똑같은 일곱 장' : whyLine(me.v, r.v, score));
+/** The reasons of a whole table: Map(uid -> text). The second time, the fourth ... that a sentence comes, the line that stood out most is said with its numbers. */
+function whysOf(b, me, rows) {
+  const out = new Map(), told = {};
+  for (const r of rows) {
+    if (r.me) continue;
+    const s = meet(b, me.p, r.p), t = whyOf(me, r, s), n = told[t] = (told[t] || 0) + 1;
+    out.set(r.uid, (n % 2 === 0 && me.p !== r.p && whyNumbers(me.v, r.v, s)) || t);
+  }
+  return out;
+}
 /** For tomorrow: the line that gave way most often in the matches I lost, '' when I lost none, or no line stands out. */
 function weakest(b, rows) {
   const me = rows.find((r) => r.me), n = [0, 0, 0];
@@ -67839,7 +67901,7 @@ function halves(rows) {
 /** Cards that stand in both teams. */
 const sameCards = (p, q) => Array.from({ length: ROUNDS }, (_, i) => p[i] === q[i]).filter(Boolean).length;
 
-return { topHalf, keyGoal, tales, linesOf, matchOfDay, matchesToShow, momentOf, whyOf, weakest, duels, lesson, halves, sameCards };
+return { topHalf, keyGoal, tales, linesOf, matchOfDay, matchesToShow, momentOf, whyOf, whysOf, weakest, duels, lesson, halves, sameCards };
 });
 
 __req("./app.js");

@@ -90,24 +90,30 @@ test('the four lab teams: legal, each with a word that is true, hardly ever twic
   for (let d = F; d < F + 200; d++) {
     const b = R.dayBoard(d), l = R.labTeams(b); assert.equal(l.length, 4); for (const t of l) assert.ok(R.isTeam(b, t.p));
     if (new Set(l.map((t) => t.p)).size < 4) same += 1;
-    for (const t of l) { const v = R.linesAt(b, t.p), w = D.planWord(v); words.add(w); const m = /^(\S+?)(이|가|만) (약해요|세요)$/.exec(w); if (m) { const i = D.LINES.indexOf(m[1]); assert.equal(v[i], m[3] === '세요' ? Math.max(...v) : Math.min(...v), `${w} ${v}`); } else assert.equal(w, '고르게'); }
+    for (const t of l) { const v = R.linesAt(b, t.p), w = D.planWord(v); words.add(w); const m = /^(\S+?)(이|가|만) (약해요|강해요)$/.exec(w); if (m) { const i = D.LINES.indexOf(m[1]); assert.equal(v[i], m[3] === '강해요' ? Math.max(...v) : Math.min(...v), `${w} ${v}`); } else assert.equal(w, '고르게'); }
   }
   assert.ok(same <= 6, `${same} of 200`); assert.equal(words.size, 7, [...words].join(' | '));
 });
 
 test('the reason beside a score is true: every match of sixty days', () => {
-  const seen = new Set(), NAME = { 공격: 0, 중앙: 1, 수비: 2 };
+  const seen = new Set(), said = new Set(), NAME = { 공격: 0, 중앙: 1, 수비: 2 };
   for (let d = F; d < F + 60; d++) {
     const b = R.dayBoard(d), rng = mulberry32(d + 9), rows = R.dayTable(b, Array.from({ length: 7 }, (_, i) => ({ uid: `p${i}`, name: `p${i}`, me: !i, p: ANY(rng)(b) }))), me = rows.find((r) => r.me);
     for (const r of rows) {
       if (r.me) continue; const s = R.meet(b, me.p, r.p), w = S.whyOf(me, r, s), res = Math.sign(s[0] - s[1]), l = D.duel(me.v, r.v); seen.add(w);
       if (/나와 똑같은/.test(w)) { assert.equal(me.p, r.p); continue; }
       if (/지만 이겼어요$|골에서 이겼어요$/.test(w)) assert.equal(res, 1, w); if (/졌어요$/.test(w)) assert.equal(res, -1, w); if (/비겼어요$|똑같았어요$/.test(w)) assert.equal(res, 0, w);
-      if (!/지만|똑같|세 줄/.test(w)) { assert.notEqual(res, 0); for (const x of w.split(/고 /)) { const k = Object.keys(NAME).find((y) => x.startsWith(y)); assert.ok(k, w); assert.equal(l[NAME[k]], res, `${w} ${l}`); assert.match(x, res > 0 ? /뚫었|이겼|버텼/ : /막혔|밀렸|뚫렸/); } }
+      if (!/지만|똑같|세 줄/.test(w)) { assert.notEqual(res, 0); assert.match(w, /^내(가)? /, `whose? ${w}`); for (const x of w.replace(/^내(가)? /, '').split(/고 /)) { const k = Object.keys(NAME).find((y) => x.startsWith(y)); assert.ok(k, w); assert.equal(l[NAME[k]], res, `${w} ${l}`); assert.match(x, res > 0 ? /뚫었|이겼|버텼/ : /막혔|밀렸|뚫렸/); } }
+    }
+    // in the table: no sentence more than every other time, the numbers are those of the line that is named, and it went as the match did
+    const table = S.whysOf(b, me, rows); assert.equal(table.size, rows.length - 1);
+    for (const r of rows) {
+      const m = !r.me && /^(\d+) 대 (\d+), 내(?:가)? (공격|중앙|수비)/.exec(table.get(r.uid)); if (!m) continue;
+      const i = NAME[m[3]], s = R.meet(b, me.p, r.p); said.add(m[3]); assert.deepEqual([+m[1], +m[2]], [me.v[i], r.v[D.FACES[i]]]); assert.equal(D.duel(me.v, r.v)[i], Math.sign(s[0] - s[1]), table.get(r.uid)); assert.match(table.get(r.uid), s[0] > s[1] ? /뚫었|이겼|버텼/ : /막혔|밀렸|뚫렸/);
     }
     const t = S.weakest(b, rows); if (t) assert.match(t, /^가장 자주 밀린 줄은 (공격이에요|중앙이에요|수비예요)$/);
   }
-  assert.ok(seen.size >= 12, [...seen].join(' | '));
+  assert.ok(seen.size >= 12, [...seen].join(' | ')); assert.equal(said.size, 3);
 });
 
 test('a page of before beside a new one: it sees the days before as they are, its people stand in the new table once, and nothing of either breaks the other', () => {

@@ -21,10 +21,10 @@ import { DAY_KEEP, DAY_GRACE_MS, SEEN_MOST, kstDay, normalizeDay } from './day-d
 export const DAY_RULES = 2;
 export const ROUNDS = 7;
 /**
- * The first day under the three lines (day-lines.js): 20816 = 2026-12-29. A day before it is played, shown and stamped as it always was, so an old page and a new one say the same about it.
+ * The first day under the three lines (day-lines.js): 20817 = 2026-12-30. A day before it is played, shown and stamped as it always was, so an old page and a new one say the same about it.
  * It must be a day AFTER the one on which this is published (tests/day-lines.test.js looks at it). To move it: this number, then tools/stamp-version.mjs and tools/build-single.mjs. After the publication it stays for ever.
  */
-export const LINES_FROM = 20816;
+export const LINES_FROM = 20817;
 export const hasLines = (d) => d >= LINES_FROM;
 const DAY_MS = 86400000, KST = 9 * 3600000;
 const FORMS = ['321', '231', '312', '222'];     // one a day, in turn

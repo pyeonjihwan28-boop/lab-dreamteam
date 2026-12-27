@@ -1,7 +1,7 @@
 // The scenes of a match that was not played by hand (view/reel.js): attacks the engine plays, the same ones for the same match. node tests/view-reel.test.js
 import assert from 'node:assert/strict';
 import { FORMATIONS } from '../game/data.js';
-import { N, TICK_HZ, frameOf } from '../game/live-sim.js';
+import { N, SHOTS, TICK_HZ, frameOf } from '../game/live-sim.js';
 import { again, attack, createReel, dice, go, lineOf, search } from '../game/view/reel.js';
 
 let n = 0, bad = 0;
@@ -49,14 +49,18 @@ test('a chance that is no goal stays none as long as it is seen: no rebound goes
   for (const [side, seed] of [[0, 3], [1, 40], [0, 900], [1, 7000], [0, 123456], [1, 5e7]]) { const { film } = find({ side, goal: false, seed }), A = again(film); while (A.st.tick < film.at + 1.15 * TICK_HZ) { go(A); assert.equal(A.st.phase, 'play', `side ${side} seed ${seed}`); } }
 });
 
-test('calm (오늘의 드래프트): after 막았어요 the attackers do not have the ball near the goal again while it is seen; without it the same scenes as ever', () => {
-  let same = 0;
+test('calm (오늘의 드래프트): after 막았어요 the attackers do not have the ball near the goal again while it is seen, and a goal does not come out of a crowd', () => {
   for (const [side, seed] of [[0, 3], [1, 40], [0, 900], [1, 7000], [0, 123456], [1, 5e7], [0, 77], [1, 4242]]) {
     const { film } = find({ side, goal: false, seed, inside: 2, calm: true }), A = again(film); while (A.st.tick < film.at) go(A);
     while (A.st.tick < film.at + 2.4 * TICK_HZ) { go(A); assert.equal(A.st.phase, 'play'); const b = A.st.ball; assert.ok(!(b.owner >= 0 && Math.floor(b.owner / N) === side && Math.hypot((side ? 0 : 157.5) - b.x, 51 - b.y) < 30), `side ${side} seed ${seed}`); }
-    if (JSON.stringify(find({ side, goal: true, seed, calm: true }).film) === JSON.stringify(find({ side, goal: true, seed }).film)) same += 1;
   }
-  assert.equal(same, 8, 'a goal is looked for as before');
+  const crowds = [false, true].map((calm) => Array.from({ length: 30 }, (_, i) => {
+    const side = i % 2, { film } = find({ side, goal: true, seed: 1 + i * 7717, inside: 2, calm }), A = again(film); let n = 0, seen = A.st.ev.n;
+    assert.equal(film.kind, 'goal'); assert.ok(film.at - film.from >= 2 * TICK_HZ - 1, 'long enough before it');
+    while (A.st.tick < film.at) { go(A); for (const e of A.st.ev.list) if (e.n > seen) { seen = e.n; if (SHOTS.includes(e.name)) n = A.st.players.filter((p) => Math.hypot(p.x - A.st.ball.x, p.y - A.st.ball.y) < 7).length; } }
+    return n;
+  }).filter((x) => x > 4).length);
+  assert.ok(crowds[1] <= 1 && crowds[1] < crowds[0], `more than four round the ball: ${crowds}`);
 });
 
 test('seven men stand where their positions say, whoever they are', () => {

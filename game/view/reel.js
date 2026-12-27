@@ -26,6 +26,8 @@ const ODDS = [[93, 77], [96, 72], [99, 66]];
 const BEFORE = 5.4, AFTER = 1.15;
 /** ... and so long after a chance it stays quiet, where that is asked for (search `calm`). */
 const CALM = 2.4;
+/** ... and at the shot of a goal at most `men` stand within `m` metres of the ball (he and the keeper among them), or the best of the first `tries` attacks is taken: out of a crowd nobody sees who scored. */
+const OPEN = Object.freeze({ m: 7, men: 3, tries: 14 });
 /** An attack that takes longer than this is no scene (s). */
 const LONGEST = 9;
 /**
@@ -33,6 +35,8 @@ const LONGEST = 9;
  * never nearer to the edge than `edge` (part of the picture), or it is wide at once.
  */
 const NEAR = Object.freeze({ s: 1.3, before: 2, w: 36, h: 23, edge: 0.13 });
+/** After a chance that was held, in a short scene: so long (s) the picture still follows the ball, then it goes to the keeper, no wider than `zoom`. */
+const STAY = Object.freeze({ s: 0.35, zoom: 0.8 });
 const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** Chance that is the same every time for the same number. */
 export const dice = (seed) => { let r = ((Math.abs(Math.trunc(seed)) % 2147483000) * 7919 + 13) % 2147483647 || 1; const next = () => { r = (r * 16807) % 2147483647; return r / 2147483647; }; next(); next(); return next; };
@@ -97,7 +101,7 @@ function outcome(A) {
     if ((e.name === 'parry' || e.name === 'catch') && e.extra === 1 && Math.floor(e.actor / N) !== D.side) { A.by = e.other >= 0 ? e.other : A.by; return 'save'; }
     if (e.name === 'post' || e.name === 'bar') { A.by = e.actor; return 'post'; }
     if (e.name === 'miss') { A.by = e.actor; return 'miss'; }
-    if (SHOTS.includes(e.name)) A.by = e.actor;
+    if (SHOTS.includes(e.name)) { A.by = e.actor; A.crowd = st.players.filter((p) => Math.hypot(p.x - st.ball.x, p.y - st.ball.y) < OPEN.m).length; }
   }
   A.lost = st.ball.owner >= 0 && Math.floor(st.ball.owner / N) !== D.side ? (A.lost || 0) + 1 : 0;
   return A.lost > 20 ? 'lost' : '';
@@ -108,12 +112,14 @@ function outcome(A) {
  * little at a time: it yields now and then and returns { side, seed, odds, forms, kind, from, at (ticks: where the scene begins, its moment), slot
  * (who scored, 0..6, or -1), by (whose chance it was, 0..13, or -1) }, or null when it has found nothing.
  * inside = the scene begins this long before its moment (s), in the middle of an attack that is longer.
- * calm = after a chance that is no goal the attackers do not have the ball again near that goal while the scene may still be seen (nobody says "막았어요" beside the next shot).
+ * calm = after a chance that is no goal the attackers do not have the ball again near that goal while the scene may still be seen (nobody says "막았어요" beside the next shot);
+ * and a goal is one that can be seen: not out of a crowd (OPEN).
  */
 export function* search({ side, goal, seed, forms = null, tries = 260, inside = 0, calm = false }) {
   const least = (inside ? inside + 0.2 : 2.2) * TICK_HZ, before = Math.round((inside || BEFORE) * TICK_HZ);
-  let plain = null, long = false;
+  let plain = null, long = false, best = null, low = Infinity;
   for (let k = 0; k < tries; k++) {
+    if (k >= OPEN.tries && low < 100) return best;
     const odds = ODDS[k < 50 ? 0 : k < 120 ? 1 : 2], A = attack(side, seed + k * 101, odds, forms), start = A.st.tick, tape = new Tape(0.1); let kind = '';
     yield;
     while (!kind && A.st.tick - start < LONGEST * TICK_HZ) { go(A); for (const e of A.st.ev.list) if (e.n > tape.seen) { tape.seen = e.n; tape.events.push(e); } kind = outcome(A); if (A.st.tick % 60 === 0) yield; }
@@ -126,12 +132,18 @@ export function* search({ side, goal, seed, forms = null, tries = 260, inside = 
       while (A.st.tick < till && A.st.phase === 'play' && !more) { go(A); more = calm && k < 90 && holds(A.st, side); }
       if (more || A.st.phase !== 'play') continue;
     }
+    if (goal && calm) {
+      const bad = (at - start > least ? 0 : 100) + (tape.story(side, at).passes.length ? 0 : 1) + Math.max(0, (A.crowd || 0) - OPEN.men);
+      if (bad < low) { low = bad; best = found; }
+      if (!bad || k > 60) return best;
+      continue;
+    }
     // a goal that came from a pass is the better scene; a man's way alone will do when no other comes soon
     if (!goal || at - start > least && tape.story(side, at).passes.length) return found;
     if (!plain || (inside && !long && at - start > least)) { plain = found; long = at - start > least; }
     if (k > 60) return plain;
   }
-  return plain;
+  return best || plain;
 }
 
 /** Has `side` the ball within 30 m of the goal it attacks? */
@@ -329,6 +341,9 @@ class Reel {
     // (every other build-up, when there is time for it)
     let near = !this.reduced() && !this.inside && film.at - first > (NEAR.s * pace + NEAR.before) * TICK_HZ && this.turn++ % 2 === 0 ? {} : null;
     const seen = () => { if (at) return; at = t; if (this.short) this.short.seen(film.kind); this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
+    // (a moment ends with the man who held it: the picture that followed the ball away showed empty grass and the crowd)
+    const keeper = (1 - side) * N + N - 1, held = this.short && film.kind !== 'goal'; let eye = null;
+    const stay = (f, dt) => { if (!eye) eye = new Glide(this.view.eye()); const p = f.players[keeper]; return eye.go({ x: p.x, y: p.y - 1.5, zoom: Math.min(eye.zoom, STAY.zoom) }, dt, 0.5); };
     const wide = () => { this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true; };
     return this.run((now, dt) => {
       // (what is told of the chance: the scene stands still behind it)
@@ -338,7 +353,7 @@ class Reel {
       const f = b.tick === a.tick ? b : mixFrames(a, b, lim(1 - (b.tick - first - t * TICK_HZ) / (b.tick - a.tick), 0, 1));
       const all = !at ? Infinity : film.kind !== 'goal' ? at + AFTER : at + (this.twice ? STOPS.goal : GOAL_S.joy);
       const cam = near && !at && t < NEAR.s * pace && !left ? this.close(f, near, dt) : null; if (!cam) near = null;
-      this.put(f, sc, now, cam);
+      this.put(f, sc, now, cam || (held && at && t - at > STAY.s ? stay(f, dt) : null));
       this.look(at ? 5 : 2);
       if (!cut && !this.short && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
       if (left) { this.show.stir(); seen(); this.show.cut(now); return wide(); }

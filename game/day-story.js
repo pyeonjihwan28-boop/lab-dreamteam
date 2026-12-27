@@ -3,7 +3,7 @@
 
 import { ROUNDS, meet, meeting, squadOf } from './day-rules.js';
 import { hashStr } from './data.js';
-import { LINES, duel, whyLine } from './day-lines.js';
+import { LINES, duel, whyLine, whyNumbers } from './day-lines.js';
 
 const HALF = (of) => Math.ceil(of / 2);
 export const topHalf = (k, of) => k >= 1 && k <= HALF(of);
@@ -62,7 +62,7 @@ export function linesOf(b, me, rows, before = () => null) {
 }
 
 /**
- * The match of the day: the best tale, a win before the rest. The row, or null. It is one against a person, however good the lab teams' matches were, as long as a goal fell in one of those: with one other
+ * The match of the day: the best tale, a win before the rest; a lost one only when nothing else is there, and then the closest: the evening ends with it. The row, or null. It is one against a person, however good the lab teams' matches were, as long as a goal fell in one of those: with one other
  * person the computer had the last word on 37 of 60 days, and under the three lines still on 13 of 60 with ten others (work/plus/look-days/crowd.mjs).
  */
 export function matchOfDay(b, me, rows, lines) {
@@ -71,7 +71,7 @@ export function matchOfDay(b, me, rows, lines) {
   for (const r of near.length ? near : rows) {
     if (r.me || r.p === me.p) continue;
     const [g, h] = meeting(b, me.p, r.p).score, t = lines.get(r.uid);
-    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : 0);
+    const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : -20 - 10 * (h - g));
     if (g + h && v > top) { top = v; best = r; }
   }
   return best;
@@ -92,7 +92,8 @@ export function momentOf(b, me, r, told = []) {
   const chance = (side, p, line, word) => { const c = squadOf(b, p).players.find((y) => y.pos === 'FW'); return { kind: 'save', side, minute: Math.min(30, last + 1 + (hashStr(`${me.p}${r.p}`) % 6)), shooter: { id: c.id, name: c.name }, before: goals, goals, line, word }; };
   const held = l[2] > 0 && g >= h ? () => chance('away', r.p, 2, '수비가 막았어요!') : null, stopped = l[0] < 0 && g <= h ? () => chance('home', me.p, 0, '상대 수비에 막혔어요') : null, wall = held || stopped;
   const goal = () => {
-    const line = x.mine ? (l[0] >= l[1] ? 0 : 1) : l[2] <= l[1] ? 2 : 1, sure = l[line] === (x.mine ? 1 : -1);
+    const own = x.mine ? x.line : 2 - x.line, his = own === 1 || own === (x.mine ? 0 : 2) ? own : -1;     // (the line of the man who scores, seen from mine: the word goes by it when that line did it)
+    const line = his >= 0 && l[his] === (x.mine ? 1 : -1) ? his : x.mine ? (l[0] >= l[1] ? 0 : 1) : l[2] <= l[1] ? 2 : 1, sure = l[line] === (x.mine ? 1 : -1);
     const word = sure ? (x.mine ? ['공격이 뚫었어요!', '중앙을 뚫었어요!'] : ['', '중앙이 밀렸어요', '수비가 뚫렸어요'])[line] : x.mine ? '골이에요!' : '골을 내줬어요';
     return { kind: 'goal', side: x.mine ? 'home' : 'away', minute: x.minute, shooter: { id: x.id, name: x.name }, before: goals.slice(0, goals.indexOf(x)), goals, line: sure ? line : -1, word };
   };
@@ -105,6 +106,16 @@ export function momentOf(b, me, r, told = []) {
 
 /** One plain line, true beside the score [mine, theirs]. */
 export const whyOf = (me, r, score) => (me.p === r.p ? '나와 똑같은 일곱 장' : whyLine(me.v, r.v, score));
+/** The reasons of a whole table: Map(uid -> text). The second time, the fourth ... that a sentence comes, the line that stood out most is said with its numbers. */
+export function whysOf(b, me, rows) {
+  const out = new Map(), told = {};
+  for (const r of rows) {
+    if (r.me) continue;
+    const s = meet(b, me.p, r.p), t = whyOf(me, r, s), n = told[t] = (told[t] || 0) + 1;
+    out.set(r.uid, (n % 2 === 0 && me.p !== r.p && whyNumbers(me.v, r.v, s)) || t);
+  }
+  return out;
+}
 /** For tomorrow: the line that gave way most often in the matches I lost, '' when I lost none, or no line stands out. */
 export function weakest(b, rows) {
   const me = rows.find((r) => r.me), n = [0, 0, 0];

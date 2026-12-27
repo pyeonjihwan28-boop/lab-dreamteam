@@ -14,8 +14,8 @@ import { headHTML, secHead, ico } from './meta.js';
 import { takeNewest } from './hub.js';
 import { awayDoor, awayHTML, awayRows, loadAway, playAway, sawRows } from './away.js';
 import * as R from './day-rules.js';
-import { LINES, FACES, duel, planWord, richLine, lineOf } from './day-lines.js';
-import { topHalf, linesOf, matchOfDay, matchesToShow, momentOf, duels, lesson, halves, sameCards, tales, weakest, whyOf } from './day-story.js';
+import { LINES, FACES, NEAR, duel, planWord, richLine, lineOf } from './day-lines.js';
+import { topHalf, linesOf, matchOfDay, matchesToShow, momentOf, duels, lesson, halves, sameCards, tales, weakest, whyOf, whysOf } from './day-story.js';
 import { createReel } from './view/reel.js';
 
 const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity, later: new Map() };
@@ -62,7 +62,7 @@ function storyOf(d, rows) {
   const lines = linesOf(b, me, rows, (r) => (mine && y.has(r.uid) ? R.meet(R.dayBoard(d - 1), mine, y.get(r.uid)) : null));
   const best = matchOfDay(b, me, rows, lines);
   // (under the three lines a row says why; which match is the one of the day still goes by the tale)
-  if (me && me.v) for (const r of rows) if (!r.me) lines.set(r.uid, { ...lines.get(r.uid), text: whyOf(me, r, R.meet(b, me.p, r.p)) });
+  if (me && me.v) for (const [uid, text] of whysOf(b, me, rows)) lines.set(uid, { ...lines.get(uid), text });
   return { lines, best };
 }
 const countOn = (d) => (Array.isArray(T.rows) ? peopleOf(T.rows, d, null, T.me, '').length : null);
@@ -168,7 +168,13 @@ function foesHTML(b) {
     <p class="td-sub">센 카드는 ${LINES[richLine(b)]}에 많아요</p></div>`;
 }
 /** The three sentences of the rules: the first time, and on the first days under the lines. */
-const HOW = ['카드마다 오늘 힘을 보태는 줄이 하나 있어요: 공격, 중앙, 수비', '내 공격은 상대 수비와, 중앙은 중앙과, 내 수비는 상대 공격과 붙어요', '세 줄 가운데 두 줄을 이기면 거의 이겨요'];
+const HOW = ['공격, 중앙, 수비 세 줄 가운데 두 줄을 이기면 거의 이겨요', '카드마다 오늘 힘을 보태는 줄이 하나 있어요', '내 공격은 상대 수비와, 중앙은 중앙과, 내 수비는 상대 공격과 붙어요'];
+/** ... and how my three bars are read. To be had again at any time, from the bars themselves. */
+const BARS = ['막대의 하얀 금은 네 팀의 맞은편 줄이에요. 넘으면 그 팀 로고가 켜져요', `테두리가 가는 로고는 아슬아슬하게(${NEAR} 안쪽) 앞선 거예요`, '같은 팀 로고가 두 줄에서 켜지면 ✓'];
+function showRules() {
+  sfx('click');
+  T.app.dialog({ title: '세 줄로 싸워요', body: `<ol class="td-how">${[...HOW, ...BARS].map((x) => `<li>${x}</li>`).join('')}</ol>`, actions: [{ label: '확인', kind: 'primary', value: true }] });
+}
 const newRules = (st) => R.hasLines(st.d) && !(T.app.save.day && Array.isArray(T.app.save.day.got) ? T.app.save.day.got : []).some((g) => R.hasLines(g.d) && g.s === R.stampOf(g.d));
 
 function todayHTML(st) {
@@ -182,8 +188,8 @@ function todayHTML(st) {
     <div class="td-today-tx">
       <h2 id="td-today-h">${R.dayText(st.d)} 드래프트</h2>
       <dl class="td-facts"><div class="td-task"><dt>오늘의 조건</dt><dd>${esc(b.twist.text)}</dd></div><div><dt>포메이션</dt><dd class="num">${esc(b.name)}</dd></div><div><dt>OVR 합계 한도</dt><dd class="num">${b.limit}</dd></div></dl>
-      ${done ? '' : foesHTML(b)}
       ${first ? `<ol class="td-how">${(R.hasLines(st.d) ? [...(st.n ? [] : ['카드 넷 중 하나씩 일곱 번, 그다음 오늘 한 모두와 저절로 경기해요']), ...HOW] : ['카드 넷 중 하나씩, 일곱 번', 'OVR 합계는 한도 안에서, 오늘의 조건대로', '오늘 한 모두의 팀과 저절로 한 번씩 경기']).map((x) => `<li>${x}</li>`).join('')}</ol>` : '<p class="td-sub">모두 같은 카드 · 하루 한 번</p>'}
+      ${done ? '' : foesHTML(b)}
       ${say ? `<p class="td-say">${esc(say)}</p>` : ''}
       ${done ? `<button type="button" class="btn btn-primary btn-lg" data-act="table" data-d="${st.d}">표 보기</button>`
         : `<button type="button" class="btn btn-primary btn-lg" id="td-start" data-act="start" data-d="${st.d}">${st.state === 'run' ? `이어서 ${st.at} / ${R.ROUNDS}` : '시작'}</button>`}
@@ -249,17 +255,18 @@ function factsHTML(b, p) {
 /** The most any lab team has in a line: the length of the bars, the same for all three. */
 const fullLine = (b) => 1.12 * Math.max(...R.labTeams(b).flatMap((t) => R.linesAt(b, t.p)), 50);
 /**
- * My three lines as they grow. A stroke stands where a lab team's opposite line ends; its badge is lit once mine is longer. With a card looked at: what it adds, in the lighter part of the bar.
+ * My three lines as they grow. A stroke stands where a lab team's opposite line ends; its badge is lit once mine is longer, half lit as long as the lead is no more than NEAR. Under the badges a mark for each team that two of my lines beat. With a card looked at: what it adds, in the lighter part of the bar.
  */
 function linesHTML(b, p) {
   if (!R.hasLines(b.d)) return '';
-  const now = R.linesAt(b, p), v = T.sel >= 0 ? R.linesAt(b, `${p}${T.sel}`) : now, foes = R.labTeams(b).map((t) => ({ ...t, v: R.linesAt(b, t.p) })), full = fullLine(b), at = (x) => `${Math.min(100, (100 * x) / full).toFixed(1)}%`;
-  return LINES.map((k, i) => {
+  const now = R.linesAt(b, p), lit = (x, y) => (x > y + NEAR ? ' is-on' : x > y ? ' is-near' : ''), v = T.sel >= 0 ? R.linesAt(b, `${p}${T.sel}`) : now, foes = R.labTeams(b).map((t) => ({ ...t, v: R.linesAt(b, t.p) })), full = fullLine(b), at = (x) => `${Math.min(100, (100 * x) / full).toFixed(1)}%`;
+  const two = foes.map((t) => LINES.filter((_, i) => v[i] > t.v[FACES[i]] + NEAR).length > 1), n = two.filter(Boolean).length;
+  return `${LINES.map((k, i) => {
     const won = foes.filter((t) => v[i] > t.v[FACES[i]]).length, more = v[i] !== now[i];
     return `<div class="td-line${more ? ' is-next' : ''}"><dt><b>${k}</b><small>상대 ${LINES[FACES[i]]}</small></dt>
       <dd><span class="td-bar" aria-hidden="true"><i class="is-more" style="width:${at(v[i])}"></i><i style="width:${at(Math.min(v[i], now[i]))}"></i>${foes.map((t) => `<u style="left:${at(t.v[FACES[i]])}"></u>`).join('')}</span><b class="num">${v[i]}</b>
-      <span class="td-beat" aria-hidden="true">${foes.map((t) => `<span class="td-em${v[i] > t.v[FACES[i]] ? ' is-on' : ''}${v[i] > t.v[FACES[i]] && !(now[i] > t.v[FACES[i]]) ? ' is-new' : ''}">${emblemSVG(t.lab, { size: 20 })}</span>`).join('')}</span><span class="sr-only">컴퓨터 네 팀 가운데 ${won}팀을 이겨요</span></dd></div>`;
-  }).join('');
+      <span class="td-beat" aria-hidden="true">${foes.map((t) => `<span class="td-em${lit(v[i], t.v[FACES[i]])}${v[i] > t.v[FACES[i]] && !(now[i] > t.v[FACES[i]]) ? ' is-new' : ''}">${emblemSVG(t.lab, { size: 20 })}</span>`).join('')}</span><span class="sr-only">컴퓨터 네 팀 가운데 ${won}팀에 앞서요</span></dd></div>`;
+  }).join('')}<div class="td-line td-two${n ? ' is-some' : ''}"><dt>두 줄 앞선 팀</dt><dd><button type="button" class="td-help" data-act="rules" aria-label="규칙 보기">규칙</button><b class="num">${n}</b><span class="td-beat" aria-hidden="true">${two.map((x) => `<i${x ? ' class="is-on"' : ''}></i>`).join('')}</span></dd></div>`;
 }
 /** What card k adds to its line, 케미 of the others in it: '수비 +29'. */
 function giveText(b, p, k) { const i = lineOf(b, p.length, k), a = R.linesAt(b, p), z = R.linesAt(b, `${p}${k}`), n = z[i] - a[i]; return `${LINES[i]} ${n < 0 ? `−${-n}` : `+${n}`}`; }
@@ -327,6 +334,7 @@ function take() {
   T.app.commit();
   if (!r.done) { draw(true); return; }
   finish(r.done);
+  T.quietTo = performance.now() + 500;      // ('바로 보기' stands where 넣기 stood: the second half of a double press must not throw the evening away)
 }
 async function finish(row) {
   const gen = T.gen, ps = T.app.profiles, today = status().d;
@@ -343,7 +351,7 @@ async function finish(row) {
 // below, or beside it where the window is wide: my three lines against theirs, one line of why, and the results of all. The results come in one after the other, then up to three matches are seen, a
 // moment each (day-story.js matchesToShow, momentOf): a lost one, one won or held, and the match of the day at the end. '바로 보기' stands in the same place all the time and ends it at once.
 // The four lab teams begin, so a slow store costs no wait. One picture serves the whole evening: painted once behind the results, then only the other team changes.
-const SHOW = { open: 400, least: 160, most: 420, all: 2000, late: 2600, runs: [2, 2.8], joy: [950, 1500], held: 950, more: [200, 600], why: [1000, 1000], blade: 260, seen: 7000, get: 1500 };
+const SHOW = { open: 400, least: 160, most: 420, all: 2000, late: 2600, runs: [2, 2.8], joy: [950, 1500], held: 950, more: [320, 900], why: [1000, 1000], blade: 260, seen: 7000, get: 1500 };
 const pause = (ms) => new Promise((ok) => { if (!T.show) { ok(); return; } T.show.ms = setTimeout(ok, ms); T.show.ok = ok; });
 /** only: the uids of the matches to be seen again out of the table ('장면 보기', '새 경기 보기'); none: the evening. */
 function startShow(only = null) {
@@ -402,7 +410,7 @@ async function runShow(me) {
     await pause(goal ? SHOW.joy[last] : SHOW.held);
     // the goals that fell after this one
     const more = goal ? f.m.goals.slice(f.m.before.length + 1) : [];
-    for (const x of more) { if (!on()) return; score[x.mine ? 0 : 1] += 1; me.now.minute = x.minute; sfx('tick'); step(b); await pause(Math.min(SHOW.more[0], SHOW.more[1] / more.length)); }
+    for (const x of more) { if (!on()) return; score[x.mine ? 0 : 1] += 1; me.now.minute = x.minute; me.now.word = x.mine ? '내 골이 더 나왔어요' : '상대 골이 더 나왔어요'; me.now.good = x.mine; me.now.line = -1; sfx('tick'); step(b); await pause(Math.min(SHOW.more[0], SHOW.more[1] / more.length)); }
     if (!on()) return;
     me.met.add(f.r.uid); me.now = { ...me.now, live: false, end: true }; step(b); sfx(score[0] > score[1] ? 'reveal' : 'tick');
     await pause(Math.max(400, SHOW.why[last] - (last ? 0 : Math.min(400, 100 * more.length))));
@@ -562,7 +570,7 @@ function showTeam(uid) {
   sfx('click');
   const answer = T.app.dialog({
     title: r.lab ? `${r.name} · 컴퓨터` : r.name,
-    body: `<div class="td-team">${m ? `<p class="td-score"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
+    body: `<div class="td-team">${m ? `<p class="td-score${m.score[0] > m.score[1] ? ' is-won' : m.score[0] < m.score[1] ? ' is-lost' : ''}"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
       ${m.goals.length ? `<div class="td-goals"><ul aria-label="내 골">${goals(true)}</ul><ul aria-label="상대 골">${goals(false)}</ul></div>` : ''}
       ${k ? `<dl class="td-duel">${pair('내 공격', '상대 수비', k.atk)}${pair('내 수비', '상대 공격', k.def)}</dl>
       <p class="td-say">${esc(k.word)}</p>` : face()}
@@ -624,10 +632,12 @@ function openPick(d) {
   takeNewest(T.app);
   const why = R.whyNot(T.app.save, d, nowMs());
   if (why) { sfx('error'); T.app.toast(why, { kind: 'info', icon: 'info' }); if (rowOf(d)) openTable(d); else openFirst(); return; }
-  const had = T.app.save.day && T.app.save.day.run ? JSON.stringify(T.app.save.day.run) : '';
+  const was = T.app.save.day && T.app.save.day.run, had = was ? JSON.stringify(was) : '', old = !!was && was.d === d && !!was.p && was.s !== R.stampOf(d);
   const run = R.beginDay(T.app.save, d, nowMs());
   if (!run) { openFirst(); return; }
   if (JSON.stringify(run) !== had) T.app.commit();
+  // (begun on a page of before the lines: its picks went by other rules)
+  if (old) T.app.toast('새 규칙이라 처음부터 골라요', { kind: 'info', icon: 'info' });
   stopShow();
   T.mode = 'pick'; T.d = d; T.sel = -1;
   draw(true);
@@ -657,7 +667,8 @@ function onClick(e) {
     case 'open': sfx('click'); openFirst(); break;
     case 'take': if (!(e.isTrusted && performance.now() < T.quietTo)) take(); break;
     case 'all': sfx('click'); T.all = true; draw(); break;
-    case 'skip': endShow(); break;
+    case 'skip': if (!(e.isTrusted && performance.now() < T.quietTo)) endShow(); break;
+    case 'rules': showRules(); break;
     case 'new': { const l = newRows(T.d, tableOf(T.d)); if (l.length && !T.show) again(l.map((r) => r.uid)); break; }
     case 'past': sfx('click'); T.past = true; draw(); break;
     case 'away-play': play(b.dataset.uid, b); break;

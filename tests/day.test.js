@@ -195,6 +195,7 @@ await test('which matches are shown and what is said of them: at most three, one
       const x = S.momentOf(b, me, r, told), m = R.meeting(b, me.p, r.p), l = duel(me.v, r.v); kinds[`${x.kind} ${x.side}`] = (kinds[`${x.kind} ${x.side}`] || 0) + 1;
       if (x.kind === 'goal') { const g = m.goals[x.before.length]; assert.deepEqual([g.id, g.minute, g.mine], [x.shooter.id, x.minute, x.side === 'home']); } else assert.deepEqual(x.before, m.goals, 'a chance changes no score');
       assert.ok(x.minute >= 1 && x.minute <= 30 && x.shooter.name);
+      if (x.kind === 'goal') { const own = x.side === 'home' ? m.goals[x.before.length].line : 2 - m.goals[x.before.length].line; if ((own === 1 || own === (x.side === 'home' ? 0 : 2)) && l[own] === (x.side === 'home' ? 1 : -1)) assert.equal(x.line, own, 'the word goes by the scorer\'s own line when that line did it'); }
       if (/공격이 뚫었|수비가 막았|중앙을 뚫었/.test(x.word)) assert.equal(l[x.line], 1, x.word); else if (/뚫렸|밀렸|상대 수비에/.test(x.word)) assert.equal(l[x.line], -1, x.word); else assert.equal(x.line, -1, x.word);
       assert.equal({ 공: 0, 중: 1, 수: 2 }[x.word[0]] ?? x.line, x.line, x.word);
     }
@@ -210,6 +211,26 @@ await test('the results: 바로 보기 ends them, leaving stops them, a silent s
   assert.match(text(r2), /5팀/); assert.match(text(r2), /다른 팀을 불러와요/); assert.ok(!/td-blank/.test(r2.innerHTML)); dayView.leave(); const last = r2.innerHTML; await wait(1700); assert.equal(r2.innerHTML, last, 'nothing is drawn after leaving');
 });
 
+await test('the second half of a double press on the last 넣기 does not throw the evening away; a press later does', async () => {
+  const root = fakeRoot(), app = fakeApp({ people: () => [person('a', '가온', [8])] }); app.fast = false; app.reducedMotion = false; const finger = (dataset) => root.onclick({ isTrusted: true, detail: 1, target: { closest: () => ({ dataset, disabled: false }) } });
+  dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app); finger({ act: 'skip' }); await wait(160); finger({ act: 'skip' }); assert.match(root.innerHTML, /td-skip/, 'the matches are still on');
+  await wait(420); finger({ act: 'skip' }); assert.ok(!/td-skip/.test(root.innerHTML)); assert.match(text(root), /로비로/); dayView.leave();
+});
+await test('under the lines: a draft begun by the rules of before starts again and says so; the rules can be read while picking', async () => {
+  const d = R.LINES_FROM, root = fakeRoot(), app = fakeApp({ ms: at(d - D0) }); app.save.day = { v: 1, run: { d, p: '012', s: R.dayStamp() }, got: [], n: 3, top: 0, seen: 0, met: 1 };
+  dayView.render(root, {}, app); await wait(); root.press({ act: 'start', d: String(d) }); assert.deepEqual(app.toasts, ['새 규칙이라 처음부터 골라요']); assert.equal(app.save.day.run.p, '');
+  assert.match(text(root), /두 줄 앞선 팀 규칙 0/); root.press({ act: 'rules' }); assert.match(app.dialogs[0].body, /두 줄을 이기면 거의 이겨요/); root.press({ k: '0' }); root.press({ k: '0' }); assert.equal(app.save.day.run.p.length, 1);
+  dayView.leave(); app.toasts.length = 0; dayView.render(root, {}, app); assert.equal(app.save.day.run.p.length, 1); assert.deepEqual(app.toasts, [], 'its own draft goes on without a word'); dayView.leave();
+});
+await test('the evening ends with a lost match only when no match with a goal against people went better, and then with the closest', () => {
+  let lost = 0;
+  for (let q = 0; q < 60; q++) for (const N of [1, 3, 8]) {
+    const d = R.LINES_FROM + q, b = R.dayBoard(d), rows = R.dayTable(b, Array.from({ length: N + 1 }, (_, i) => ({ uid: `p${i}`, name: `감독${i}`, me: !i, p: teamOf(d, (c, z) => -Math.abs(c.ovr - z.fair) + ((i * 7 + q + c.ovr * (3 + (i % 4)) + z.mates) % 11)) }))), me = rows.find((r) => r.me);
+    const m = S.matchOfDay(b, me, rows, S.linesOf(b, me, rows)), by = (r) => { const [g, h] = R.meet(b, me.p, r.p); return g - h; }; if (!m || by(m) >= 0) continue; lost += 1;
+    const l = rows.filter((r) => !r.me && r.p !== me.p && !!r.lab === !!m.lab && R.meet(b, me.p, r.p).some(Boolean)); assert.equal(by(m), Math.max(...l.map(by)));
+  }
+  assert.ok(lost > 5, String(lost));
+});
 await test('who came after my last look is told once, with our match, and can be seen; nothing of it is shared; the lobby says how many', async () => {
   let all = [person('a', '가온', [8], (c) => c.ovr)]; const app = fakeApp({ people: () => all }); let root = fakeRoot();
   dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app); await wait(20);
