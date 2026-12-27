@@ -35,6 +35,8 @@ const COUNT_FROM = 10;
 const CHIP_S = 1.4;
 /** So long (s) before the whistle the stick and the buttons are there again. */
 export const HANDS_S = 0.45;
+/** ... and so long after the change of picture the blade still lies over where they stand. */
+export const UNDER_S = 0.17;
 /** Before the first whistle with motion reduced: so long (s) the teams are named. */
 export const CALM_S = 3.4;
 /** ... and without: the blade of the cut stands over the stage until the faces of all fourteen are here, so long (s) at the most. */
@@ -100,6 +102,12 @@ export const AGAIN_RATE = Object.freeze({ way: 1, shot: 1 });
 export const LAB_RATE = Object.freeze({ way: 0.75, shot: 0.75 });
 /** A goal is seen again twice: from above for `top` s (the whole replay), then through the scorer's eyes for the rest of the stop. */
 export const AGAIN_S = Object.freeze({ top: 4.2 });
+/**
+ * Before HYPERLAB the picture goes to the man whose eyes come next (the owner, 2026-12-27: "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘"). The order and the lengths are as they were.
+ * It sets off `at` s before the blade does, when the ball lies in the net, and has him `s` s later: w, h = so many metres round him, down = the middle of it so far below his head (he is seen from head to foot),
+ * left = he stands so far left of the middle (part of the width): the blade comes from the right, and he is the last it covers.
+ */
+export const SEAM = Object.freeze({ at: 0.4, s: 0.6, w: 18, h: 12.5, down: 2.2, left: 0.2 });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 export const RAMP_S = 0.24;
 export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
@@ -112,7 +120,8 @@ export const FACE_IN_S = 0.22;
 export const DUSK_S = 0.45;
 /** HYPERLAB after a goal: the ball is in the net `hit` s after the goal, the piece ends `till` s after it and runs at `rate` of life from the net on; `turn` s after the goal he turns his head away and runs off to celebrate, and that is seen too
  * (the owner, 2026-12-25: "하이퍼랩에서 세레머니하러가는 것까지"). */
-export const POV_NET = Object.freeze({ hit: 0.1, till: 2.3, rate: 1, turn: 0.8 });
+// (most: when his way with the ball was short there is time left at the end: then he is seen running off for so long instead, at most - the picture had stood still for up to a second there, 2026-12-27)
+export const POV_NET = Object.freeze({ hit: 0.1, till: 2.3, most: 3.1, rate: 1, turn: 0.8 });
 /** ... and goes like this, 0 .. 1: softly away, then evenly, softly there (a plain smoothstep is over in its middle third: that was a jerk). */
 export const pushIn = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * u * (u * (u * 6 - 15) + 10); };
 export function goalGesture(goals, over = false) {
@@ -213,7 +222,7 @@ class Show {
     const calm = this.reduced(), D = this.dir;
     // (from one kind of picture into another inside a story: a cut too)
     if (!calm && D.shows && this.cutAt === null && !this.stands() && D.ahead.length > 1 && isNear(D.ahead[0].kind) !== isNear(D.ahead[1].kind) && D.ahead[0].s - D.t <= WIPE_S) this.cutAt = now + (D.ahead[0].s - D.t) * 1000;
-    if (!calm && !D.soft && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
+    if (!calm && !D.soft && this.dir.shows && this.dir.remains <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.remains * 1000;
     if (D.shows && !D.soft && !calm && D.ahead[0].s - D.t <= SIGN_OUT_S && !this.stands()) this.title.sign('');
     const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm && !D.soft) this.cutAt = now; this.shown = shows; return out;
   }
@@ -230,7 +239,7 @@ class Show {
     this.time = now; this.keep();
     if (f.phase !== this.phase) this.turn(f, now);
     if (f.phase === 'play') this.tape.keep(f);
-    else if (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < (POV_NET.till + 0.3) * TICK_HZ) {
+    else if (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < (POV_NET.most + 0.1) * TICK_HZ) {
       // (after a goal the men of the match stand, and the picture has them celebrate: the tape keeps where the picture had them, so that HYPERLAB sees him run off)
       const led = this.view.actors && this.view.actors.party ? this.view.actors.party.p : null;
       this.tape.keep(led && led.some(Boolean) ? { ...f, players: f.players.map((p, i) => { const q = led[i]; if (!q) return p; const vx = q.vx || 0, vy = q.vy || 0; return { ...p, x: q.x, y: q.y, vx, vy, dir: q.dir === undefined ? p.dir : q.dir, act: Math.hypot(vx, vy) > 0.6 ? null : p.act }; }) } : f);
@@ -271,8 +280,10 @@ class Show {
    * again, HANDS_S before the whistle at the latest. A close-up in the middle of play ('cut') hides them too, but a finger on them ends it, as ever.
    */
   hands(f) {
-    const k = this.box.dataset.story, stop = f.phase === 'ready' ? (f.et ? STOPS.extra : STOPS.start) : Infinity, away = !!k && k !== 'cut' && !(f.phase === 'ready' && (f.tick - this.stood) / TICK_HZ > stop - HANDS_S);
-    if (away !== (this.box.dataset.hands === 'away')) { if (away) this.box.dataset.hands = 'away'; else delete this.box.dataset.hands; }
+    const k = this.box.dataset.story, stop = f.phase === 'ready' ? (f.et ? STOPS.extra : STOPS.start) : Infinity, late = f.phase === 'ready' && (f.tick - this.stood) / TICK_HZ > stop - HANDS_S, was = this.box.dataset.hands === 'away';
+    // (after the story they come out from under the blade, not on it)
+    const under = was && f.phase === 'ready' && this.cutAt !== null && this.time >= this.cutAt - 1 && this.time - this.cutAt < UNDER_S * 1000, away = ((!!k && k !== 'cut') || under) && !late;
+    if (away !== was) { if (away) this.box.dataset.hands = 'away'; else delete this.box.dataset.hands; }
   }
 
   /** No word of a story stays. */
@@ -609,18 +620,19 @@ class Show {
       g.cut2 = true; const at = this.time + (second - r) * 1000;
       if (eyes) this.titled(at, 'hyperlab', { form: 'lab', small: this.nameOf(g.who) + ' 시점' }); else if (!calm) this.cutAt = at;
     }
-    if (r < second) return this.above(f, g, g.film, r, dt);
+    if (r < second) return this.into(this.above(f, g, g.film, r, dt), g, eyes ? r - (second - leadOf('lab') - SEAM.at) : -1);
     const r2 = r - second, room2 = room - second;
     if (!eyes) { if (!g.film2) g.film2 = this.filmOf(g, room2, (kind + 1) % 3, false); return this.above(f, g, g.film2, r2, dt); }
     if (!g.film2) {
       // (through his eyes: the way with the ball at LAB_RATE.way, the action of the shot and the flight at LAB_RATE.shot, the net and his run to the joy as they were - or a little
       //  slower, when the way with the ball was short. What does not fit is taken from the way with the ball)
-      const P = g.pov, R = { pov: P, label: this.nameOf(g.who) + ' 시점' }; R.net = g.tick + POV_NET.hit * TICK_HZ; R.end = Math.min(P.to, this.tape.last ? this.tape.last.tick : P.to);
+      const P = g.pov, R = { pov: P, label: this.nameOf(g.who) + ' 시점' }; R.net = g.tick + POV_NET.hit * TICK_HZ; const last = this.tape.last ? this.tape.last.tick : P.to; R.end = Math.min(P.to, last);
       const lead = Math.max(P.from, Math.min(R.net - 1, P.strike - POV_FROM.strike * TICK_HZ)), S = (R.net - lead) / TICK_HZ, after = Math.max(0, R.end - R.net) / TICK_HZ, tail = after / POV_NET.rate;
       R.rate = Math.max(LAB_RATE.shot, S / Math.max(0.5, room2 - tail));
       const C = Math.max(0, Math.min((lead - P.from) / TICK_HZ, (room2 - tail - S / R.rate) * LAB_RATE.way));
       R.slow = R.from = R.at = P.from = lead - C * TICK_HZ; R.run = LAB_RATE.way; R.carry = C / R.run; R.mid = R.carry + S / R.rate;
-      R.last = lim(after / Math.max(0.1, room2 - R.mid), 0.62, POV_NET.rate);
+      const left = Math.max(0.1, room2 - R.mid), on = Math.max(after, Math.min(left * POV_NET.rate, POV_NET.most - POV_NET.hit, (last - R.net) / TICK_HZ)); R.end = P.to = R.net + on * TICK_HZ;
+      R.last = lim(on / left, 0.62, POV_NET.rate);
       g.film2 = R; this.title.sign('hyperlab', R.label);
     }
     const R = g.film2;
@@ -641,6 +653,13 @@ class Show {
     const s = this.tape.story(g.side, g.tick), end = g.tick + 0.42 * TICK_HZ, slow = Math.max(s.shot - 0.14 * TICK_HZ, g.tick - 1.3 * TICK_HZ);
     const rate = Math.max(AGAIN_RATE.shot, (end - slow) / TICK_HZ / Math.max(0.6, room - 1.4)), fast = AGAIN_RATE.way, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
     return { s, end: on && this.tape.last ? Math.max(end, Math.min(this.tape.last.tick, g.tick + 1.5 * TICK_HZ)) : end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
+  }
+
+  /** s seconds after the picture has set off to the man whose eyes come next (SEAM): he slides to his place while it goes near him. */
+  into(q, g, s) {
+    if (!(s > 0) || !q.cam) return q;
+    const V = this.view, S = V.size(), I = SEAM, c = q.cam, h = V.headOf(g.who), k = pushIn(s / I.s), zoom = c.zoom * (Math.min(c.zoom, Math.max(I.w / S.w, I.h / S.h)) / c.zoom) ** k;
+    return { ...q, cam: { x: h.x + I.left * S.w * zoom * k - ((h.x - c.x) / c.zoom) * (1 - k) * zoom, y: h.y + I.down * k - ((h.y - c.y) / c.zoom) * (1 - k) * zoom, zoom } };
   }
 
   /** The picture of the film R (filmOf) r seconds after it began. */
@@ -673,6 +692,8 @@ class Show {
   rehearse() {
     const u = this.tried++, el = this.$('.sh-wipe'), st = this.$('.sh-strap'), kept = this.box.dataset.story;
     if (!u) this.title.write('replay');   // (its letters are fetched with it, long before the first goal)
+    // (nothing else in the game has the letters of HYPERLAB: asked for only with the blade, the first one stood there in others and changed them under one's eyes)
+    if (!u) { const F = this.box.ownerDocument.fonts; if (F && F.load) F.load("400 40px Anton", 'HYPERLAB').catch(() => {}); }
     if (!u && st.hidden) { this.words(this.card(0, '선방'), 'try'); if (kept) this.box.dataset.story = kept; else delete this.box.dataset.story; st.style.animation = 'none'; st.style.opacity = '.01'; }
     // (before a match the blade stands over the stage itself: only the words are left to try)
     const calm = this.reduced(), there = !!this.intro && !calm;
