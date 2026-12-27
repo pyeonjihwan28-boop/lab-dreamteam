@@ -105,9 +105,9 @@ export const AGAIN_S = Object.freeze({ top: 4.2 });
 /**
  * How the parts after a goal hang together (the owner, 2026-12-27: "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘"). The order and the lengths are as they were; this is only where the picture stands at the seams.
  * open: the blade leaves the replay from right to left, so the ball lies in the middle of the picture and nearer (zoom of the usual one) until `till` s, and the picture is in its usual place `s` s later.
- * into: before HYPERLAB the picture goes to the man whose eyes come next and near him: it sets off `at` s before the blade does and is there when the blade stands. w, h = so many metres round him.
+ * into: before HYPERLAB the picture goes to the man whose eyes come next and near him: it sets off `at` s before the blade does and is there when the blade stands. w, h = so many metres round him, down = the middle of it so far below his head (he is seen from head to foot).
  */
-export const SEAM = Object.freeze({ open: Object.freeze({ zoom: 0.8, till: 0.6, s: 0.9 }), into: Object.freeze({ at: 0.3, w: 11, h: 9 }) });
+export const SEAM = Object.freeze({ open: Object.freeze({ zoom: 0.8, till: 0.6, s: 0.9 }), into: Object.freeze({ at: 0.3, w: 13, h: 10.5, down: 2 }) });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 export const RAMP_S = 0.24;
 export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
@@ -658,7 +658,7 @@ class Show {
   into(q, g, s) {
     if (!(s > 0) || !q.cam) return q;
     const V = this.view, S = V.size(), I = SEAM.into, c = q.cam, h = V.headOf(g.who), k = pushIn(s / (I.at + leadOf('lab') - 0.1)), zoom = c.zoom * (Math.min(c.zoom, Math.max(I.w / S.w, I.h / S.h)) / c.zoom) ** k;
-    return { ...q, cam: { x: h.x - ((h.x - c.x) / c.zoom) * (1 - k) * zoom, y: h.y + 0.6 * k - ((h.y - c.y) / c.zoom) * (1 - k) * zoom, zoom } };
+    return { ...q, cam: { x: h.x - ((h.x - c.x) / c.zoom) * (1 - k) * zoom, y: h.y + I.down * k - ((h.y - c.y) / c.zoom) * (1 - k) * zoom, zoom } };
   }
 
   /** The picture of the film R (filmOf) r seconds after it began. */
