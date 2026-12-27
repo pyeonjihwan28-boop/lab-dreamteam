@@ -3720,3 +3720,7 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
   "내 베스트 VII가 세졌어요 / 김태경 77 → 이백호 80 / 팀 86 → 87": the 승리 팩 (`shop.js winPackModal`), the shop's packs and 오늘의 스카우트 (`revealDialog`, once every card
   lies open), and the band at the end of a draft (`draft.js bestXINoticeHTML`; the team before is remembered from the start of the draft, not over a reload). The two men are
   the greatest change ("외 1명" for more); the 평점 stands there only when it rose. Nothing stronger, no team yet, a line-up set by hand: the lines are as before. No dialog and no press more.
+- **What a card of the 거래소 is good for**: a listing that would play for me says so in the place of the line about copies (`trade.js meLine`, `.trd-sale-me.is-team`, also in the
+  question before buying and in the message after it): "내 팀에서 · 김현빈 85 → 천서준 88", and "· 팀 88 → 89" only when the 평점 rises. It is asked with `gainWith`, the
+  same rule that sets the 베스트 VII, for the rows that are drawn, and remembered while cards and team stay the same. Every other listing reads as before.
+  Tests: `tests/team-gain.test.js` (for every card: what is said is what buying does).
