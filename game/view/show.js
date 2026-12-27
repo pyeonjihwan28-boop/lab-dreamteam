@@ -102,6 +102,8 @@ export const AGAIN_RATE = Object.freeze({ way: 1, shot: 1 });
 export const LAB_RATE = Object.freeze({ way: 0.75, shot: 0.75 });
 /** A goal is seen again twice: from above for `top` s (the whole replay), then through the scorer's eyes for the rest of the stop. */
 export const AGAIN_S = Object.freeze({ top: 4.2 });
+/** The first of a replay after the large word: until `till` s the middle of the picture is at most so far right of the ball and below it (parts of its width and height), `s` s later it is where it always was. */
+export const OPEN = Object.freeze({ x: 0.02, y: 0.2, till: 0.55, s: 0.9 });
 /**
  * Before HYPERLAB the picture goes to the man whose eyes come next (the owner, 2026-12-27: "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘"). The order and the lengths are as they were.
  * It sets off `at` s before the blade does, when the ball lies in the net, and has him `s` s later: w, h = so many metres round him, down = the middle of it so far below his head (he is seen from head to foot),
@@ -651,7 +653,7 @@ class Show {
   filmOf(g, room, kind, on) {
     const s = this.tape.story(g.side, g.tick), end = g.tick + 0.42 * TICK_HZ, slow = Math.max(s.shot - 0.14 * TICK_HZ, g.tick - 1.3 * TICK_HZ);
     const rate = Math.max(AGAIN_RATE.shot, (end - slow) / TICK_HZ / Math.max(0.6, room - 1.4)), fast = AGAIN_RATE.way, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
-    return { s, end: on && this.tape.last ? Math.max(end, Math.min(this.tape.last.tick, g.tick + 1.5 * TICK_HZ)) : end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
+    return { s, end: on && this.tape.last ? Math.max(end, Math.min(this.tape.last.tick, g.tick + 1.5 * TICK_HZ)) : end, slow, rate, fast, from, kind, on, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
   }
 
   /** s seconds after the picture has set off to the man whose eyes come next (SEAM): he slides to his place while it goes near him. */
@@ -677,6 +679,8 @@ class Show {
     else to = { x: b.x + dir * far * near * mix(0.14, 0.06, late), y: b.y - 2, zoom: near * mix(1.2, 0.9, late) };
     // (nothing is cut off that matters: the ball stays in the picture)
     const w = far * to.zoom * 0.42; to.x = lim(to.x, b.x - w, b.x + w);
+    // (the large word leaves to the left: the ball is not left of the middle then, or the first one sees is empty grass; nor high up, where the sign stands. A moment later the picture is where it always was)
+    const O = OPEN, first = R.on && !this.reduced() ? 1 - smooth((r - O.till) / O.s) : 0; if (first > 0) { to.x = mix(to.x, Math.min(to.x, b.x + O.x * far * to.zoom), first); to.y = mix(to.y, Math.min(to.y, b.y + O.y * this.view.size().h * to.zoom), first); }
     if (!R.eye) R.eye = new Glide(to);
     return { ...q, story: 1, score: f.score, cam: this.reduced() ? { x: mouth, y: FIELD.h / 2, zoom: big ? 0.7 : 0.95 } : R.eye.go(to, dt, 0.3), marks };
   }

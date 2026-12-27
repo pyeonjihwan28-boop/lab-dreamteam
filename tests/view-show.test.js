@@ -1,7 +1,7 @@
 // The stories round the play (view/show.js) and the film they are told with (view/tape.js). node tests/view-show.test.js
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
-import { AGAIN_S, END_S, GOAL_S, HANDS_S, HAND_WAYS, SEAM, UNDER_S, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
+import { AGAIN_S, END_S, GOAL_S, HANDS_S, HAND_WAYS, OPEN, SEAM, UNDER_S, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
 import { GESTURES, goalPlace, wrist } from '../game/view/goal-hands.js';
 import { leadOf } from '../game/view/title.js';
 import { TIMES } from '../game/view/lineup.js';
@@ -213,15 +213,16 @@ test('HYPERLAB plays just the decisive part of recorded goals, never in live pla
   run(goalSeed,(f,d,q)=>{q.view.preparePov=()=>{};assert.ok(!d.pov);},{reduced:()=>true});
 });
 // (the owner's "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘", 2026-12-27)
-test('the seams after a goal: the replay ends on the man whose eyes come next, and through his eyes nothing stands still before the cut', () => {
-  let ended = 0, still = 0, most = 0, last = null, pov = 0;
+test('the seams after a goal: the replay opens on the ball, ends on the man whose eyes come next, and through his eyes nothing stands still before the cut', () => {
+  let opened = 0, ended = 0, still = 0, most = 0, last = null, pov = 0;
   run(goalSeed, (f, d, q) => {
     q.view.preparePov = () => {}; const g = q.show.goal; if (!g || q.show.goal !== g || f.goals.length > 1) return; const t = (f.tick - g.tick) / 60, r = t - GOAL_S.joy, w = 115;
+    if (d.cam && r > 0.1 && r < OPEN.till) { opened += 1; assert.ok(d.ball.x - d.cam.x > -0.06 * w * d.cam.zoom, `the ball left of the middle at ${r} s`); }
     const cut = AGAIN_S.top + leadOf('lab');
     if (d.cam && !d.pov && g.pov && r > cut - 0.3 && r < cut) { ended += 1; const h = q.view.headOf(g.who); assert.ok(Math.abs(h.x - d.cam.x + SEAM.left * w * d.cam.zoom) < 0.05 * w * d.cam.zoom && d.cam.zoom < 0.2, `him at ${r} s, zoom ${d.cam.zoom}`); }
     if (d.pov) { pov += 1; still = last !== null && d.tick - last < 0.1 ? still + 1 : 0; most = Math.max(most, still); last = d.tick; }
   });
-  assert.ok(ended > 8 && pov > 200, `${ended} ${pov}`); assert.ok(most < 6, `${most} pictures of HYPERLAB stood still`);
+  assert.ok(opened > 8 && ended > 8 && pov > 200, `${ended} ${pov}`); assert.ok(most < 6, `${most} pictures of HYPERLAB stood still`);
 });
 
 test('the blade comes in before the end of what the director tells, and does not stand there all at once', () => {
