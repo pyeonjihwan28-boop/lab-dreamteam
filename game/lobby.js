@@ -25,7 +25,7 @@ import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
 import { awayNews, lobbyAway } from './away.js';
-import { lobbyDay, dayTurn } from './day-rules.js';
+import { countSeen, lobbyDay, dayTurn } from './day-rules.js';
 
 const db = buildDB();
 
@@ -141,7 +141,7 @@ function parts(app, x) {
 
   out['lob-xi'] = safe(() => bestXIPitch(save), '');
   // 오늘의 드래프트 (day.js), under the words of the green field; read from the save alone
-  const day = safe(() => lobbyDay(save, new Date(now).getTime()), { k: '오늘의 드래프트', v: '', dot: false });
+  const day = safe(() => lobbyDay(save, new Date(now).getTime(), moreToday(save, new Date(now).getTime())), { k: '오늘의 드래프트', v: '', dot: false });
   // somebody played against my seven (away.js): after the results of a day, before everything else
   if (!/나왔어요$/.test(day.v) && safe(() => awayNews(app), false)) Object.assign(day, { v: '내 팀이 한 판 했어요', dot: true });
   out['lob-day'] = `<span class="lob-day-ic" aria-hidden="true">${ic('calendar', 22)}</span><span class="lob-day-tx"><b>${esc(day.k)}</b><small class="num">${esc(day.v)}</small></span>${day.dot ? '<i class="lob-day-dot" aria-hidden="true"></i>' : ''}`;
@@ -277,6 +277,17 @@ export function refreshLobby(root, app, x) {
   }
 }
 
+/** How many have finished 오늘의 드래프트 after I looked at its table: one count of the store when the lobby is back, then every ten minutes at most. No dot, no message: only the word on the button. */
+const DAY = { d: 0, n: 0, at: -Infinity, ask: false };
+const DAY_MS = 600000;
+const moreToday = (save, ms) => { const s = countSeen(save, ms); return s && s.d === DAY.d ? Math.max(0, DAY.n - s.c) : 0; };
+function askToday(app, done) {
+  const ms = new Date(app.now()).getTime(), s = countSeen(app.save, ms), ps = app.profiles, t = Date.now();
+  if (!s || DAY.ask || !ps || typeof ps.dailyCount !== 'function' || (s.d === DAY.d && t - DAY.at < DAY_MS) || (typeof document !== 'undefined' && document.hidden)) return;
+  const had = moreToday(app.save, ms); DAY.ask = true; DAY.at = t; if (DAY.d !== s.d) { DAY.d = s.d; DAY.n = 0; }
+  ps.dailyCount(s.d).then((n) => { if (Number.isInteger(n)) DAY.n = n; }, () => {}).finally(() => { DAY.ask = false; if (moreToday(app.save, ms) !== had) done(); });
+}
+
 /**
  * The countdowns, once a second (the lobby's timer calls it): the 보관함's waiting packs (seconds show under
  * an hour) and the special's; a pack that became ready or a new special redraws the lobby.
@@ -287,6 +298,7 @@ export function tickLobby(root, app, x) {
   const t = safe(() => dayTurn(new Date(app.now()).getTime()), turn);
   if (t !== turn) { const first = !turn; turn = t; if (!first) refreshLobby(root, app, x); }
   safe(() => lobbyAway(app, () => { if (root.isConnected && app.viewId === 'lobby') refreshLobby(root, app, x); }), null);
+  safe(() => askToday(app, () => { if (root.isConnected && app.viewId === 'lobby') refreshLobby(root, app, x); }), null);
   const waiting = root.querySelectorAll('#lob-slots button.lob-slot[data-open]');
   if (waiting.length) {
     const now = safe(() => new Date(app.now()).getTime(), Date.now());

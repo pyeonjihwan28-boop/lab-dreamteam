@@ -61,10 +61,14 @@ export function linesOf(b, me, rows, before = () => null) {
   return out;
 }
 
-/** The match of the day to tell goal by goal: the best tale, people before lab teams, a win before the rest. The row, or null. */
+/**
+ * The match of the day: the best tale, people before lab teams, a win before the rest. The row, or null. With three others or fewer it is one of theirs, whatever the lab teams' matches were like,
+ * as long as a goal fell in it: with one other person the computer had the last word on 55 of 100 days (work/plus/look-days/crowd.mjs).
+ */
 export function matchOfDay(b, me, rows, lines) {
+  const people = rows.filter((r) => !r.me && !r.lab && r.p !== me.p), near = people.length <= 3 ? people.filter((r) => meet(b, me.p, r.p).some(Boolean)) : [];
   let best = null, top = -Infinity;
-  for (const r of rows) {
+  for (const r of near.length ? near : rows) {
     if (r.me || r.p === me.p) continue;
     const [g, h] = meeting(b, me.p, r.p).score, t = lines.get(r.uid);
     const v = (t ? t.worth : 0) + (r.lab ? 0 : 3) + (g > h ? 4 : g === h ? 1 : 0);

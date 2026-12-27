@@ -18,7 +18,7 @@ import { LINES, FACES, duel, planWord, richLine, lineOf } from './day-lines.js';
 import { topHalf, linesOf, matchOfDay, matchesToShow, momentOf, duels, lesson, halves, sameCards, tales, weakest, whyOf } from './day-story.js';
 import { createReel } from './view/reel.js';
 
-const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity };
+const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity, later: new Map() };
 
 const safe = (fn, fallback) => { try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[day]', err); return fallback; } };
 const sfx = (name) => { try { T.app.sfx(name); } catch { /* no sound */ } };
@@ -84,6 +84,7 @@ async function load(from, fresh = false) {
   T.stale = !!(r && (r.stale || r.cut));
   T.from = from;
   T.wait = false; clearTimeout(T.late);
+  safe(looked, null);
   note();
   if (T.show) { T.show.came = true; return; }     // the results are coming in: the others join them
   draw();
@@ -99,6 +100,39 @@ function note() {
     if (me && R.notePlace(T.app.save, d, me.k, rows.length, nowMs() >= R.dayClose(d), nowMs())) news = true;
   }
   if (news) T.app.commit();
+}
+/** Who came after my last look at the open table, or at the last day's: told as long as this screen is open, and noted as seen. A list that is old or cut says nothing. */
+function looked() {
+  if (!Array.isArray(T.rows) || T.stale) return;
+  let news = false;
+  for (const d of new Set([T.mode === 'table' ? T.d : 0, T.last ? T.last.d : 0])) {
+    const g = d && rowOf(d); if (!g || g.late || d < T.from || !R.reads(d, g.s)) continue;
+    const uids = peopleOf(T.rows, d, null, T.me, '').map((r) => r.uid), more = R.cameLater(T.app.save, d, uids), had = T.later.get(d);
+    if (more) T.later.set(d, had ? { n: had.n + more.n, uids: [...had.uids, ...more.uids] } : more);
+    if (R.sawPeople(T.app.save, d, uids)) news = true;
+    if (d === status().d) counted(d);
+  }
+  if (news) T.app.commit();
+}
+/** The store's own count at this moment, for the lobby to compare with (lobby.js): only when my own draft is in it already. */
+async function counted(d) {
+  const ps = T.app.profiles, save = T.app.save, rows = T.rows;
+  if (!ps || typeof ps.dailyCount !== 'function' || !rows.some((r) => r && r.uid === T.me && r.got.some((g) => g && g.d === d))) return;
+  let n = null; try { n = await ps.dailyCount(d); } catch { return; }
+  const g = T.app && T.app.save === save && rowOf(d);
+  if (g && Number.isInteger(n) && n > 0 && g.c !== n) { g.c = n; T.app.commit(); }
+}
+/** '그 뒤 2명이 더 했어요 · 나 3 : 2 하준': the best of their matches with me; '' without news. Nothing about a place that went down. */
+function laterText(d, rows) {
+  const l = T.later.get(d), me = rows.find((r) => r.me); if (!l || !me) return '';
+  const b = R.dayBoard(d), r = newRows(d, rows).pop(), s = r ? R.meet(b, me.p, r.p) : null;
+  return `그 뒤 ${l.n}명이 더 했어요${r ? ` · 나 ${s[0]} : ${s[1]} ${r.name}` : ''}`;
+}
+/** Up to two of those who came later: the one I lost to first, the one I did best against last. */
+function newRows(d, rows) {
+  const l = T.later.get(d), me = rows.find((r) => r.me); if (!l || !me) return [];
+  const b = R.dayBoard(d), by = rows.filter((r) => l.uids.includes(r.uid) && r.p !== me.p).map((r) => { const [g, h] = R.meet(b, me.p, r.p); return { r, v: g - h }; }).sort((x, y) => x.v - y.v);
+  return (by.length > 2 ? [by[0], by[by.length - 1]] : by).map((x) => x.r);
 }
 async function askCount(d) {
   const gen = T.gen, ps = T.app.profiles;
@@ -122,7 +156,7 @@ function lastHTML(last) {
   return `<section class="td-last" aria-labelledby="td-last-h">
     <div class="td-last-tx"><h2 id="td-last-h">${yesterday ? '어제 결과' : `${R.dayText(last.d)} 결과`}</h2>
       <p class="td-word" role="status">${wordHTML(word)}</p>
-      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p></div>
+      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p>${rows && laterText(last.d, rows) ? `<p class="td-say">${esc(laterText(last.d, rows))}</p>` : ''}</div>
     <button type="button" class="btn btn-ghost btn-sm" data-act="table" data-d="${last.d}">표 보기</button>
   </section>`;
 }
@@ -480,12 +514,13 @@ function tableHTML() {
   const { lines, best } = storyOf(T.d, rows), shown = shownRows(rows, T.all), some = shown.up.length + shown.low.length < rows.length;
   const tail = T.wait ? (blank ? '' : '다른 팀을 불러와요') : !T.rows ? '지금은 연구실 팀과만 견줘요' : g.late ? '나중에 한 것은 나만 봐요' : final ? '최종 순위' : today ? '내일 0시에 최종 순위와 새 카드' : '곧 최종 순위';
   const again = st.state !== 'done', next = R.twistOf(st.d + 1), why = g.late ? '' : R.hasLines(T.d) ? weakest(b, rows) : lesson(rows);
-  const [x, y] = best ? R.meet(b, me.p, best.p) : [0, 0];
+  const [x, y] = best ? R.meet(b, me.p, best.p) : [0, 0], later = blank ? '' : laterText(T.d, rows);
   return `${head}${T.awTop ? awayPart() : ''}
     <div class="td-res">
       <section class="td-mine" aria-label="내 팀">
         <div class="td-mine-tx"><p class="td-word" role="status">${wordHTML(blank ? '순위를 불러와요' : headline(rows, !!g.late))}</p>
           <p class="td-sub">${blank ? '&nbsp;' : `${rows.length}팀${why ? ` · <span>${esc(why)}</span>` : ''}`}</p>
+          ${later ? `<p class="td-say">${esc(later)}</p>${isStill() || !newRows(T.d, rows).length ? '' : '<button type="button" class="btn btn-ghost btn-sm td-new" data-act="new">새 경기 보기</button>'}` : ''}
           ${blank || !best ? '' : `<button type="button" class="td-best" data-act="team" data-uid="${esc(best.uid)}"><small>${today ? '오늘의 경기' : '그날의 경기'}</small><span><b class="num">${x} : ${y}</b> ${esc(best.name)}</span><small>${esc(lines.get(best.uid).text)}</small></button>`}</div>
         <div class="td-mine-pitch">${pitchHTML(b.form, me.ids, { db: T.app.db, links: me.stats.links })}</div>
       </section>
@@ -623,6 +658,7 @@ function onClick(e) {
     case 'take': if (!(e.isTrusted && performance.now() < T.quietTo)) take(); break;
     case 'all': sfx('click'); T.all = true; draw(); break;
     case 'skip': endShow(); break;
+    case 'new': { const l = newRows(T.d, tableOf(T.d)); if (l.length && !T.show) again(l.map((r) => r.uid)); break; }
     case 'past': sfx('click'); T.past = true; draw(); break;
     case 'away-play': play(b.dataset.uid, b); break;
     case 'away-who': sfx('click'); app.go('profile', { uid: b.dataset.uid, from: 'day' }); break;
@@ -646,7 +682,7 @@ export const dayView = {
   id: 'day',
   render(root, params, app) {
     root.classList.add('mt-view');
-    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false, awAll: false, awTop: false, born: (params || {}).mode === 'away' ? Date.now() : -Infinity });
+    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false, awAll: false, awTop: false, later: new Map(), born: (params || {}).mode === 'away' ? Date.now() : -Infinity });
     stopShow();
     root.onclick = onClick; root.onkeydown = onKey; root.onscroll = lookAway;
     T.turn = R.dayTurn(nowMs());

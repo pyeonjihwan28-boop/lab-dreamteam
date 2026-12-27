@@ -15,7 +15,7 @@ import { FORMATIONS, LABS, LAB, buildDB, hashStr, mulberry32 } from './data.js';
 import { teamStats } from './logic.js';
 import { dreamTeam, strength } from './sim.js';
 import { goalsOfLines, sumLines, lineOf, duel } from './day-lines.js';
-import { DAY_KEEP, DAY_GRACE_MS, kstDay, normalizeDay } from './day-data.js';
+import { DAY_KEEP, DAY_GRACE_MS, SEEN_MOST, kstDay, normalizeDay } from './day-data.js';
 
 /** Raised by hand for a change of the rules that dayStamp() would not see by itself. */
 export const DAY_RULES = 2;
@@ -382,6 +382,30 @@ export function notePlace(save, d, k, of, final, ms = dayClose(d)) {
   if (news) { day.seen = d; if (k === 1) day.top += 1; }
   return true;
 }
+/** An account in short, for my own save: never shared, and not to be read back. */
+const markOf = (uid) => hashStr(String(uid)).toString(36);
+/** Who of `uids` (the others in the table of day d) has come since I looked at it last: { n, uids }, or null: nobody, or it cannot be known. A row of before the marks knows only how many teams there were: uids is empty then. */
+export function cameLater(save, d, uids) {
+  const g = rowOf(normalizeDay(save && save.day), d);
+  if (!g || g.late || !g.of || uids.length >= SEEN_MOST) return null;
+  if (!g.m && g.of > 5) { const n = uids.length + 5 - g.of; return n > 0 ? { n, uids: [] } : null; }     // (me and the four lab teams)
+  const had = new Set(g.m || []), l = uids.filter((u) => !had.has(markOf(u)));
+  return l.length ? { n: l.length, uids: l } : null;
+}
+/** I have seen them now; count: how many had finished day d then, by the store's count (0: not asked). true = something changed. */
+export function sawPeople(save, d, uids, count = 0) {
+  const day = own(save), g = rowOf(day, d); if (!g || g.late) return false;
+  const was = JSON.stringify(day.got), m = uids.slice(0, SEEN_MOST).map(markOf);
+  if (m.length) g.m = m; else delete g.m;
+  if (count > 0) g.c = count;
+  day.got.slice(2).forEach((x) => { delete x.m; delete x.c; });
+  day.got = normalizeDay(day).got;
+  return JSON.stringify(day.got) !== was;
+}
+
+/** Today's draft of mine is done and the count of that moment is known: { d, c }, else null. */
+export function countSeen(save, ms) { const st = dayStatus(save, ms); return st.state === 'done' && st.mine.c ? { d: st.d, c: st.mine.c } : null; }
+
 /** The seven days before today, the newest first: [{ d, row (mine or null), run (picks made so far) }]. It begins with the first day I did: before that nothing was missed. */
 export function pastDays(save, ms) {
   const day = normalizeDay(save && save.day), today = kstDay(ms);
@@ -391,12 +415,13 @@ export function pastDays(save, ms) {
 
 /**
  * The words of the lobby's one button, from the save alone: { k, v, dot }. v is the news: the result of the last day I took part in, else what today asks.
+ * later: how many more have finished today since I looked (the lobby asks for the count now and then).
  * dot: a result not yet seen, or, once the first matches are played, that there is such a thing at all (until the screen has been opened).
  */
-export function lobbyDay(save, ms) {
+export function lobbyDay(save, ms, later = 0) {
   const st = dayStatus(save, ms), day = normalizeDay(save && save.day), k = '오늘의 드래프트';
   if (st.last && st.state === 'new') return { k, v: st.last.d === st.d - 1 ? '어제 결과 나왔어요' : '지난 결과 나왔어요', dot: true };
-  if (st.state === 'done') return { k, v: '완료', dot: false };
+  if (st.state === 'done') return { k, v: later > 0 ? `그 뒤 ${later}명이 더 했어요` : '완료', dot: false };
   if (st.state === 'run') return { k, v: `${st.at} / ${ROUNDS}`, dot: false };
   if (!st.n) return { k, v: '모두 같은 카드', dot: !day.met && Number(save && save.stats && save.stats.drafts) > 0 && !(save && save.current) };
   return { k, v: st.board.twist.id === 'free' ? '새 카드' : st.board.twist.text, dot: false };

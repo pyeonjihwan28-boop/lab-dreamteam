@@ -210,6 +210,38 @@ await test('the results: 바로 보기 ends them, leaving stops them, a silent s
   assert.match(text(r2), /5팀/); assert.match(text(r2), /다른 팀을 불러와요/); assert.ok(!/td-blank/.test(r2.innerHTML)); dayView.leave(); const last = r2.innerHTML; await wait(1700); assert.equal(r2.innerHTML, last, 'nothing is drawn after leaving');
 });
 
+await test('who came after my last look is told once, with our match, and can be seen; nothing of it is shared; the lobby says how many', async () => {
+  let all = [person('a', '가온', [8], (c) => c.ovr)]; const app = fakeApp({ people: () => all }); let root = fakeRoot();
+  dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app); await wait(20);
+  assert.ok(!/그 뒤/.test(text(root)), 'what I see first is no news'); assert.equal(app.save.day.got[0].m.length, 1); assert.equal(R.countSeen(app.save, app.ms), null, 'my own is not in the list yet: no count to compare with');
+  all = [...all, { uid: 'u-me', name: '나', face: '', code: '', got: app.save.day.got.map((g) => ({ d: g.d, s: g.s, p: g.p })) }]; dayView.leave();
+  root = fakeRoot(); dayView.render(root, {}, app); await wait(20); assert.ok(!/그 뒤/.test(text(root))); assert.deepEqual(R.countSeen(app.save, app.ms), { d: D0 + 8, c: 2 }); dayView.leave();
+  assert.equal(R.lobbyDay(app.save, app.ms).v, '완료'); assert.equal(R.lobbyDay(app.save, app.ms, 2).v, '그 뒤 2명이 더 했어요');
+  // in the evening two more
+  all = [...all, person('b', '나래', [8]), person('c', '다솜', [8], (c, z) => 10 * z.mates - Math.abs(c.ovr - z.fair))]; root = fakeRoot(); app.fast = false; app.reducedMotion = false; dayView.render(root, {}, app); await wait(20);
+  assert.match(text(root), /그 뒤 2명이 더 했어요 · 나 \d : \d (나래|다솜)/); assert.match(text(root), /새 경기 보기/); assert.equal(app.save.day.got[0].m.length, 3);
+  root.press({ act: 'new' }); assert.match(text(root), /표로/); root.press({ act: 'skip' }); assert.match(text(root), /그 뒤 2명이 더 했어요/); dayView.leave(); app.fast = true; app.reducedMotion = true;
+  // the next day one more has come (the last hour), told beside the result of yesterday; then never again
+  all = [...all, person('d', '라온', [8], (c, z) => c.ovr * (c.pos === 'FW' ? 2 : 1) + 3 * z.mates)]; app.ms = at(9, 13); root = fakeRoot(); dayView.render(root, {}, app); await wait(20); assert.match(text(root), /어제 결과/); assert.match(text(root), /그 뒤 1명이 더 했어요 · 나 \d : \d 라온/); dayView.leave();
+  root = fakeRoot(); dayView.render(root, {}, app); await wait(20); assert.ok(!/그 뒤/.test(text(root))); dayView.leave();
+  const { sharedDay, normalizeDay } = await import('../game/day-data.js'); assert.ok(sharedDay(app.save, D0 + 9).dd.every((x) => /^\d{5}\.[a-z0-9-]+\.[0-3]{7}$/.test(x)));
+  assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(app.save))).day), JSON.stringify(app.save.day), 'kept over a reload');
+  const row = { ...app.save.day.got[0] }; assert.deepEqual(normalizeDay({ got: [{ ...row, m: ['<b>', 5, 'zz', 'zz'], c: -3 }] }).got[0].m, ['zz']);
+});
+await test('a save without the marks (a page of before had it): how many came, no names, no button', async () => {
+  const app = fakeApp({ people: () => [person('a', '가온', [8]), person('b', '나래', [8]), person('c', '다솜', [8])] }), root = fakeRoot(); app.save.day = { v: 1, run: null, got: [{ d: D0 + 8, p: teamOf(D0 + 8, (c) => c.ovr), s: R.stampOf(D0 + 8), on: at(8), late: 0, k: 1, of: 6 }], n: 1, top: 0, seen: 0, met: 1 };
+  app.fast = false; app.reducedMotion = false; dayView.render(root, {}, app); await wait(20); assert.match(text(root), /그 뒤 2명이 더 했어요/); assert.ok(!/새 경기 보기/.test(text(root))); dayView.leave();
+});
+await test('with three others or fewer the match of the day is one against a person, whenever a goal fell in one', () => {
+  const lab = { 1: 0, 2: 0, 3: 0, 9: 0 }; let blank = 0;
+  for (let q = 1; q <= 60; q++) for (const N of [1, 2, 3, 9]) {
+    const d = R.LINES_FROM + q, b = R.dayBoard(d), rows = R.dayTable(b, Array.from({ length: N + 1 }, (_, i) => ({ uid: `p${i}`, name: `감독${i}`, me: !i, p: teamOf(d, (c, z) => -Math.abs(c.ovr - z.fair) + ((i * 7 + q + c.ovr * (3 + (i % 4)) + z.mates) % 11)) }))), me = rows.find((r) => r.me);
+    const m = S.matchOfDay(b, me, rows, S.linesOf(b, me, rows)); if (!m.lab) continue; lab[N] += 1;
+    if (N < 4) { blank += 1; for (const r of rows) if (!r.me && !r.lab) assert.deepEqual(R.meet(b, me.p, r.p), [0, 0]); }
+  }
+  assert.ok(lab[1] <= 9 && lab[2] <= 4 && lab[3] <= 3, JSON.stringify([lab, blank]));
+});
+
 await test('what a match tells is what was played; the lines of a day differ', () => {
   let lines = 0, other = 0, scores = 0;
   for (let q = 0; q < 40; q++) {
