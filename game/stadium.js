@@ -28,6 +28,7 @@ import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes } from './highlight.js';
 import { createReel } from './view/reel.js';
+import { KITS } from './view/match-view.js';
 import { inviteDuel, askBet, linkFailText, claimMatch, playedElsewhere, awayBack } from './live.js';
 import { playAway } from './away.js';
 import { calmHands } from './ui.js';
@@ -1232,7 +1233,7 @@ class Screen {
         app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 컴퓨터가 움직이는 친구 팀과 경기' : live.reason === 'nolink' ? `친구와 직접 연결 실패 · 컴퓨터가 움직이는 친구 팀과 경기 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결 실패 · 컴퓨터가 움직이는 친구 팀과 경기', { kind: 'info', icon: 'info' });
       }
       const friend = { uid, name: friendLabel(app.save, uid), xi: p.xi };
-      const way = await this.how(`${friend.name}의 팀과 친선 경기`, `컴퓨터가 움직이는 친구의 베스트 VII와 경기 · 코인과 트로피 변동 없음${x && x.power !== cur.power ? ` · 경기력 나 ${cur.power}, 친구 ${x.power}. 직접 하면 차이를 반만 쳐요` : ''}`);
+      const way = await this.how(`${friend.name}의 팀과 친선 경기`, `컴퓨터가 움직이는 친구의 베스트 VII와 경기 · 코인과 트로피 변동 없음${x && x.power !== cur.power ? ` · 경기력 나 ${cur.power}, 친구 ${x.power}. 직접 하면 카드 차이는 반만 셈해요` : ''}`);
       if (!way || !this.root.isConnected || this.dead) return;
       if (way === 'hand') {
         if (playedElsewhere()) { this.sfx('error'); app.toast('다른 탭에서 진행 중인 경기', { kind: 'bad' }); return; }   // (two windows would book over each other)
@@ -1330,19 +1331,19 @@ class Screen {
     const twist = !cup && r.def.twistName ? `<span class="chip">${esc(r.def.twistName)}</span>` : '';
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>${r.online ? '온라인 토너먼트' : cup ? '토너먼트' : r.friendly ? '친선 경기' : r.duel ? '온라인 대전' : r.labcup ? (r.labcup.draft ? '드래프트 대회' : '연구실 대회') : r.kind === 'x' ? '스페셜 경기장' : '경기장 리그'}</h1><span class="en" aria-hidden="true">MATCH</span></header>
-      <section class="st-match" aria-label="경기">
-        <p class="st-m-where"><b>${esc(where)}</b>${twist}</p>
+      <section class="st-match${r.away ? ` is-away${r.match.scorers.length > 3 ? ' is-long' : ''}` : ''}" aria-label="경기">
+        ${r.away ? '' : `<p class="st-m-where"><b>${esc(where)}</b>${twist}</p>`}
         <div class="st-score">
-          ${sideHTML('is-me', dtEmblem(52), '드림팀', `경기력 <b class="num">${esc(r.team.power)}</b>`)}
+          ${sideHTML('is-me', dtEmblem(52), this.myName(), `경기력 <b class="num">${esc(r.team.power)}</b>`)}
           <div class="st-nums" id="st-nums" role="status" aria-live="polite"><b class="num" id="st-gf">0</b><i aria-hidden="true">:</i><b class="num" id="st-ga">0</b><small id="st-pk" hidden></small></div>
-          ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
+          ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${r.away ? '' : `${esc(r.opp.label)} · `}${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
         <div class="st-hl" id="st-hl" hidden></div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
         <button type="button" id="st-skip" class="btn btn-ghost btn-sm" hidden>결과 바로 보기</button>
         <div id="st-result" role="group" aria-label="경기 결과" tabindex="-1" hidden></div>
         <details class="st-squads"><summary>두 팀 선수 보기</summary>
-          <div class="st-squads-in"><div><p>드림팀 (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
+          <div class="st-squads-in"><div><p>${esc(this.myName())} (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
           <div><p>${esc(r.opp.player ? r.opp.short : LAB[r.opp.lab] ? LAB[r.opp.lab].short : '')} ${esc(r.opp.label)}</p>${lineupHTML(r.opp.players)}</div></div>
         </details>
       </section>
@@ -1350,9 +1351,17 @@ class Screen {
     if (this.revealed) this.finishReveal();
   }
 
+  /** My side of the match on screen; in a 한 판 by my name, as on the pitch. */
+  myName() { return this.res.away ? `${L.profileName(this.app.save)} (나)` : '드림팀'; }
+
+  /** After a 한 판, where the same player may stand on both sides: the colour a team played in, and its name for who can not see it. */
+  kitHTML(mine) {
+    return this.res.away ? `<i class="st-kit" style="background:${KITS[mine ? 0 : 1].shirt}" aria-hidden="true"></i><span class="sr-only">${esc(mine ? this.myName() : this.res.opp.short)}</span>` : '';
+  }
+
   goalHTML(g) {
     const mine = g.team === 'DT';
-    return `<li class="${mine ? 'is-me' : 'is-opp'}"><span class="st-g-min num">${esc(g.minute)}'</span><span class="st-g-nm">${esc(g.name)}</span><span class="st-g-ball" aria-hidden="true">${ic('ball', 16)}</span></li>`;
+    return `<li class="${mine ? 'is-me' : 'is-opp'}"><span class="st-g-min num">${esc(g.minute)}'</span>${this.kitHTML(mine)}<span class="st-g-nm">${esc(g.name)}</span><span class="st-g-ball" aria-hidden="true">${ic('ball', 16)}</span></li>`;
   }
 
   addGoal(i) {
@@ -1610,10 +1619,11 @@ class Screen {
     else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 강등 · 트로피 ${esc(trophyText(LEAGUES[r.before.lv - 1].min))}부터 다시 승격</span></p>`;
     else if (r.season) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span>시즌 <b>${esc(r.season.name)}</b> 달성!</span></p>`;
     else if (r.shieldUsed) lg = `<p class="st-res-lg">승격 보호로 ${esc(r.after.name)} 유지 · 보호 ${esc(r.after.shield)}경기 남음</p>`;
-    const now = `<p class="st-res-now">${esc(r.after.name)} · ${ic('trophy', 16)}<b class="num">${esc(trophyText(r.after.trophies))}</b>${r.after.next ? ` · ${esc(r.after.next.name)}까지 <b class="num">${esc(trophyText(r.after.toNext))}</b>` : ''}</p>`;
+    // (nothing of the league moves in a 한 판: its line would only push the buttons out of a small window)
+    const now = r.away ? '' : `<p class="st-res-now">${esc(r.after.name)} · ${ic('trophy', 16)}<b class="num">${esc(trophyText(r.after.trophies))}</b>${r.after.next ? ` · ${esc(r.after.next.name)}까지 <b class="num">${esc(trophyText(r.after.toNext))}</b>` : ''}</p>`;
     // the month turned while the screen was open: the match found the season over
     const over = r.seasonEnd ? `<p class="st-res-lg" id="st-ssn-end">${esc(G.seasonEndText(r.seasonEnd))}</p>` : '';
-    const mom = m.mom && m.mom.name ? `<p class="st-mom"><span class="mom-box">MOM</span><b>${esc(m.mom.name)}</b></p>` : '';
+    const mom = m.mom && m.mom.name ? `<p class="st-mom"><span class="mom-box">MOM</span>${this.kitHTML(m.mom.team === 'DT')}<b>${esc(m.mom.name)}</b></p>` : '';
     const next = lc ? (lc.done ? '' : lc.draft && lc.needDraft ? `<button type="button" id="st-dc-draft" class="btn btn-primary btn-lg" data-act="dc-draft">${ic('spin', 22)}<span>다음 드래프트</span></button>` : `<button type="button" id="st-lc-next" class="btn btn-primary btn-lg" data-act="${lc.draft ? 'dc-play' : 'lc-play'}">${ic('play', 20)}<span>다음 경기 시작</span></button>`) : cup && !r.done
       ? (r.online
         ? `<button type="button" id="st-on-next" class="btn btn-primary btn-lg" data-act="oround">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`

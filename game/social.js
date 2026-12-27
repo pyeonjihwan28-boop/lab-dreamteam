@@ -329,7 +329,7 @@ async function onProfileClick(e, app) {
   if (act === 'reconnect') { app.sfx('click'); await reconnect(b, () => loadProfile(app)); return; }
   if (act === 'show' && P.p) { hideAccount(P.p.uid, false); app.sfx('click'); app.toast('숨김을 풀었어요', { kind: 'good', icon: 'check' }); drawProfile(); return; }
   if (act === 'trade') { app.sfx('click'); app.go('trade'); return; }
-  if (act === 'away' && !P.me && P.p) { await playAway(app, P.p.uid, { from: 'profile' }); return; }
+  if (act === 'away' && !P.me && P.p) { await playAway(app, P.p.uid, { from: `profile:${P.from}`, btn: b }); return; }
   if (act === 'rename' && P.me) {
     app.sfx('click');
     if (await renameMe(app)) { P.p = localMe(app); drawProfile(); if (app.profiles) app.profiles.publish(app.save, { force: true }).catch(() => {}); } // a new name is written at once

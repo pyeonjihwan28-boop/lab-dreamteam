@@ -364,6 +364,17 @@ body:not(.has-tagbar) #st-result .btn-lg { scroll-margin-bottom: 68px; }   /* th
 .st-res-now svg { color: var(--gold); }
 .st-res-acts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .st-res-acts > .btn-lg { grid-column: 1 / -1; }
+/* 한 판: both teams may have the same player, so his goal has the colour of the shirt. In a low window, or after many goals, the result with its buttons comes before the list */
+.st-kit { flex: none; width: 13px; height: 13px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+.st-match.is-away.is-long :is(.st-goals, .st-squads) { order: 1; }
+@media (max-height: 700px) {
+  .st-match.is-away :is(.st-goals, .st-squads) { order: 1; }
+  .is-away .st-res-rows { order: 1; }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  .is-away .st-res-acts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .is-away .st-res-acts > .btn-lg { grid-column: auto; }
+}
 .st-squads { width: 100%; max-width: 640px; }
 .st-squads summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); font-weight: 700; }
 .st-squads-in { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }

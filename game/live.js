@@ -49,7 +49,7 @@ import { lineOf } from './view/reel.js';
 import { createMatchSound, sceneOf } from './snd/match-sound.js';
 import { AGAINST_S, FIRST_REST, Guide, endHTML, firstDone, firstMatch, firstOpen, noteOffer } from './first.js';
 import { noteHand, weekStatus } from './goal-rules.js';
-import { beginAway, finishAway, leaveAway, noteAway, scoreRo, topScorer } from './away-data.js';
+import { beginAway, finishAway, leaveAway, noteAway, topScorer } from './away-data.js';
 import { kstDay } from './day-data.js';
 import { handReport } from './match-facts.js';
 
@@ -204,7 +204,7 @@ function leftAway(app) {
     if (!run) return;
     const lost = leaveAway(app.save, kstDay(app.now())) === 'loss';
     app.commit();
-    if (lost) app.toast(`지난 한 판은 ${Math.max(1, run.m)}분 ${scoreRo(run.s[0], run.s[1])} 남았어요`, { kind: 'info', icon: 'info' });
+    if (lost) app.toast(`지난 한 판은 ${Math.max(1, run.m)}분 ${run.s[0]} : ${run.s[1]} 패배로 남았어요`, { kind: 'info', icon: 'info' });
   } catch (err) { console.error('[live] away', err); }
 }
 
@@ -476,8 +476,8 @@ export function fairTeam(raw, power = 0) {
 /** How long a key's tag stays after the key is let go (ms). */
 export const KEY_SIG_MS = 900;
 
-/** The way back to the screen a 한 판 was opened on. */
-export const awayBack = (from, uid) => (from === 'day' ? ['day', { mode: 'away' }] : from === 'profile' ? ['profile', { uid, from: 'lobby' }] : ['stadium', { tab: 'friendly', at: G.BESTXI_AT }]);
+/** The way back to the screen a 한 판 was opened on ('profile:day' = a profile that was opened from there). */
+export const awayBack = (from, uid) => (from === 'day' ? ['day', { mode: 'away' }] : from.startsWith('profile') ? ['profile', { uid, from: from.slice(8) || 'lobby' }] : ['stadium', { tab: 'friendly', at: G.BESTXI_AT }]);
 
 class LiveScreen {
   constructor(root, params, app) {
@@ -564,7 +564,7 @@ class LiveScreen {
     if (h) {
       const [a, b] = [team, { formation: h.opp.formation, players: h.opp.players }].map((t, side) => { const l = lineOf(side ? t.players : h.team.players, t.formation); return { ...l, name: side ? h.opp.short : team.name }; });
       const bench = [a, b].map((t) => t.players.flatMap((p, i) => (p.bench ? [i] : [])));
-      this.session = createPractice({ ...common, team: a, rival: b, rivalName: h.opp.short, edge: h.edge, level: h.level, bench, seed: h.seed, decide: h.ko, from: h.place, kick: h.place.clock > 0 ? 1 : 0 });   // (gone on with: the ball is theirs, or a reload would be worth a kick-off)
+      this.session = createPractice({ ...common, patient: !!this.away, team: a, rival: b, rivalName: h.opp.short, edge: h.edge, level: h.level, bench, seed: h.seed, decide: h.ko, from: h.place, kick: h.place.clock > 0 ? 1 : 0 });   // (gone on with: the ball is theirs, or a reload would be worth a kick-off)
     } else if (this.practice) {
       // the computer's team: my own formation, strength and 플레이스타일, so the match is level
       // (its men are players who are not in mine, by head and by name: the user's "상대 얼굴도 경기시에 되게", "선수 이름 사용", 2026-12-23)
@@ -866,9 +866,16 @@ class LiveScreen {
     if (!el) return;
     if (this.howT) { clearTimeout(this.howT); this.howT = null; }
     el.hidden = !on;
+    this.moreHow();
     const btn = this.$('#lv-howbtn');
     if (btn) { btn.setAttribute('aria-expanded', on ? 'true' : 'false'); btn.classList.toggle('is-on', !!on); }
     if (on && ms > 0) { this.howT = setTimeout(() => { this.howT = null; this.showHow(false); }, ms); this.timers.push(this.howT); }
+  }
+
+  /** The card's words go on under its edge: they fade out there, so that a line cut in two does not look like the end (live.css is-more). */
+  moreHow() {
+    const m = this.$('.lv-how-mid');
+    if (m) m.classList.toggle('is-more', m.scrollHeight - m.scrollTop - m.clientHeight > 6);
   }
 
   /**
@@ -931,14 +938,15 @@ class LiveScreen {
     if (!this.hold) return;
     const chip = (who, ok) => `<span class="lv-ok${ok ? ' is-on' : ''}">${who} ${ok ? '확인 완료' : '대기 중'}</span>`;
     line.innerHTML = this.practice
-      ? `<b>확인을 누르면 경기 시작</b><small>30초 뒤 자동 시작</small>${this.friend ? this.gapHTML() : ''}`
+      ? `<b>확인을 누르면 경기 시작</b>${this.away ? '' : '<small>30초 뒤 자동 시작</small>'}${this.friend ? this.gapHTML() : ''}`
       : `<b>두 사람 모두 확인하면 경기 시작</b><span class="lv-oks">${chip('나', this.okMine)}${chip('상대', this.okTheirs)}</span><small>30초 뒤 자동 시작</small>`;
+    this.moreHow();
   }
 
   /** Against the seven of somebody who is not there: both teams' true strength, and that the difference counts half (league.js AWAY_GAP). */
   gapHTML() {
     const { team, opp } = this.hand, less = team.power !== opp.power;
-    return `<span class="lv-how-vs">경기력 나 <b class="num">${esc(team.power)}</b> · ${esc(opp.short)} <b class="num">${esc(opp.power)}</b>${less ? ' · 이 경기는 차이를 반만 쳐요' : ''}</span><small>결과는 ${esc(this.friend.name)} 님도 볼 수 있어요</small>`;
+    return `<span class="lv-how-vs">경기력 나 <b class="num">${esc(team.power)}</b> · ${esc(opp.short)} <b class="num">${esc(opp.power)}</b></span>${less ? '<span class="lv-how-vs">카드 차이는 반만 셈해요</span>' : ''}<small>결과는 ${esc(this.friend.name)} 님도 볼 수 있어요</small>`;
   }
 
   /** live-net's word on the 확인 presses: { mine, theirs, go } (go = the match kicks off now). */
@@ -1050,6 +1058,7 @@ class LiveScreen {
       story: () => this.story.skippable,
     });
     this.root.dataset.in = this.input.device;
+    this.$('.lv-how-mid').addEventListener('scroll', () => this.moreHow(), { passive: true });
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     // (a match of the 경기장 may be gone on with once: where it stands is noted, league.js handPlace)
@@ -1419,7 +1428,7 @@ class LiveScreen {
       if (stood) this.session.pause(true);
       const fee = this.cup ? this.stake()[1] : 0;
       const at = mine ? this.awayAt(this.last) : null;
-      const text = mine ? (at.score[0] < at.score[1] ? `지금 나가면 ${at.minute}분 ${scoreRo(at.score[0], at.score[1])} 남아요` : '지금 나가면 이 경기는 남지 않아요') : this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
+      const text = mine ? (at.score[0] < at.score[1] ? `지금 나가면 ${at.minute}분 ${at.score[0]} : ${at.score[1]} 패배로 남고 ${this.friend.name} 님도 볼 수 있어요` : '지금 나가면 이 경기는 남지 않아요') : this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
       const dlg = this.app.dialog({
         title: '경기를 나갈까요?',
         body: `<p class="dlg-text">${esc(text)}</p>`,

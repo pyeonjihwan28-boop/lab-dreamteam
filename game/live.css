@@ -403,6 +403,7 @@
 .lv-how[hidden] { display: none; }
 .lv-how-h { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; }
 .lv-how-mid { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; gap: 8px; }
+.lv-how-mid.is-more { -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent); mask-image: linear-gradient(#000 calc(100% - 44px), transparent); }
 .lv-how-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .lv-how-h b { font: 900 20px/1.2 var(--f-body); color: var(--green, #1ed760); }
 .lv-how-h span { font: 700 14px/1.3 var(--f-body); color: #dedede; }

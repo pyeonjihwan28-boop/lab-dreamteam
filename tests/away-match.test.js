@@ -48,9 +48,15 @@ await test('played to its end: one line in save.away, nothing else of the save h
 await test('before the kick-off: the true strength of both, that the difference counts half, and that he can read the result', async () => {
   const save = me(), app = game(save); app.fast = false; open(app); const said = page.$('#lv-how-wait').innerHTML.replace(/<[^>]*>/g, '');
   const mine = G.bestXITeam(save).power, theirs = G.xiTeam(xi).power; assert.ok(theirs > mine);
-  assert.ok(said.includes(`경기력 나 ${mine} · 하준 ${theirs} · 이 경기는 차이를 반만 쳐요`), said); assert.ok(said.includes('결과는 하준 님도 볼 수 있어요'), said);
+  assert.ok(said.includes(`경기력 나 ${mine} · 하준 ${theirs}`) && said.includes('카드 차이는 반만 셈해요'), said); assert.ok(!said.includes('자동'), said); assert.ok(said.includes('결과는 하준 님도 볼 수 있어요'), said);
   liveView.leave(); assert.deepEqual([save.away.out, save.away.run], [[], null], 'left before the kick-off');
-  page.root.innerHTML = ''; liveView.render(page.root, { practice: true, at: G.BESTXI_AT }, app); assert.ok(!/경기력|반만|볼 수/.test(page.$('#lv-how-wait').innerHTML), 'not in a 연습'); liveView.leave();
+  page.root.innerHTML = ''; liveView.render(page.root, { practice: true, at: G.BESTXI_AT }, app); assert.ok(!/경기력|반만|볼 수/.test(page.$('#lv-how-wait').innerHTML), 'not in a 연습'); assert.ok(page.$('#lv-how-wait').innerHTML.includes('30초 뒤 자동 시작'), 'a 연습 as before'); liveView.leave();
+});
+await test('nobody presses 확인: no match begins, however long the card stands, and nothing is kept', async () => {
+  const save = me(), app = game(save), was = rest(save); app.fast = false; open(app); await until(() => save.away.run, 5000, 'the session');
+  await new Promise((r) => { setTimeout(r, 4000); });   // (hurry(): the match's own clock went 48 s)
+  assert.deepEqual([page.$('#lv-how').hidden, page.$('#lv-how-wait').hidden], [false, false], 'the card stands and waits'); assert.equal(liveBusy(), false);
+  page.press('quit'); await until(() => app.went.length > 0, 5000, 'the way out'); assert.equal(app.asked.length, 0); assert.deepEqual([save.away.out, save.away.run], [[], null]); assert.equal(rest(save), was); liveView.leave();
 });
 await test('left at 0 : 0: no question, nothing kept, back to where it was opened', async () => {
   const save = me(), app = game(save), was = rest(save);
@@ -58,10 +64,10 @@ await test('left at 0 : 0: no question, nothing kept, back to where it was opene
   assert.equal(app.asked.length, 0); assert.deepEqual(save.away.out, []); assert.equal(save.away.run, null); assert.equal(app.went[0][0], 'day'); assert.equal(rest(save), was); liveView.leave();
 });
 await test('left while behind: it asks with the minute and the score, and that is what stays', async () => {
-  const { save, app, was } = await openBehind({ from: 'profile' }); assert.equal(liveBusy(), true);
+  const { save, app, was } = await openBehind({ from: 'profile:day' }); assert.equal(liveBusy(), true);
   assert.equal(await askLeave(), true); await until(() => app.went.length > 0, 5000, 'the way out');
-  const r = save.away.out[0], [, min, a, b] = /지금 나가면 (\d+)분 (\d+) : (\d+)(?:으로|로) 남아요/.exec(app.asked[0].body);
-  assert.deepEqual([r.w, r.s, r.m], [[0, 0, 1], [Number(a), Number(b)], Number(min)]); assert.deepEqual(app.went[0], ['profile', { uid: 'u-hajun', from: 'lobby' }]); assert.equal(rest(save), was); liveView.leave();
+  const r = save.away.out[0], [, min, a, b] = /지금 나가면 (\d+)분 (\d+) : (\d+) 패배로 남고 하준 님도 볼 수 있어요/.exec(app.asked[0].body);
+  assert.deepEqual([r.w, r.s, r.m], [[0, 0, 1], [Number(a), Number(b)], Number(min)]); assert.deepEqual(app.went[0], ['profile', { uid: 'u-hajun', from: 'day' }]); assert.equal(rest(save), was); liveView.leave();
   assert.equal(save.away.out[0].w[2], 1);
 });
 await test('계속하기: the match goes on', async () => {
@@ -74,9 +80,18 @@ await test('the page is closed while behind: the next start of the game books it
   page.window.fire('pagehide'); assert.equal(page.window.localStorage.getItem(BEAT), null, 'the next start need not wait');
   const stored = L.migrate(JSON.parse(JSON.stringify(save))), run = stored.away.run; assert.ok(run.s[1] > run.s[0]);
   const next = game(stored); startLive(next); await until(() => next.toasts.length > 0, 3000, 'the word at the start');
-  assert.deepEqual([stored.away.out[0].w, stored.away.out[0].s, stored.away.run], [[0, 0, 1], run.s, null]); assert.match(next.toasts[0], /지난 한 판은 \d+분 \d+ : \d+(으로|로) 남았어요/); assert.ok(next.commits >= 1);
+  assert.deepEqual([stored.away.out[0].w, stored.away.out[0].s, stored.away.run], [[0, 0, 1], run.s, null]); assert.match(next.toasts[0], /지난 한 판은 \d+분 \d+ : \d+ 패배로 남았어요/); assert.ok(next.commits >= 1);
   // ... and the window that comes back to life can not count it again
   app.save = stored; await until(() => app.went.length > 0, 25000, 'the end'); assert.deepEqual(stored.away.out[0].w, [0, 0, 1]); assert.match(app.toasts[0], /기록되지 않음/); assert.equal(app.went[0][1].shown.away.kept, false); liveView.leave();
+});
+await test('the result: my own name, whose goal and whose MOM by the shirt, no line of the league; an 자동 경기 against a friend as before', async () => {
+  const save = me(), h = G.handFriendly(save, G.BESTXI_AT, friend), g = (team, side, minute) => ({ team, id: side[6].id, name: side[6].name, minute });
+  const res = G.finishHandFriendly(save, G.BESTXI_AT, friend, { gf: 1, ga: 1, pk: null, scorers: [g('DT', h.team.players, 10), g('OP', h.opp.players, 70)], mom: { team: 'OP', id: h.opp.players[6].id, name: h.opp.players[6].name } });
+  const { stadiumView } = await import('../game/stadium.js'), app = { ...game(save), viewId: 'stadium', profiles: null }, show = (r) => { page.root.innerHTML = ''; stadiumView.render(page.root, { shown: r }, app); const out = [page.root.innerHTML, page.$('#st-goals').innerHTML, page.$('#st-result').innerHTML]; stadiumView.leave(); return out; };
+  const { KITS } = await import('../game/view/match-view.js'), [all, goals, end] = show({ ...res, away: { uid: friend.uid, name: friend.name, xi, from: 'day', kept: true, tip: '' } });
+  assert.ok(all.includes(`${L.profileName(save)} (나)`)); assert.ok(!all.includes('st-m-where')); assert.ok(!end.includes('st-res-now')); assert.match(end, /한 번 더/);
+  assert.deepEqual([...goals.matchAll(/st-kit" style="background:([^"]+)"/g)].map((m) => m[1]), [KITS[0].shirt, KITS[1].shirt]); assert.ok(/MOM.*st-kit/s.test(end) && end.includes(KITS[1].shirt));
+  const [all2, goals2, end2] = show(res); assert.ok(all2.includes('st-m-where') && all2.includes('<b>드림팀</b>') && !goals2.includes('st-kit') && end2.includes('st-res-now'), 'an 자동 경기 as before');
 });
 await test('a match with no opponent to tell (첫 경기, 연습) keeps nothing', async () => {
   const save = me(), app = game(save); page.root.innerHTML = ''; liveView.render(page.root, { practice: true, at: G.BESTXI_AT }, app); await kicked(); assert.equal(save.away.run, null); liveView.leave(); assert.deepEqual(save.away.out, []);

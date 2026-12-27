@@ -17,7 +17,7 @@ import * as R from './day-rules.js';
 import { topHalf, linesOf, matchOfDay, duels, keyGoal, lesson, halves, sameCards } from './day-story.js';
 import { createReel } from './view/reel.js';
 
-const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false };
+const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity };
 
 const safe = (fn, fallback) => { try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[day]', err); return fallback; } };
 const sfx = (name) => { try { T.app.sfx(name); } catch { /* no sound */ } };
@@ -506,7 +506,7 @@ function showTeam(uid) {
   if (door) Promise.resolve(answer).then((v) => { if (v === 'play') play(r.uid); });
 }
 
-const play = (uid) => playAway(T.app, uid, { from: 'day' }).catch((err) => console.error('[day] away', err));
+const play = (uid, btn = null) => playAway(T.app, uid, { from: 'day', btn }).catch((err) => console.error('[day] away', err));
 
 /* ------------------------------------------------------------------ going about */
 
@@ -582,7 +582,7 @@ function onClick(e) {
   const d = Number(b.dataset.d);
   if (b.dataset.act !== 'home' && turned()) return;      // the page slept over midnight: first the new day, then the press
   switch (b.dataset.act) {
-    case 'home': sfx('click'); app.go('lobby'); break;
+    case 'home': if (Date.now() - T.born < 450) break; sfx('click'); app.go('lobby'); break;     // (the second of two quick presses that left a 한 판: its back button stood in the same place)
     case 'start': sfx('click'); openPick(d); break;
     case 'table': sfx('click'); openTable(d); break;
     case 'open': sfx('click'); openFirst(); break;
@@ -590,7 +590,7 @@ function onClick(e) {
     case 'all': sfx('click'); T.all = true; draw(); break;
     case 'skip': endShow(); break;
     case 'past': sfx('click'); T.past = true; draw(); break;
-    case 'away-play': play(b.dataset.uid); break;
+    case 'away-play': play(b.dataset.uid, b); break;
     case 'away-who': sfx('click'); app.go('profile', { uid: b.dataset.uid, from: 'day' }); break;
     case 'away-all': sfx('click'); T.awAll = true; draw(); break;
     case 'team': if (!T.show) showTeam(b.dataset.uid); break;
@@ -612,7 +612,7 @@ export const dayView = {
   id: 'day',
   render(root, params, app) {
     root.classList.add('mt-view');
-    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false, awAll: false, awTop: false });
+    Object.assign(T, { root, app, gen: T.gen + 1, sel: -1, all: false, wait: false, rows: null, stale: false, count: null, last: null, past: false, awAll: false, awTop: false, born: (params || {}).mode === 'away' ? Date.now() : -Infinity });
     stopShow();
     root.onclick = onClick; root.onkeydown = onKey; root.onscroll = lookAway;
     T.turn = R.dayTurn(nowMs());

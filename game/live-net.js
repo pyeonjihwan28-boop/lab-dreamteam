@@ -862,7 +862,7 @@ export function createSession(o = {}) {
  * 연습: the same match in one browser, the away side played by the computer (live-sim's own player). Nothing
  * travels anywhere. o = { team, name, rival (the computer's team), rivalName, plan?, level? (live-tactics.js LEVELS), seed?,
  * seconds?, timers?, onStart, onFrame, onEnd }: the same calls as createSession's host (onEnd reason 'full' | 'quit').
- * A stadium match played by hand adds decide, extra, edge, bench and from (live-sim createMatch).
+ * patient: true - it waits for the 확인 as long as it takes: nobody else waits here (한 판). A stadium match played by hand adds decide, extra, edge, bench and from (live-sim createMatch).
  */
 export function createPractice(o = {}) {
   const timers = o.timers || realTimers();
@@ -874,7 +874,7 @@ export function createPractice(o = {}) {
   const clock = new Ticker();
   let input = readInput(null);
   let over = false, loop = 0, startT = 0, last = null;
-  // wait: true - the match stands still until the player has pressed 확인 (OK_WAIT_MS at the longest), as in a session
+  // wait: true - the match stands still until the player has pressed 확인 (OK_WAIT_MS at the longest, but for patient), as in a session
   let hold = o.wait === true, okMine = false, holdAt = 0;
   let pz = false;   // 일시정지: as long as the player wants
   let rest = 0, restAt = 0;   // ms it still waits for a story of the picture (view/show.js), at the longest
@@ -891,7 +891,7 @@ export function createPractice(o = {}) {
     if (pz) { clock.reset(now); restAt = now; return; }
     if (rest > 0) { rest -= Math.max(0, now - restAt); restAt = now; clock.reset(now); return; }
     if (hold) {
-      if (!okMine && now - holdAt < OK_WAIT_MS) return;
+      if (!okMine && (o.patient === true || now - holdAt < OK_WAIT_MS)) return;
       hold = false; clock.reset(now);
       call(o.onReady, { mine: okMine, theirs: true, go: true });
     }

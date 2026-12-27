@@ -77,24 +77,29 @@ export function awayRows(app) {
 /** Somebody played against my seven, and I have not read it yet. */
 export const awayNews = (app) => awayRows(app).some((r) => r.more);
 
-/** "1 : 0" and "내 팀" stay on one line. */
-const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀 /g, '내&nbsp;팀 ');
+/** "1 : 0", "내 팀" and "1승 1무 3패" stay on one line. */
+const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀 /g, '내&nbsp;팀 ').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;');
+/** How many rows stand there before the button is pressed: three, but one in a low window with news, which stands over the day's draft there. */
+const few = (rows) => (rows.some((r) => r.told) && typeof window !== 'undefined' && window.innerHeight < 600 ? 1 : ROWS);
 /** The section of the 오늘의 드래프트 screen, '' where there is nobody. all = every row. */
 export function awayHTML(app, all = false) {
   const rows = awayRows(app), mine = myTeam(app);
   if (!rows.length || !mine) return '';
-  const row = (r) => `<li class="td-row aw-row${r.told ? ' is-news' : ''}">${accountHTML(r.uid, r.name)}
-      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 <span class="num">${esc(r.power)}</span> · 나 <span class="num">${esc(mine.power)}</span></small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
+  const n = all ? ROWS_MAX : few(rows), more = rows.slice(n).filter((r) => r.more).length;
+  // one frame, not three: on whom there is to answer, else on the first news
+  const lit = rows.some((r) => r.back) ? (r) => r.back : (r) => r.told && r === rows[0];
+  const row = (r) => `<li class="td-row aw-row${r.told ? ' is-news' : ''}${r.back ? ' is-back' : ''}${lit(r) ? ' is-lit' : ''}">${accountHTML(r.uid, r.name)}
+      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 나 <span class="num">${esc(mine.power)}</span> · 상대 <span class="num">${esc(r.power)}</span></small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
       <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
-  const news = rows.slice(0, all ? ROWS_MAX : ROWS).some((r) => r.told);
+  const news = rows.slice(0, n).some((r) => r.told);
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
     <p class="td-sub">${news ? '없는 동안 컴퓨터가 내 팀을 움직였어요' : '다른 사람의 베스트 VII와 직접 하는 경기'}</p>
-    <ul class="aw-rows">${rows.slice(0, all ? ROWS_MAX : ROWS).map(row).join('')}</ul>
-    ${!all && rows.length > ROWS ? '<button type="button" class="btn btn-ghost btn-sm aw-more" data-act="away-all">다른 팀 보기</button>' : ''}</section>`;
+    <ul class="aw-rows">${rows.slice(0, n).map(row).join('')}</ul>
+    ${rows.length > n ? `<button type="button" class="btn btn-ghost btn-sm aw-more" data-act="away-all">${more ? `새 소식 ${more}개 더 보기` : '다른 팀 보기'}</button>` : ''}</section>`;
 }
 /** The rows on the screen have been seen: their news is told once. Stored with the save. */
 export function sawRows(app, all = false) {
-  const rows = awayRows(app).slice(0, all ? ROWS_MAX : ROWS).filter((r) => r.more);
+  const all10 = awayRows(app), rows = all10.slice(0, all ? ROWS_MAX : few(all10)).filter((r) => r.more);
   if (!rows.length) return;
   for (const r of rows) A.told.set(r.uid, r.text);
   takeNewest(app);
@@ -114,11 +119,12 @@ export function lobbyAway(app, done) {
 const later = (ms) => new Promise((r) => { setTimeout(() => r(null), ms); });
 /**
  * A match against the seven of `uid`, straight to the pitch. from = the screen it goes back to (live.js awayBack). xi = their seven as far as they are known.
- * Resolves true when the match screen has it.
+ * btn = the button that was pressed: it says so while the other's seven are on their way. Resolves true when the match screen has it.
  */
-export async function playAway(app, uid, { from = '', name = '', xi = null } = {}) {
+export async function playAway(app, uid, { from = '', name = '', xi = null, btn = null } = {}) {
   if (A.busy) return false;
   A.busy = true;
+  const said = btn ? btn.innerHTML : '', slow = btn ? setTimeout(() => { btn.setAttribute('aria-busy', 'true'); btn.textContent = '여는 중'; }, 200) : 0;
   const no = (text) => { try { app.sfx('error'); } catch (err) { /* no sound */ } app.toast(text, { kind: 'info', icon: 'info' }); return false; };
   try {
     const at = app.viewId;
@@ -138,7 +144,10 @@ export async function playAway(app, uid, { from = '', name = '', xi = null } = {
     try { app.sfx('click'); } catch (err) { /* no sound */ }
     app.go('live', { hand: true, at: G.BESTXI_AT, friend, from });
     return true;
-  } finally { A.busy = false; }
+  } finally {
+    A.busy = false; clearTimeout(slow);
+    if (btn && btn.getAttribute('aria-busy')) { btn.removeAttribute('aria-busy'); btn.innerHTML = said; }
+  }
 }
 
 /** What a side door needs: { mine, theirs } (the strength of the two sevens), or null where there is no match to be had (hidden, me, no seven on one side). */

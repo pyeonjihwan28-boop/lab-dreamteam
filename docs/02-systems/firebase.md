@@ -254,7 +254,7 @@ saving to the browser's localStorage there (`store.js`: any failure, stay local)
   day) and 970 writes (5 %); 40 people twice about 7,650 (15 %) and 1,900 (10 %), three times about 10,750 reads (22 %) and 2,800 writes (14 %).
   한 판 (2026-12-27, `profile.js rivals`) adds two questions, asked for the lobby's line and on the 오늘의 드래프트 screen, kept a minute there and ten in the lobby:
   whose `vs` holds my account (at most 20 documents) and who was here last (at most 12). Counted, not measured on the real project: 20 people twice a
-  day with two matches each about 1,500 reads more (3 %) and 80 writes (0.4 %). A result stands in the profile of the one who played it, never in another's,
+  day with two matches each about 2,500 reads more (5 %: the minute is over after a match, so it is asked again) and 80 writes (0.4 %). A result stands in the profile of the one who played it, never in another's,
   so the rules stay as they are: whoever is signed in reads profiles, everybody writes only his own. Anybody who is signed in can read `vm` with a tool of his own:
   who played against whom on which day, and the score.
   One read of each opening is the account's own profile (`publish`: the days in `vd` are joined, not written over). It grows with the square of the

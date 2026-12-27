@@ -797,6 +797,9 @@ await test('wait: the match kicks off only when both players have pressed 확인
   pr.destroy();
   timers = fakeTimers();
   snaps = 0;
+  // patient (한 판): never by itself
+  pr = createPractice({ team: team(), rival: team(), timers, wait: true, patient: true, onFrame: () => { snaps += 1; } });
+  await timers.advance(OK_WAIT_MS * 20, 500); assert.equal(snaps, 0); assert.equal(pr.waiting, true); pr.ready(); await timers.advance(1500, 50); assert.ok(snaps > 5); pr.destroy(); snaps = 0;
   pr = createPractice({ team: team(), rival: team(), timers, wait: true, onFrame: () => { snaps += 1; } });
   await timers.advance(OK_WAIT_MS + 1500, 50);
   assert.ok(snaps > 5, 'starts by itself');

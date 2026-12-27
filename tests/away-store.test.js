@@ -84,9 +84,13 @@ await test('alone, without a connection, without a best seven: no section, no qu
 await test('three rows, ten with the button; news first, then the nearest strength; a time to come does not stand first', async () => {
   const { pr, people } = world(14); for (const p of people) { pr.clock.t += 1000; await p.write(); }
   await people[5].plays(people[0], [2, 1]); await people[6].plays(people[0], [0, 1]);
+  for (const i of [7, 8]) await people[i].plays(people[0], [1, 0]);
   const liar = pr.docs.get(`profiles/${people[9].uid}`); pr.docs.set(`profiles/${people[9].uid}`, { ...liar, t: at(300) });
-  const v = await sees(people[0]); assert.equal(v.rows.length, 10); assert.equal((v.html.match(/away-play/g) || []).length, 3); assert.match(v.html, /다른 팀 보기/); assert.equal((A.awayHTML(v.app, true).match(/away-play/g) || []).length, 10);
-  assert.deepEqual(new Set(v.rows.slice(0, 2).map((r) => r.uid)), new Set([people[5].uid, people[6].uid])); assert.ok(!v.rows.some((r) => r.uid === people[9].uid));
+  const v = await sees(people[0]); assert.equal(v.rows.length, 10); assert.equal((v.html.match(/away-play/g) || []).length, 3); assert.match(v.html, /새 소식 1개 더 보기/, 'four have news'); assert.equal((v.html.match(/is-lit/g) || []).length, 2, 'on the two of the three I lost to'); assert.doesNotMatch(A.awayHTML(v.app, true), /away-all/); assert.equal((A.awayHTML(v.app, true).match(/away-play/g) || []).length, 10);
+  assert.deepEqual(new Set(v.rows.slice(0, 4).map((r) => r.uid)), new Set([5, 6, 7, 8].map((i) => people[i].uid))); assert.ok(!v.rows.some((r) => r.uid === people[9].uid));
+  // a low window: one row of news over the day's draft, and only that one counts as read
+  page.window.innerHeight = 568; try { assert.equal((A.awayHTML(v.app).match(/away-play/g) || []).length, 1); assert.match(A.awayHTML(v.app), /새 소식 3개 더 보기/); A.sawRows(v.app); assert.equal(Object.keys(people[0].save.away.seen).length, 1); } finally { page.window.innerHeight = 844; }
+  assert.equal(A.awayNews(v.app), true); A.sawRows(v.app, true); assert.equal(A.awayNews(v.app), false); assert.match(A.awayHTML(v.app), /다른 팀 보기/);
 });
 await test('what others may write: twenty invented accounts stay behind the button, tags are text, a borrowed name shows its code', async () => {
   const { pr, people: [me, b] } = world(2); await me.write(); await b.write(); const good = pr.docs.get(`profiles/${b.uid}`);
