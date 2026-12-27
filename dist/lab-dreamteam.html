@@ -693,6 +693,15 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
   .dlg-actions { padding: 8px 18px 10px; }
 }
 .copy-ta { margin-top: 12px; }
+/* what a new card did to the team (team-gain.js) */
+.tg { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 12px; margin: 0; padding: 10px 12px; border-radius: 8px; background: rgba(30, 215, 96, .12); box-shadow: inset 0 0 0 1.5px var(--green); color: var(--paper); font: 800 calc(15px * var(--fz))/1.35 var(--f-body); text-align: center; }
+.tg small { flex: 1 0 100%; color: var(--green); font: inherit; font-size: calc(13px * var(--fz)); }
+.tg span { white-space: nowrap; }
+@media (max-height: 519px) {   /* over the cards of a pack: under them it lay below the edge */
+  .dlg-body:has(> .tg) { display: flex; flex-direction: column; gap: 8px; }
+  .dlg-body > .tg { order: -1; gap: 2px 10px; padding: 6px 10px; font-size: calc(13px * var(--fz)); }
+  .dlg-body > .tg small { flex: none; }
+}
 
 /* ---------- toasts ---------- */
 .toasts {
@@ -2229,6 +2238,7 @@ button.slot { cursor: pointer; }
 
 .dr,
 .dr-fpick,
+.dr-lpick,
 .dr-pk {
   --dr-green: var(--green, #1ed760);
   --dr-black: var(--black, #121212);
@@ -2501,6 +2511,9 @@ button.slot { cursor: pointer; }
   overflow: hidden;
 }
 .dr-ri > svg { flex: none; }
+/* the 선호 연구실 has come */
+.dr-reel.is-fav [data-win="lab"] .dr-ri > svg { border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--dr-green-d, #12a146); }
+.dr-reel.is-fav [data-win="lab"] .dr-ri { gap: 11px; }
 .dr-ri b {
   min-width: 0;
   overflow: hidden;
@@ -2597,6 +2610,11 @@ button.slot { cursor: pointer; }
 }
 .dr-pickbar i { flex: none; font: 900 calc(18px * var(--fz))/1 var(--dr-fn); letter-spacing: -.04em; }
 .dr-cancel { flex: none; padding-inline: 16px; }
+/* the very first draft: 스핀 glows until it is pressed, and one line stands beside 리롤 until a card is picked (draft.js firstEver) */
+.dr-spinbtn.is-first { animation: dr-first 1.8s ease-in-out infinite; }
+@keyframes dr-first { 50% { box-shadow: 0 0 0 5px rgba(30, 215, 96, .3), 0 0 26px 4px rgba(30, 215, 96, .5); } }
+.dr-pickbar.is-first { justify-content: center; padding: 0 10px; font-size: calc(17px * var(--fz)); word-break: keep-all; }
+.dr-pickbar.is-first + .dr-rerollbtn { flex: none; padding-inline: 14px; white-space: nowrap; }
 .dr-mombtn { flex: none; gap: 8px; padding-inline: 14px; font-weight: 900; }
 .dr-mombtn.btn-dark { box-shadow: inset 0 0 0 1.5px rgba(30, 215, 96, .55), inset 0 -3px 0 rgba(30, 215, 96, .25); }
 .dr-mombtn .mom-box { font-size: calc(15px * var(--fz)); }
@@ -2907,10 +2925,7 @@ button.slot { cursor: pointer; }
 }
 
 /* ---------- hint, footer, legend ---------- */
-/* the 선호 연구실 begins the line of the hint, which runs on beside and under it */
 .dr-note { display: flow-root; min-height: 26px; }
-.dr-note .dr-fav { float: left; margin-right: 8px; }
-.dr-note .dr-fav + .dr-hint { display: block; min-height: 0; }
 .dr-hint {
   min-height: 24px;
   display: flex;
@@ -3158,6 +3173,7 @@ button.slot { cursor: pointer; }
 .dr-bx-r i,
 .dr-bx-r b { font: 900 calc(23px * var(--fz))/.9 var(--dr-fn); letter-spacing: -.01em; }
 .dr-bx-r i { opacity: .62; }
+.dr-bx-r.is-men { gap: 3px 10px; font-size: calc(15px * var(--fz)); line-height: 1.2; }
 .dr-bx-r em { font: 900 calc(18px * var(--fz))/1 var(--dr-fn); }
 .dr-bx-go { gap: 2px; padding: 0 6px 3px 12px; white-space: nowrap; }
 .dr-bx-go svg { width: 18px; height: 18px; }
@@ -3166,7 +3182,10 @@ button.slot { cursor: pointer; }
   from { opacity: 0; transform: translateY(12px) scale(.96); }
   to { opacity: 1; transform: none; }
 }
+/* the two men need the room: the button says 보기 alone there */
+@container drp (max-width: 419.98px) { .dr-bx-w { display: none; } }
 @container drp (max-width: 339.98px) {
+  .dr-bx:has(.is-men) .dr-bx-h, .dr-bx-r.is-men { white-space: normal; word-break: keep-all; }
   .dr-bx { gap: 8px; padding-left: 10px; }
   .dr-bx-h { font-size: calc(16px * var(--fz)); }
   .dr-bx-r i, .dr-bx-r b { font-size: calc(21px * var(--fz)); }
@@ -3396,6 +3415,59 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .dr-fpick-cost svg { flex: none; }
 .dr-fpick-cost .dr-nowrap { white-space: nowrap; }
 
+/* ---------- 선호 연구실 (dialog body): every lab as its highest card, all of them and 고르지 않기 in sight without scrolling ---------- */
+dialog.dlg:has(> .dlg-body > .dr-lpick) { width: min(720px, calc(100% - 32px)); }
+.dlg-body:has(> .dr-lpick) { padding: 4px 18px 8px; }
+.dr-lpick { --lc: min(118px, 34vw); font-family: var(--dr-fb); }
+.dr-lpick-t { margin: 0 0 14px; color: var(--dr-muted); font: 700 calc(14px * var(--fz))/1.45 var(--dr-fb); word-break: keep-all; }
+.dr-lpick-t b { color: var(--dr-ink); }
+.dr-lopts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dr-lopt {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 4px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--dr-black);
+  color: var(--dr-ink);
+  box-shadow: inset 0 0 0 1.5px var(--dr-line);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dr-lopt:hover { box-shadow: inset 0 0 0 2px var(--dr-green); }
+.dr-lopt:focus-visible { outline: 2px solid var(--dr-green); outline-offset: 2px; }
+.dr-lopt[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--dr-green), 0 0 0 3px rgba(30, 215, 96, .18); }
+.dr-lopt-c { display: block; width: var(--lc); max-width: 100%; pointer-events: none; }
+.dr-lopt-n { font: 800 calc(14px * var(--fz))/1.2 var(--dr-fb); word-break: keep-all; }
+.dlg:has(> .dlg-body > .dr-lpick) > .dlg-actions { padding: 6px 18px 14px; }
+.dlg:has(> .dlg-body > .dr-lpick) > .dlg-actions .btn { flex: 1 1 100%; }
+@media (max-width: 359.98px) {
+  .dr-lpick { --lc: 96px; }
+  .dr-lpick-t { margin-bottom: 12px; font-size: calc(13px * var(--fz)); }
+  .dr-lopt { padding: 8px 2px 6px; }
+  .dr-lopt-n { font-size: calc(13px * var(--fz)); }
+  .dlg:has(> .dlg-body > .dr-lpick) .dlg-en { display: none; }
+  .dlg:has(> .dlg-body > .dr-lpick) .dlg-x { margin-left: auto; }
+}
+@media (min-width: 600px) {
+  .dr-lpick { --lc: 150px; }
+  .dr-lopts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-height: 500px) {
+  .dr-lpick { --lc: 112px; }
+  .dr-lpick-t { margin-bottom: 12px; }
+  .dr-lopts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .dr-lopt { padding: 8px 4px 6px; gap: 4px; }
+  .dlg:has(> .dlg-body > .dr-lpick) > .dlg-actions { padding: 4px 18px 8px; }
+}
+
 /* ---------- penalty (dialog body) ---------- */
 .dr-pk { display: flex; flex-direction: column; gap: 12px; font-family: var(--dr-fb); }
 .dr-pk-lead {
@@ -3514,6 +3586,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   .dr *::before,
   .dr *::after,
   .dr-fpick *,
+  .dr-lpick *,
   .dr-pk * { animation: none !important; transition: none !important; }
   .dr-best { opacity: 1; transform: rotate(-3deg); }
   .dr-momtag,
@@ -3552,7 +3625,6 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   box-shadow: 0 2px 10px rgba(245, 179, 1, .55); pointer-events: none;
 }
 .card.flip:not(.is-revealed) .dr-startag { opacity: 0; }
-.dr-fav { padding: 1px 10px; border-radius: 999px; background: rgba(245, 179, 1, .16); color: #ffd866; font: 700 calc(13px * var(--fz, 1))/1.3 var(--f-body); white-space: nowrap; }
 
 /* 드래프트 대회 (2026-12-26) */
 .dr-cup { display: grid; gap: 10px; }
@@ -6942,6 +7014,19 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 .lob-step.is-on > span { opacity: 1; }
 .lob-step.is-on { background: rgba(30, 215, 96, .14); box-shadow: inset 0 0 0 1px var(--green); }
 .lob-step.is-on small { color: var(--paper); font-weight: 800; }
+/* 다음 (next-line.js): somebody new has the next thing to do in the place of the leagues; the row keeps the height it has */
+.lob-track.is-next { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: max(8px, 12 * var(--u)); min-height: var(--nx-h, calc(max(8px, 13 * var(--u)) + max(3px, 5 * var(--u)) + max(2px, 3 * var(--u)) + max(22px, 34 * var(--u)) + 1.1 * var(--ts) + 5px)); padding: 0 max(10px, 14 * var(--u)); text-align: left; }
+.lob-nx-k { padding: 3px 9px; border-radius: 9999px; background: var(--green); color: #000; font: 800 var(--ts)/1.2 var(--f-body); white-space: nowrap; }
+.lob-nx-tx { display: grid; gap: 2px; min-width: 0; }
+.lob-nx-tx b { overflow: hidden; font: 800 max(16px, 18 * var(--u))/1.15 var(--f-body); color: var(--paper); text-overflow: ellipsis; white-space: nowrap; }
+.lob-nx-tx small { overflow: hidden; font: 700 var(--ts)/1.2 var(--f-body); color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.lob-track.is-next > svg { color: var(--muted); }
+@media (max-height: 519px), (max-width: 899px) { .lob-track.is-next { --nx-h: 0px; } }   /* their row has its own height */
+@media (max-height: 519px) {
+  .lob-track.is-next { grid-template-columns: auto minmax(0, 1fr); gap: 7px; padding: 0 6px 0 8px; }
+  .lob-track.is-next > svg { display: none; }
+  .lob-nx-k { padding: 3px 7px; }
+}
 .lob-play {
   display: flex;
   align-items: center;
@@ -7319,6 +7404,11 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-track { display: none; }
   .lob-go { grid-template-rows: max(60px, 60 * var(--k)); }
   .lob-go:has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) auto; }
+  /* the 다음 line has its own row there, under 플레이 */
+  .lob-track.is-next { display: grid; order: 1; --nx-h: 44px; }
+  .lob-go:has(.is-next) { grid-template-rows: max(60px, 60 * var(--k)) 44px; }
+  .lob-go:has(.is-next):has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) 44px auto; }
+  .lob-sub { order: 2; }
 }
 /* ... then every row is a little lower */
 @media (max-width: 899px) and (min-height: 520px) and (max-height: 719px) {
@@ -7836,6 +7926,7 @@ button.trd-who-btn:hover { color: var(--green); text-decoration-color: var(--gre
 }
 .trd-sale-name span { font: 700 calc(13px * var(--fz))/1.4 var(--f-body); color: var(--muted); }
 .trd-sale-me { margin: 0; font: 800 calc(13px * var(--fz))/1.45 var(--f-body); color: var(--gold); }
+.trd-sale-me.is-team { color: var(--green); }
 .trd-sale-st { margin: 2px 0 0; }
 .trd-sale-foot {
   grid-area: foot;
@@ -9850,6 +9941,7 @@ const A = __req("./art.js");
 const C = __req("./components.js");
 const { warmMen, watchMen } = __req("./card-men.js");
 const LB = __req("./lobby.js");
+const { look } = __req("./next-line.js");
 const { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } = __req("./ui.js");
 const { syncSeason, seasonEndText } = __req("./league.js");
 const { startPresence } = __req("./presence.js");
@@ -9863,7 +9955,7 @@ const { mountLab, openLab, labOpen } = __req("./lab.js");
 const { mountWorld } = __req("./world.js");
 const { playIntro, introDue } = __req("./intro.js");
 const { noteOffer, offerDue } = __req("./first.js");
-const { startCoach, resumeCoach, coachActive } = __req("./coach.js");
+const { COACH_BY_ITSELF, startCoach, resumeCoach, coachActive } = __req("./coach.js");
 const { startHub } = __req("./hub.js");
 const { liveView, startLive, askLeave, callBusy } = __req("./live.js");
 const { cup4View, startCup4, cup4Busy } = __req("./cup4.js");
@@ -10914,6 +11006,7 @@ function ctaSubText() {
 function lobbyCtx() {
   return {
     tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
+    buy: () => (mods.trade && typeof mods.trade.bestBuy === 'function' ? mods.trade.bestBuy(app) : null), // for the 다음 line (next-line.js)
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');
@@ -10969,10 +11062,10 @@ async function greet() {
   if (first && !quiet()) { greeted = false; return; }
   // only now, with its dialogs through: a reload in the middle of them (an update, F5) greets again (F57)
   try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
-  // a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
+  // (COACH_BY_ITSELF, off since 2026-12-27) a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
   // comes up in the middle of it (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게", 2026-12-21). 끝내기
   // ends it; the explanation in ten scenes stays in 설정 and in the 우편함's 공지.
-  if (first && !coachActive()) {
+  if (COACH_BY_ITSELF && first && !coachActive()) {
     try { if (L.setSetting(save, 'tutorial', true)) commit(); } catch (err) { /* asked again next time */ }
     startCoach(app);
   }
@@ -10985,6 +11078,7 @@ const lobbyView = {
     root.classList.add('lob-view');
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
+    try { if (look(save, app.now(), lobbyCtx())) commit(); } catch (err) { console.error('[shell] next', err); }   // the 다음 line has its turn (newcomers only)
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     paintLobbyOnline();
     try { worldStop(); } catch (err) { /* ignore */ }
@@ -11761,7 +11855,12 @@ function buildDB() {
   return memo;
 }
 
-return { POSITIONS, POS_NAME, fits, FORMATIONS, FORMATION_IDS, DEFAULT_FORMATION, TIERS, TIER_WEIGHT, tierOf, TOURNAMENT, LABS, LAB, MATCHES, KNOCKOUT, SCORERS, standings, OVR_MAX, hashStr, mulberry32, MOM_BONUS, OVR_ADJUST, buildDB };
+/** The card that stands for a lab where one is chosen (선호 연구실): its highest OVR, of equals the first of the cards. A plain rule over the data, no name is written anywhere. null: a lab without cards. */
+function topCard(code, cards = buildDB().cards) {
+  return cards.reduce((best, c) => (c.lab === code && (!best || c.ovr > best.ovr) ? c : best), null);
+}
+
+return { POSITIONS, POS_NAME, fits, FORMATIONS, FORMATION_IDS, DEFAULT_FORMATION, TIERS, TIER_WEIGHT, tierOf, TOURNAMENT, LABS, LAB, MATCHES, KNOCKOUT, SCORERS, standings, OVR_MAX, hashStr, mulberry32, MOM_BONUS, OVR_ADJUST, buildDB, topCard };
 });
 
 // ---- ./logic.js ----
@@ -15044,6 +15143,8 @@ function migrate(raw) {
         s.settings.music = bool(get(st, 'music'), true);
         s.settings.tutorial = bool(get(st, 'tutorial'), false);
         if (get(st, 'shake') === false) s.settings.shake = false;
+        const fav = get(st, 'favLab');   // the 선호 연구실 of the last draft (it was lost with every reload until 2026-12-27)
+        if (LABS.some((l) => l.code === fav)) s.settings.favLab = fav;
         setSetting(s, 'plan', get(st, 'plan'));
         setSetting(s, 'level', get(st, 'level'));
         const vol = get(st, 'vol');
@@ -15218,6 +15319,8 @@ function migrate(raw) {
 
     attempt(() => { s.day = normalizeDay(get(raw, 'day')); });
 
+    attempt(() => { const t = cleanTips(get(raw, 'tips')); if (t) s.tips = t; });
+
     attempt(() => { writeNote(s); });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
@@ -15226,6 +15329,13 @@ function migrate(raw) {
   } catch {
     return s;
   }
+}
+
+/** save.tips of next-line.js (the lobby's line for newcomers; only a save that had one has the field): { at, n, seen } or null. */
+function cleanTips(x) {
+  const id = (v) => typeof v === 'string' && /^[a-z]{1,12}$/.test(v), n = isObj(x) ? Number(x.n) : 0;
+  if (!isObj(x) || !Array.isArray(x.seen)) return null;
+  return { at: id(x.at) ? x.at : '', n: Number.isInteger(n) && n > 0 && n < 100 ? n : 0, seen: [...new Set(x.seen.filter(id))].slice(0, 40) };
 }
 
 function migrateCurrent(rc) {
@@ -15773,7 +15883,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, LEGACY_RULES, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, writeNote, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_STEP_COINS, enhCoins, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, totalStars, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, settingPlan, settingLevel, settingVolume, setSetting, startDraft, DRAFT_LUCK, draftLuck, FAV_LUCK, DRAFT_STAR_K, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, pkChance, penaltyOffer, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, TITLE_DEFS, TITLE_NONE, achTitle, titlesOf, titleChoice, titleOf, titleList, setTitle, starCard, facesOf, faceChoice, faceCard, setFace, achievementList, claimAchievement, noteLeagueMatch, noteHandMatch, weekSet, claimWeek, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, storedSave, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, LEGACY_RULES, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, writeNote, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_STEP_COINS, enhCoins, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, totalStars, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, settingPlan, settingLevel, settingVolume, setSetting, startDraft, DRAFT_LUCK, draftLuck, FAV_LUCK, DRAFT_STAR_K, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, pkChance, penaltyOffer, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, TITLE_DEFS, TITLE_NONE, achTitle, titlesOf, titleChoice, titleOf, titleList, setTitle, starCard, facesOf, faceChoice, faceCard, setFace, achievementList, claimAchievement, noteLeagueMatch, noteHandMatch, weekSet, claimWeek, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, storedSave, exportCode, importCode, migrate, cleanTips, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -20719,6 +20829,9 @@ const { meChipHTML } = __req("./social.js");
 const { hubState } = __req("./hub.js");
 const { worldHTML } = __req("./world.js");
 const { lobbyDay, dayTurn } = __req("./day-rules.js");
+const { gain, lineup } = __req("./team-gain.js");
+const { follow } = __req("./goal-rules.js");
+const { nextLine, opened } = __req("./next-line.js");
 
 const db = buildDB();
 
@@ -20878,6 +20991,9 @@ function parts(app, x) {
   out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 가득' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(trophyText(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
+  // somebody new has the next thing to do in the place of the leagues (next-line.js; its class: lobbyHTML, refreshLobby)
+  const nl = nextOf(app, x);
+  if (nl) out['lob-track'] = `<span class="lob-nx-k">다음</span><span class="lob-nx-tx"><b>${esc(nl.title)}</b><small>${esc(nl.why)}</small></span>${ic('chev-right', 20)}`;
   out['lob-sub'] = esc(cta.sub || '');
 
   // small links
@@ -20892,6 +21008,16 @@ function parts(app, x) {
 const SLOTS = 4;
 const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 const MORE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
+
+const nextOf = (app, x) => safe(() => nextLine(app.save, app.now(), x), null);
+/** A press on the 다음 line: there it goes, and what is known by that does not come again. */
+function goNext(app, x, line) {
+  const a = line.action;
+  if (opened(app.save, line.id)) app.commit();
+  if (line.id === 'pack') { openSlot(app, x, a.params.pack); return; }
+  app.sfx('click');
+  if (a.lab) app.openLab(); else follow(app, a);
+}
 
 function lobbyHTML(app, x) {
   const p = parts(app, x);
@@ -20942,7 +21068,7 @@ function lobbyHTML(app, x) {
     <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward has-pic')}${b('tile-missions', 'lob-btn has-pic lob-ms')}</div>
     <div class="lob-slots" id="lob-slots">${p['lob-slots']}</div>
     <div class="lob-go">
-      ${b('lob-track', 'lob-track')}
+      ${b('lob-track', `lob-track${nextOf(app, x) ? ' is-next' : ''}`)}
       ${b('btn-start', 'lob-play')}
       <p class="lob-sub lb-cta-sub" id="lob-sub"${p['lob-sub'] ? '' : ' hidden'}>${p['lob-sub']}</p>
     </div>
@@ -20965,6 +21091,7 @@ function refreshLobby(root, app, x) {
       el.__lobHTML = html;
     }
     if (id === 'lob-sub' || id === 'lob-xi') el.hidden = !html;
+    if (id === 'lob-track') el.classList.toggle('is-next', html.includes('lob-nx-tx'));
   }
 }
 
@@ -21008,11 +21135,12 @@ function openSlot(app, x, k) {
     app.toast(`${slot.name}: ${slot.left} 뒤에 열 수 있어요`);
     return;
   }
+  const was = safe(() => lineup(app.save), null);
   const res = safe(() => G.openWinPack(app.save, k, Math.random, app.now()), null);
   if (!res || !res.ok) { app.toast(res && res.reason ? res.reason : '팩을 열지 못했어요'); return; }
   app.commit();
   app.sfx('fanfare');
-  app.openModal('pack', res); // shop.js: what was in it
+  app.openModal('pack', { ...res, gain: safe(() => gain(was, lineup(app.save)), null) }); // shop.js: what was in it, and what it did to the team
 }
 
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
@@ -21032,7 +21160,8 @@ function onLobbyClick(e, app, x) {
     case 'btn-start': app.sfx('click'); x.start(); break;
     // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
     // the "+" beside the coins leads to where coins are won (the user's "+누르면 상점 말고 경기장 메뉴 가게", 2026-12-21)
-    case 'lob-league': case 'lob-track': case 'tile-stadium': case 'lob-coins': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
+    case 'lob-track': { const line = nextOf(app, x); if (line) goNext(app, x, line); else go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break; }
+    case 'lob-league': case 'tile-stadium': case 'lob-coins': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
@@ -37368,6 +37497,1101 @@ const dayTurn = (ms) => { const d = kstDay(ms); return `${d}${ms >= dayClose(d -
 return { DAY_RULES, ROUNDS, dayStart, dayClose, dayText, TWISTS, twistOf, dayBoard, roomOf, whyCard, mayTake, isTeam, placed, statsAt, pickBy, labTeams, powerOf, squadOf, kitLab, meet, meeting, dayTable, dayStamp, dayStatus, whyNot, beginDay, takeCard, notePlace, pastDays, lobbyDay, dayTurn };
 });
 
+// ---- ./team-gain.js ----
+__def("./team-gain.js", function () {
+'use strict';
+// team-gain.js - what a card did, or would do, to my team: who came in for whom, and the team's 평점 before and after. No DOM, nothing is changed.
+//
+// The 베스트 VII sets itself to the strongest cards (logic.syncBestXI), so a new card can make the team stronger without anybody noticing
+// (2026-12-27: a newcomer's team went from 86 to 87 and the pack said "카드 3장이 도감에 들어갔어요"). The places that bring a card say it: the pack,
+// the end of a draft, the 거래소. Only what is true: the 평점 is named only when it rises, and a line-up set by hand is left alone and says nothing.
+
+const L = __req("./logic.js");
+const { buildDB } = __req("./data.js");
+const { esc } = __req("./components.js");
+
+const cardOf = (id) => buildDB().byId[id] || null;
+
+/** The 베스트 VII as it stands: { formation, men: [{ id, name, pos, ovr (with its stars) }], rating }, or null before the first draft. */
+function lineup(save) {
+  const v = L.bestXIView(save);
+  if (!v) return null;
+  const stars = L.slotStars(save, v.slots) || [];
+  const men = v.slots.map((id, i) => { const c = cardOf(id); return c && { id, name: c.name, pos: c.pos, ovr: stars[i] ? L.enhancedOvr(save, id) : c.ovr }; });
+  return men.every(Boolean) ? { formation: v.formation, men, rating: v.stats.rating } : null;
+}
+
+/** Those of `a` that `b` does not have, a card counted as often as it stands there; the strongest first. */
+function without(a, b) {
+  const left = b.map((m) => m.id);
+  return a.filter((m) => { const i = left.indexOf(m.id); if (i >= 0) left.splice(i, 1); return i < 0; }).sort((x, y) => y.ovr - x.ovr);
+}
+
+/**
+ * How `b` is stronger than `a` (two lineup()s), or null: { out, in (two men of the same position), more (further changes), from, to (평점; to > from only when it rose) }.
+ * The change named is the greatest one.
+ */
+function gain(a, b) {
+  if (!a || !b || a.formation !== b.formation || b.rating < a.rating) return null;
+  const outs = without(a.men, b.men), pairs = without(b.men, a.men).map((m) => { const i = outs.findIndex((o) => o.pos === m.pos); return i < 0 ? null : { out: outs.splice(i, 1)[0], in: m }; }).filter(Boolean);
+  const best = pairs.reduce((p, q) => (!p || q.in.ovr - q.out.ovr > p.in.ovr - p.out.ovr ? q : p), null);
+  if (!best || (b.rating === a.rating && best.in.ovr <= best.out.ovr)) return null;
+  return { ...best, more: pairs.length - 1, from: a.rating, to: b.rating };
+}
+
+let known = new Map(), knownOf = '';   // what gainWith has found for the cards and the team as they are (a list of the 거래소 is drawn again and again)
+/** What one more card (with `stars`) would do for this team: gain(), or null when he would not play. The save stays as it is. */
+function gainWith(save, id, stars = 0) {
+  const sig = JSON.stringify([save.bestXI, save.owned, save.copies, save.enh]), key = `${id} ${stars}`;
+  if (sig !== knownOf) { known = new Map(); knownOf = sig; }
+  if (!known.has(key)) known.set(key, find(save, id, stars));
+  return known.get(key);
+}
+function find(save, id, stars) {
+  const a = lineup(save), c = cardOf(id);
+  if (!a || !c || save.bestXI.manual === true) return null;
+  const q = { ...save, owned: { ...save.owned }, copies: { ...save.copies }, enh: { ...save.enh }, newIds: [] };
+  L.addCopy(q, id);
+  if (stars > L.enhLevel(q, id)) q.enh[id] = stars;
+  L.syncBestXI(q);
+  const g = gain(a, lineup(q));
+  return g && g.in.id === id ? g : null;
+}
+
+/** "김태경 77 → 이백호 80" (and "외 1명"), and "팀 86 → 87" or '' when the 평점 is the same. */
+function gainWords(g) {
+  return { men: `${g.out.name} ${g.out.ovr} → ${g.in.name} ${g.in.ovr}${g.more > 0 ? ` 외 ${g.more}명` : ''}`, team: g.to > g.from ? `팀 ${g.from} → ${g.to}` : '' };
+}
+
+/** The same for a dialog that shows the new cards. */
+function gainHTML(g) {
+  const w = gainWords(g);
+  return `<p class="tg" role="status"><small>내 베스트 VII가 세졌어요</small><span>${esc(w.men)}</span>${w.team ? `<span>${esc(w.team)}</span>` : ''}</p>`;
+}
+
+return { lineup, gain, gainWith, gainWords, gainHTML };
+});
+
+// ---- ./goal-rules.js ----
+__def("./goal-rules.js", function () {
+'use strict';
+// goal-rules.js - what the screens read about the goals: 이번 주 도전, the 감독 수첩 (the goals of months) with its stamps and
+// the badge others see, and the matches by hand (results, the fitting level, the next 연습 과제). No DOM, never throws on a damaged save.
+// Only noteHand counts something; everything else reads (weekStatus also makes the set of a new week, as missionsToday does).
+// The words are for the player: short, ready to show as they are.
+
+const L = __req("./logic.js");
+const G = __req("./league.js");
+const { TIERS, FORMATIONS, LAB } = __req("./data.js");
+const { SEASON, trophyText } = __req("./league-data.js");
+const { LEVELS } = __req("./live-tactics.js");
+const { handReport, handSums } = __req("./match-facts.js");
+const { COUNT_ROWS, GOAL_CUPS, HAND_TASKS, WEEK_KINDS, goalValue, lastByHand, stampsOf, stepOf, weekGoal } = __req("./goal-data.js");
+
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const fmt = (n) => Math.trunc(Number(n) || 0).toLocaleString('ko-KR');
+const whole = (n) => Math.max(0, Math.trunc(Number(n)) || 0);
+const pctOf = (n, of) => (of > 0 ? Math.max(0, Math.min(100, Math.floor((100 * n) / of))) : 100);
+
+// ---------------------------------------------------------------------------
+// Where a goal is worked at
+// ---------------------------------------------------------------------------
+
+/**
+ * The way to a place of the game: { label (the button's words), view, params } or { label, modal, args }; follow(app, action) goes there.
+ * `more` = { formation (draft: the one to mark in the picker), at (the team to choose; finishedTeams' `at`), id (the ground, the cup), card }.
+ * A place that is not open to this save leads to the draft instead (practice without a team).
+ */
+function placeOf(save, place, more = {}) {
+  const at = Number.isFinite(more.at) ? { at: more.at } : {};
+  if (place === 'draft') {
+    if (save && (save.current || save.lastResult)) return { label: save.current ? '드래프트 이어서' : '드래프트 결과', view: 'draft', params: {} };
+    return { label: '드래프트', modal: 'formation', args: more.formation ? [{ formation: more.formation }] : [] };
+  }
+  if (place === 'stadium') return { label: '경기장', view: 'stadium', params: { tab: 'stadium', ...at, ...(more.id ? { id: more.id } : {}) } };
+  if (place === 'special') return { label: '스페셜 경기장', view: 'stadium', params: { tab: 'special', ...at } };
+  if (place === 'cup') return { label: '토너먼트', view: 'stadium', params: { tab: 'cup', ...at, ...(more.id ? { id: more.id } : {}) } };
+  if (place === 'online') return { label: '온라인', view: 'stadium', params: { tab: 'online' } };
+  if (place === 'practice') {
+    const t = G.practiceTeam(save, Number.isFinite(more.at) ? more.at : G.BESTXI_AT);
+    return t.ok ? { label: '연습 경기', view: 'live', params: { practice: true, at: t.team.at } } : placeOf(save, 'draft');
+  }
+  if (place === 'card') return { label: '선수 강화', modal: 'card', args: [more.card] };
+  if (place === 'album') return { label: '도감', view: 'album', params: {} };
+  if (place === 'shop') return { label: '상점', view: 'shop', params: {} };
+  if (place === 'bestxi') return { label: '베스트 VII', view: 'bestxi', params: {} };
+  if (place === 'daily') return { label: '출석 보상', modal: 'daily', args: [] };
+  if (place === 'goals') return { label: '미션', view: 'missions', params: {} };
+  return { label: '로비', view: 'lobby', params: {} };
+}
+/** Goes where an action leads (a button's click). */
+function follow(app, action) {
+  if (!app || !action) return null;
+  return action.modal ? app.openModal(action.modal, ...(action.args || [])) : app.go(action.view, action.params || {});
+}
+
+// ---------------------------------------------------------------------------
+// 이번 주 도전
+// ---------------------------------------------------------------------------
+
+/**
+ * The set of the week: { name, goals: [{ id, kind, kindName, text, n, of, count ('2/3'), left, leftText ('1승 남음'), pct, done, action }] (always three), done, of, state:
+ * 'open' | 'ready' (the ticket waits: L.claimWeek) | 'taken', reward, weeks (sets finished so far), say (one line for the head) }.
+ * An open set has no end: what has been begun stays until it is done, a goal nobody has touched is another one from the next Monday on.
+ */
+function weekStatus(save, now) {
+  const w = L.weekSet(isObj(save) ? save : L.newSave(), now);
+  const goals = w.ids.map((id) => {
+    const g = weekGoal(w, id), left = g.n - g.had;
+    return {
+      id, kind: g.kind, kindName: WEEK_KINDS.find((k) => k.id === g.kind).name, text: g.text, n: g.had, of: g.n, count: `${g.had}/${g.n}`, left, leftText: left ? `${left}${g.unit} 남음` : '달성', pct: pctOf(g.had, g.n), done: !left,
+      action: placeOf(save, g.go, { formation: g.formation }),
+    };
+  });
+  const done = goals.filter((g) => g.done).length, state = w.end === null ? 'open' : w.got ? 'taken' : 'ready';
+  return {
+    name: '이번 주 도전', goals, done, of: goals.length, state, reward: 'MOM 티켓 1장', weeks: w.n,
+    say: state === 'taken' ? '새 도전 · 다음 주 월요일' : state === 'ready' ? 'MOM 티켓 1장 받기' : `${done}/${goals.length} 달성 · 기한 없음`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 감독 수첩: the goals of months
+// ---------------------------------------------------------------------------
+
+const GROUPS = Object.freeze([
+  { id: 'lab', name: '연구실' }, { id: 'fm', name: '포메이션' }, { id: 'ground', name: '경기장' }, { id: 'cup', name: '토너먼트' }, { id: 'hand', name: '직접 조작' }, { id: 'career', name: '기록' },
+]);
+const PLACE_OF_GROUP = { lab: 'bestxi', fm: 'draft', ground: 'stadium', cup: 'cup', hand: 'practice', week: 'goals' };
+/** A step as a card grade (루키 ... 레전드), for the colour and the pattern of its mark; '' before the first one. */
+const tierAt = (step, of) => (step > 0 ? TIERS[Math.min(TIERS.length - 1, Math.ceil((step * TIERS.length) / of) - 1)].id : '');
+
+/** One row: see monthGoals. */
+function rowOf(r, n, { text = (v) => `${fmt(v)}${r.unit}`, action } = {}) {
+  const step = stepOf(r, n), of = r.steps.length, done = step >= of, to = done ? r.steps[of - 1] : r.steps[step], from = step ? r.steps[step - 1] : 0;
+  const title = L.TITLE_DEFS.find((t) => t.goal === r.id && t.n > n);
+  return {
+    id: r.id, group: r.group === 'week' ? 'career' : r.group, name: r.name, how: r.how, n, unit: r.unit, step, of, steps: r.steps.slice(), from, to, left: Math.max(0, to - n), done,
+    pct: done ? 100 : pctOf(n, to),
+    count: done ? text(n) : `${text(n).replace(r.unit, '')}/${text(to)}`, stepText: step ? `${step}단계` : '시작 전', leftText: done ? '모두 달성' : `${text(to - n)} 남음`,
+    title: title ? title.name : '', tier: tierAt(step, of), action,
+  };
+}
+
+// The rows the save knows without counting: what a player did before 2026-12-23 stands there at once. (별 도감 and the rating of the 베스트 VII
+// have their steps among the 업적, with a reward each: not here a second time.)
+const CUPS_ROW = { id: 'cups', group: 'cup', name: '토너먼트 우승', how: '우승 횟수', unit: '번', steps: [1, 5, 20, 50, 100] };
+const WINS_ROW = { id: 'wins', group: 'career', name: '통산 승리', how: '경기장 · 토너먼트', unit: '승', steps: [10, 100, 500, 1500, 3000] };
+const statOf = (save, k) => { const g = isObj(save) && isObj(save.league) ? save.league.stat : null; return whole(isObj(g) ? g[k] : 0); };
+/** How far a row with five steps is, counted or known. */
+const standOf = (save, id) => (id === 'cups' ? statOf(save, 'cw') : id === 'wins' ? statOf(save, 'w') : goalValue(isObj(save) ? save.goals : null, id));
+
+function knownRows(save, now) {
+  const out = [rowOf(WINS_ROW, standOf(save, 'wins'), { action: placeOf(save, 'stadium') }), rowOf(CUPS_ROW, standOf(save, 'cups'), { action: placeOf(save, 'cup') })];
+  const s = G.seasonInfo(save, now);
+  if (s) {
+    const min = SEASON.ranks.map((r) => r.min), r = { id: 'season', group: 'career', name: '레전드 시즌', how: `${s.end}까지`, unit: '', steps: min.map((m) => Math.max(1, m)) };
+    out.push({ ...rowOf(r, Math.max(1, s.top), { text: trophyText, action: placeOf(save, 'stadium') }), left: s.toNext, leftText: s.next ? `${s.next.name}까지 ${trophyText(s.toNext)}` : '가장 높은 등급', stepText: s.rank.name, pct: Math.floor(100 * s.progress) });
+  }
+  return out;
+}
+
+/**
+ * The goals of months: { name: '감독 수첩', groups: [{ id, name, rows, title (the 칭호 for all of its rows, '' when it is had or there is none),
+ * titleHow }], near: the three rows nearest to their next step (one a group), badge (badgeOf) }.
+ * row = { id, group, name, how, n, unit, step (0 .. of), of, steps, from, to (the next step), left, pct (0..100, the meter), done, count ('37/50승'),
+ * stepText ('1단계', a season's rank), leftText ('13승 남음'), title (the 칭호 a later step leaves), tier (a card grade's id for the colour of the step, ''), action }.
+ * Steps are never lost. A row that cannot be worked at yet (레전드 시즌) is not there.
+ */
+function monthGoals(save, now) {
+  const s = isObj(save) ? save : L.newSave();
+  const rows = [
+    ...knownRows(s, now),
+    ...COUNT_ROWS.map((r) => rowOf(r, goalValue(s.goals, r.id), { action: placeOf(s, PLACE_OF_GROUP[r.group], { formation: r.group === 'fm' ? r.id.slice(3) : undefined }) })),
+  ];
+  const groups = GROUPS.map((g) => {
+    const t = L.TITLE_DEFS.find((x) => x.goal === g.id && !COUNT_ROWS.some((r) => r.id === g.id)), open = t && goalValue(s.goals, t.goal) < t.n;
+    return { ...g, rows: rows.filter((r) => r.group === g.id), title: open ? t.name : '', titleHow: open ? `모두 ${fmt(t.n)}승` : '' };
+  });
+  return { name: '감독 수첩', groups, near: nearRows(groups), badge: badgeOf(s) };
+}
+// Where nothing has begun yet, the plain ones come first.
+const PLAIN = ['career', 'fm', 'hand', 'ground', 'lab', 'cup'];
+function nearRows(groups) {
+  const best = groups.map((g) => g.rows.filter((r) => !r.done).reduce((a, b) => (a && a.pct >= b.pct ? a : b), null)).filter(Boolean);
+  return best.sort((a, b) => b.pct - a.pct || PLAIN.indexOf(a.group) - PLAIN.indexOf(b.group)).slice(0, 3);
+}
+
+/** The stamps of a ground ('s1' .. 'x4': one a formation) or a cup ('t1' .. 't6': one a lab): { n, of, marks: [{ id, name, have }], next (the name of the first one that is missing, '') }. */
+function stampRow(save, id) {
+  const cup = GOAL_CUPS.some((c) => c.id === id);
+  const marks = stampsOf(isObj(save) ? save.goals : null, id).map((s) => ({ ...s, name: cup ? LAB[s.id].mark : FORMATIONS[s.id].name }));
+  const miss = marks.find((m) => !m.have);
+  return { n: marks.filter((m) => m.have).length, of: marks.length, marks, next: miss ? miss.name : '' };
+}
+
+// ---------------------------------------------------------------------------
+// The badge: the row with five steps somebody has come furthest in. Others see it through the profile (badgeCode -> readBadge).
+// ---------------------------------------------------------------------------
+const BADGE_RE = /^([a-zA-Z0-9-]{1,12})\.([1-5])$/;
+const BADGE_ROWS = [...COUNT_ROWS, CUPS_ROW, WINS_ROW];
+/** On the same step the rarer one goes first. */
+const BADGE_ORDER = ['cup', 'ground', 'task', 'hard', 'lab', 'fm', 'week', 'cups', 'wins'];
+const badgeAt = (r, step) => ({ id: r.id, group: r.group, name: r.name, step, of: r.steps.length, tier: tierAt(step, r.steps.length), text: `${r.name} ${step}단계`, how: `${fmt(r.steps[step - 1])}${r.unit}` });
+
+/** { id, group, name, step, of, tier, text ('강현 연구실 3단계'), how ('200승') } or null before the first step. */
+function badgeOf(save) {
+  let best = null;
+  for (const r of BADGE_ROWS) {
+    const n = standOf(save, r.id), step = stepOf(r, n), order = BADGE_ORDER.indexOf(r.group === 'lab' || r.group === 'fm' ? r.group : r.id);
+    if (step && (!best || step > best.step || (step === best.step && (order < best.order || (order === best.order && n > best.n))))) best = { r, n, step, order };
+  }
+  return best ? badgeAt(best.r, best.step) : null;
+}
+/** The badge as a short text for the profile in the shared store ('lab-KH.3', '' without one) ... */
+function badgeCode(save) {
+  const b = badgeOf(save);
+  return b ? `${b.id}.${b.step}` : '';
+}
+/** ... and read back from anybody's profile: badgeOf's shape, or null for anything that is no badge. */
+function readBadge(code) {
+  const m = typeof code === 'string' ? BADGE_RE.exec(code) : null, r = m ? BADGE_ROWS.find((x) => x.id === m[1]) : null;
+  return r && Number(m[2]) <= r.steps.length ? badgeAt(r, Number(m[2])) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Matches by hand
+// ---------------------------------------------------------------------------
+const rankOf = (level) => LEVELS.findIndex((l) => l.id === level);
+const levelName = (level) => (LEVELS[rankOf(level)] || LEVELS[1]).name;
+
+/** The matches already booked in this session (by their stats): a screen that is drawn again books nothing twice. */
+const BOOKED = new WeakSet();
+
+/**
+ * Books a match by hand at its end (live.js onEnd; before app.commit()). end = { level: the 연습 level it was played on ('' against a person), reason, me, score, stats }
+ * as onEnd gives them (`teams` too, for a scorer's name). Only a match that was played to its end counts ('full'): one that was left is neither a win nor
+ * a loss. The same `end` counts once. { counted, news: [{ kind, id, text }] (what it reached, the best first), facts, tip (match-facts.js handReport: what went
+ * well or was missing, one thing to try after a draw or a defeat), advice: practiceAdvice after it, task: the next 연습 과제 | null }.
+ */
+function noteHand(save, end, now) {
+  const e = isObj(end) ? end : {}, rank = rankOf(e.level), counted = isObj(save) && e.reason === 'full' && Array.isArray(e.score) && !BOOKED.has(e.stats || e);
+  if (counted) BOOKED.add(isObj(e.stats) ? e.stats : e);
+  const news = counted ? L.noteHandMatch(save, { ...handSums(e, e.me === 1 ? 1 : 0), rank, level: rank >= 0 ? e.level : '' }, now) : [];
+  return { counted, news, ...handReport(e), advice: practiceAdvice(save), task: practiceTask(save) };
+}
+
+/**
+ * The level that fits, with its reason (at most fourteen letters): { level, name, why, change: 'up' | 'down' | '' (against the level that is set), now }.
+ * Three wins in a row (or two with three goals more) lead a level up, three defeats in a row (or two by three goals) one down; only
+ * matches since the level was last changed count, so a changed level gets its own chance. A first match is best played on 쉬움.
+ */
+function practiceAdvice(save) {
+  const now = L.settingLevel(save), all = lastByHand(isObj(save) ? save.goals : null), i = rankOf(now);
+  const out = (level, why) => ({ level, name: levelName(level), why, change: rankOf(level) > i ? 'up' : rankOf(level) < i ? 'down' : '', now });
+  if (!all.length) return out(LEVELS[0].id, '첫 직접 조작 경기');
+  const end = all.findIndex((m) => m.level !== now), run = end < 0 ? all : all.slice(0, end);
+  const row = (test) => { const k = run.findIndex((m) => !test(m.by)); return k < 0 ? run.length : k; };
+  const won = row((by) => by > 0), lost = row((by) => by < 0);
+  if (i < LEVELS.length - 1 && (won >= 3 || row((by) => by >= 3) >= 2)) return out(LEVELS[i + 1].id, `${levelName(now)} ${won}연승`);
+  if (i > 0 && (lost >= 3 || row((by) => by <= -3) >= 2)) return out(LEVELS[i - 1].id, `${levelName(now)} ${lost}연패`);
+  return out(now, won >= 2 ? `${levelName(now)} ${won}연승` : run.length >= 2 && lost < 2 ? '비슷한 승부' : '');
+}
+
+/** What was played on each level: [{ id, name, wins, last: ['승' | '무' | '패'] (newest first, at most five), text ('최근 3승 1패', '') }]. */
+function practiceRecord(save) {
+  const goals = isObj(save) ? save.goals : null, all = lastByHand(goals);
+  return LEVELS.map((l) => {
+    const last = all.filter((m) => m.level === l.id).map((m) => (m.by > 0 ? '승' : m.by < 0 ? '패' : '무'));
+    const say = ['승', '무', '패'].map((w) => [w, last.filter((x) => x === w).length]).filter(([, n]) => n).map(([w, n]) => `${n}${w}`).join(' ');
+    return { id: l.id, name: l.name, wins: whole(isObj(goals) && isObj(goals.hand) && isObj(goals.hand.w) ? goals.hand.w[l.id] : 0), last, text: say ? `최근 ${say}` : '' };
+  });
+}
+
+/** The next 연습 과제: { id, text, no (1 .. of), of, done (how many are) } or null when all twelve are done. */
+function practiceTask(save) {
+  const list = practiceTasks(save), next = list.find((t) => !t.done);
+  return next ? { id: next.id, text: next.text, no: next.no, of: list.length, done: list.filter((t) => t.done).length } : null;
+}
+/** All twelve, from easy to hard: [{ id, text, no, done }]. */
+function practiceTasks(save) {
+  const done = whole(isObj(save) && isObj(save.goals) && isObj(save.goals.hand) ? save.goals.hand.done : 0);
+  return HAND_TASKS.map((t, i) => ({ id: t.id, text: t.text, no: i + 1, done: ((done >> i) & 1) === 1 }));
+}
+
+return { placeOf, follow, weekStatus, monthGoals, stampRow, badgeOf, badgeCode, readBadge, noteHand, practiceAdvice, practiceRecord, practiceTask, practiceTasks };
+});
+
+// ---- ./match-facts.js ----
+__def("./match-facts.js", function () {
+'use strict';
+// match-facts.js - why a simulated match ended as it did: up to three facts, each true of the two teams that played and read off the
+// engine that played them (sim.js strength, matchOdds). And what went well in a match by hand, from its statistics.
+// No DOM; a result is only read, never changed.
+
+const { POS_NAME, FORMATIONS, FORMATION_IDS } = __req("./data.js");
+const { matchOdds, strength } = __req("./sim.js");
+const { teamStats } = __req("./logic.js");
+const { formationShares, lineShares } = __req("./team-style.js");
+
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const LINES = ['FW', 'MF', 'DF', 'GK'];
+const COUNT = ['', '한 명', '둘', '셋'];
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const line = (players, pos) => players.filter((p) => p.pos === pos).map((p) => p.ovr);
+
+/** 'W' | 'D' | 'L' of a result as league.js gives it, '' for none. */
+function outcomeOf(res) {
+  const w = isObj(res) && res.ok === true && res.shootout !== true && isObj(res.match) ? res.match.winner : undefined;
+  return w === undefined ? '' : w === 'DT' ? 'W' : w === 'OP' ? 'L' : 'D';
+}
+
+/** What a team brings to every one of its matches: true each time, so it stands behind what happened in this one. */
+const STEADY = ['formation', 'chem'];
+const heavier = (x, y) => STEADY.includes(x.id) - STEADY.includes(y.id) || y.weight - x.weight;
+/** At most three facts, the heaviest first: after a win the good ones, after a defeat what was missing and then something good. */
+function inOrder(facts, out) {
+  const by = (good) => facts.filter((x) => x.good === good).sort(heavier);
+  const list = out === 'L' ? [...by(false).slice(0, 2), ...by(true).slice(0, 1)] : out === 'W' ? [...by(true), ...by(false).filter((x) => x.weight >= 4).slice(0, 1)] : [...facts].sort(heavier);
+  return list.slice(0, 3).map(({ weight, ...x }) => x); // eslint-disable-line no-unused-vars -- the weight only orders them
+}
+
+/**
+ * What decided a simulated match (경기장, 스페셜, 토너먼트, 온라인): [{ id, good, name, value, text }], at most three, the most important
+ * first; after a win what was good comes first, after a defeat what was missing, with something good at the end when there is any.
+ * id: 'power' (the two 경기력) · 'line' (a line against theirs) · 'formation' · 'chem' · 'luck' (it went against the chances) · 'scorer' · 'nil' · 'pk'.
+ * [] for a match by hand (res.live: the two teams did not decide it) and for anything that is no result.
+ */
+function matchFacts(res) {
+  try {
+    const out = outcomeOf(res);
+    if (!out || res.live === true || !isObj(res.team) || !isObj(res.opp)) return [];
+    const mine = res.team.players, theirs = res.opp.players, m = res.match;
+    if (!Array.isArray(mine) || !Array.isArray(theirs) || !mine.length || !theirs.length) return [];
+    const facts = [], add = (id, good, weight, name, value) => facts.push({ id, good, weight, name, value, text: `${name}${['luck', 'formation', 'chem'].includes(id) ? ' · ' : ' '}${value}` });
+    const a = strength({ players: mine }), b = strength({ players: theirs });
+
+    // the chances of these two teams. In a knockout a level match is an even shootout
+    const o = matchOdds(a, b), ko = Array.isArray(m.pk) || typeof res.round === 'number', win = Math.round(100 * (ko ? o.win + o.draw / 2 : o.win)), loss = Math.round(100 * o.loss);
+    // (these two: the number before kick-off is a mean over all the opponents that may come)
+    const luck = (good, weight, name) => add('luck', good, weight, name, `이 상대 승률 ${Math.max(1, Math.min(99, win))}%`);
+    if (out === 'W' && win < 40) luck(true, 100 - win, '이변');
+    if (out === 'L' && win >= 50) luck(false, win, '아쉬운 패배');
+    if (out === 'D' && win >= 50) luck(false, win, '아쉬운 무승부');
+    if (out === 'D' && loss >= 50) luck(true, loss, '값진 무승부');
+    if (Array.isArray(m.pk)) add('pk', out === 'W', 9, '승부차기', `${m.pk[0]} 대 ${m.pk[1]}`);
+
+    const ahead = Math.round(res.team.power) - Math.round(res.opp.power);
+    if (Math.abs(ahead) >= 2) add('power', ahead > 0, 2 * Math.abs(ahead), '경기력', `${Math.round(res.team.power)} 대 ${Math.round(res.opp.power)}`);
+
+    // What a line is worth: its share of the attack and of the defence, against theirs. Over all the lines these add up to the whole difference
+    const mid = (mean(mine.map((p) => p.ovr)) + mean(theirs.map((p) => p.ovr))) / 2, sa = lineShares(mine), sb = lineShares(theirs), lines = [];
+    for (const pos of LINES) {
+      const x = line(mine, pos), y = line(theirs, pos);
+      if (!x.length || !y.length) continue;
+      const w = ((sa[pos].atk + sa[pos].def) * (mean(x) - mid) - (sb[pos].atk + sb[pos].def) * (mean(y) - mid)) / 100, u = Math.round(mean(x)), v = Math.round(mean(y));
+      // only a difference that can be seen in the two numbers, and that points the same way
+      if (Math.abs(u - v) >= 3 && (u > v) === (w > 0)) lines.push({ pos, good: u > v, w: Math.abs(w), text: `${u} 대 ${v}` });
+    }
+    for (const good of [true, false]) { const top = lines.filter((l) => l.good === good).sort((x, y) => y.w - x.w)[0]; if (top) add('line', good, top.w, POS_NAME[top.pos], top.text); }
+
+    // The formation: it gives one line more to carry than the others do. Good when that line is the team's strong one
+    const f = String(res.team.formation), own = formationShares(f), ids = Array.isArray(res.team.ids) ? res.team.ids : [];
+    if (own && mine.length === 7) {
+      const all = FORMATION_IDS.map(formationShares), avg = mean(mine.map((p) => p.ovr));
+      const more = LINES.map((pos) => ({ pos, by: own[pos].atk + own[pos].def - mean(all.map((s) => s[pos].atk + s[pos].def)), over: mean(line(mine, pos)) - avg }));
+      const w = more.reduce((n, x) => n + (x.by * x.over) / 100, 0), top = more.filter((x) => x.by > 0 && Math.abs(x.over) >= 2 && (x.over > 0) === (w > 0)).sort((x, y) => Math.abs(y.by * y.over) - Math.abs(x.by * x.over))[0];
+      if (top && Math.abs(w) >= 0.7) add('formation', w > 0, 2.5 * Math.abs(w), FORMATIONS[f].name, w > 0 ? `강한 ${POS_NAME[top.pos]} ${COUNT[FORMATIONS[f].slots.filter((s) => s.pos === top.pos).length]}` : `${POS_NAME[top.pos]} 몫이 큼`);
+    }
+
+    const ts = ids.length === 7 && own ? teamStats(f, ids) : null, bonus = ts ? ts.chemBonus * (res.twist === 'chem2' ? 2 : 1) : 0;
+    if (bonus > 0) add('chem', true, 2 * bonus, `케미 ${ts.chem}`, `능력치 +${bonus}`);
+    else if (ts) add('chem', false, 1.5, `케미 ${ts.chem}`, '보너스 없음');
+
+    const goals = {};
+    for (const s of Array.isArray(m.scorers) ? m.scorers : []) if (isObj(s) && s.team === 'DT' && s.name) goals[s.name] = (goals[s.name] | 0) + 1;
+    const best = Object.keys(goals).sort((x, y) => goals[y] - goals[x])[0];
+    if (best && goals[best] >= 2) add('scorer', true, 3.5 * goals[best] - 3, best, `${goals[best]}골`);
+    const keeper = mine.find((p) => p.pos === 'GK');
+    if (m.ga === 0 && keeper && keeper.name) add('nil', true, 7, keeper.name, '무실점');
+
+    // two teams that were level in everything
+    if (!facts.some((x) => out === 'D' || x.good === (out === 'W'))) luck(out !== 'L', 1, '팽팽한 승부');
+
+    return inOrder(facts, out);
+  } catch { return []; }
+}
+
+// ---------------------------------------------------------------------------
+// A match by hand: there the players decided it, so its statistics speak
+// ---------------------------------------------------------------------------
+const whole = (n) => Math.max(0, Math.trunc(Number(n)) || 0);
+/** The numbers of a finished match by hand for one side, from what live-net.js gives to onEnd (score, stats); `side` 0 | 1. */
+function handSums(end, side) {
+  const e = isObj(end) ? end : {}, score = Array.isArray(e.score) ? e.score : [0, 0], st = isObj(e.stats) ? e.stats : {};
+  const men = Array.isArray(st.men) ? st.men.slice(side * 7, side * 7 + 7).map((m) => (isObj(m) ? m : {})) : [];
+  const sum = (k) => men.reduce((n, m) => n + whole(m[k]), 0), goals = men.map((m) => whole(m.goals)), top = Math.max(0, ...goals);
+  const gf = whole(score[side]), ga = whole(score[1 - side]), own = Math.min(100, whole(st.own));
+  return { gf, ga, by: gf - ga, win: gf > ga, top, best: top ? goals.indexOf(top) : -1, assists: sum('assists'), on: sum('on'), passes: sum('passes'), done: sum('done'), steals: sum('steals'), saves: sum('saves'), own: men.length ? (side ? 100 - own : own) : 50 };
+}
+
+/** What to try next time, by what was missing: things the keys can do (SPEC: a shot within 30 m is always on target, the yellow circle is the reach of a tackle). */
+const TRY = Object.freeze({ on: '골대 30m 안에서 슛', pass: '가까운 동료에게 짧은 패스', steals: '노란 원 안에서 태클', own: '빈 동료에게 패스', finish: '키퍼 반대쪽으로 슛' });
+
+/**
+ * A match by hand in up to three facts, in the shape and the order of matchFacts (my number first), and after a draw or a defeat one thing to
+ * try: { facts, tip: { id, text } | null }. `end` as live-net.js gives it to onEnd. id: 'on' (shots on target) · 'pass' · 'steals' · 'own' (the ball) · 'finish' ·
+ * 'saves' · 'nil' · 'scorer' · 'even'. Empty for a match that was not played to its end. Never throws.
+ */
+function handReport(end) {
+  const none = { facts: [], tip: null };
+  try {
+    if (!isObj(end) || end.reason !== 'full' || !Array.isArray(end.score) || !isObj(end.stats) || !Array.isArray(end.stats.men)) return none;
+    const me = end.me === 1 ? 1 : 0, a = handSums(end, me), b = handSums(end, 1 - me), facts = [];
+    const add = (id, good, weight, name, value) => facts.push({ id, good, weight, name, value, text: `${name} ${value}` });
+    // only a difference that is no accident of one or two actions, weighed by how clear it is
+    const pair = (id, name, x, y, min, unit = '') => { if (Math.abs(x - y) >= min) add(id, x > y, (3 * Math.abs(x - y)) / min, name, `${x}${unit} 대 ${y}${unit}`); };
+    pair('on', '유효 슛', a.on, b.on, 2);
+    if (a.passes >= 8 && b.passes >= 8) pair('pass', '패스 성공', Math.round((100 * a.done) / a.passes), Math.round((100 * b.done) / b.passes), 8, '%');
+    pair('steals', '공 뺏기', a.steals, b.steals, Math.max(4, Math.round(0.2 * Math.max(a.steals, b.steals))));
+    pair('own', '점유', a.own, 100 - a.own, 14, '%');
+    if (a.on >= 4 && a.gf >= a.on * 0.6) add('finish', true, 5, '마무리', `유효 슛 ${a.on}개에 ${a.gf}골`);
+    if (a.on >= 5 && a.gf <= a.on * 0.2) add('finish', false, 6, '마무리', `유효 슛 ${a.on}개에 ${a.gf}골`);
+    if (a.ga === 0 && b.on >= 1) add('nil', true, 6, '무실점', `상대 유효 슛 ${b.on}개`);
+    else if (a.saves >= 3) add('saves', true, 1.5 * a.saves, '선방', `${a.saves}번`);
+    const men = Array.isArray(end.teams) && isObj(end.teams[me]) ? end.teams[me].players : null, best = Array.isArray(men) && a.top >= 2 ? men[a.best] : null;
+    if (isObj(best) && best.name) add('scorer', true, 3 * a.top - 1, best.name, `${a.top}골`);
+    const out = a.by > 0 ? 'W' : a.by < 0 ? 'L' : 'D';
+    if (Math.abs(a.by) <= 1 && !facts.some((x) => out === 'D' || x.good === (out === 'W'))) add('even', out !== 'L', 1, '팽팽한 승부', `${a.gf} 대 ${a.ga}`);
+    const missing = facts.filter((x) => !x.good && TRY[x.id]).sort((x, y) => y.weight - x.weight)[0];
+    return { facts: inOrder(facts, out), tip: out !== 'W' && missing ? { id: missing.id, text: TRY[missing.id] } : null };
+  } catch { return none; }
+}
+
+return { outcomeOf, matchFacts, handSums, handReport };
+});
+
+// ---- ./team-style.js ----
+__def("./team-style.js", function () {
+'use strict';
+// team-style.js - what kind of team somebody has built: a name of its own with the reason, and what a formation gives and
+// costs. No DOM, no save written; the words are ready to show. Every name says something that is true of the team: a line, a lab, a style
+// it has more of than such teams usually have (tests/team-style.test.js).
+
+const { FORMATIONS, FORMATION_IDS, LAB, POS_NAME, buildDB } = __req("./data.js");
+const { enhGain, slotStars, teamStats } = __req("./logic.js");
+const { strength } = __req("./sim.js");
+const { STYLE_GROUPS, stylesOfCard } = __req("./playstyle.js");
+
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const LINES = ['FW', 'MF', 'DF', 'GK'];
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+
+// ---------------------------------------------------------------------------
+// Formations. In a simulated match a formation says whose strength counts: the more men a line has, the more of the attack or of the
+// defence it carries (sim.js strength). In a match by hand it says how many men stand there. So the words are about men in a line,
+// never about more or fewer goals: with the same players no formation scores more by itself.
+// ---------------------------------------------------------------------------
+const WORDS = Object.freeze({
+  321: { gives: '수비수 셋이 뒤를 지킴', costs: '앞에는 공격수 한 명', when: '강한 수비수 셋이 있을 때' },
+  312: { gives: '공격수 둘이 골을 노림', costs: '가운데는 한 명', when: '강한 공격수 둘이 있을 때' },
+  231: { gives: '미드필더 셋이 이어 줌', costs: '뒤에는 수비수 두 명', when: '강한 미드필더 셋이 있을 때' },
+  222: { gives: '줄마다 둘씩 고르게', costs: '골키퍼 몫이 커짐', when: '강한 골키퍼가 있을 때' },
+});
+/** How much of the attack and of the defence each line of these men ({ pos }) carries in a simulated match, in percent, read off the engine itself: { [line]: { atk, def } }. */
+function lineShares(men) {
+  return Object.fromEntries(LINES.map((pos) => [pos, strength({ players: men.map((p) => ({ pos: p.pos, ovr: p.pos === pos ? 100 : 0 })) })]));
+}
+let sharesMemo = null;
+/** lineShares of a formation, or null. */
+function formationShares(formation) {
+  if (!sharesMemo) sharesMemo = Object.fromEntries(FORMATION_IDS.map((f) => [f, lineShares(FORMATIONS[f].slots)]));
+  return Object.prototype.hasOwnProperty.call(sharesMemo, formation) ? sharesMemo[formation] : null;
+}
+
+/**
+ * A formation in words, or null for an unknown one: { id, name ('3-2-1'), gives, costs (two to four words each, true for a simulated match and for
+ * one by hand), when (the team it suits), men: { FW, MF, DF, GK }, attack, defence: [{ pos, name ('공격수'), pct }] (who carries them
+ * in a simulated match, most first; the percent add up to about 100) }.
+ */
+function formationInfo(formation) {
+  const s = formationShares(formation);
+  if (!s) return null;
+  const f = FORMATIONS[formation], rows = (k) => LINES.map((pos) => ({ pos, name: POS_NAME[pos], pct: Math.round(s[pos][k]) })).filter((r) => r.pct > 0).sort((a, b) => b.pct - a.pct);
+  return { id: String(formation), name: f.name, ...WORDS[formation], men: Object.fromEntries(LINES.map((p) => [p, f.slots.filter((x) => x.pos === p).length])), attack: rows('atk'), defence: rows('def') };
+}
+
+// ---------------------------------------------------------------------------
+// The team in numbers
+// ---------------------------------------------------------------------------
+
+/**
+ * A team's lines: { avg, chem, lines: { FW, MF, DF, GK } (the mean OVR of each, stars included), cards, ovrs } or null. team = { formation, ids, stars?,
+ * at? } as finishedTeams, bestXITeam (with `save`: its stars are looked up) or a profile's xi gives it.
+ */
+function teamLines(team, save = null) {
+  const f = isObj(team) && Object.prototype.hasOwnProperty.call(FORMATIONS, team.formation) ? FORMATIONS[team.formation] : null;
+  const byId = buildDB().byId, ids = f && Array.isArray(team.ids) && team.ids.length === 7 ? team.ids : [];
+  const cards = ids.map((id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : null));
+  if (cards.length !== 7 || cards.some((c) => !c)) return null;
+  // only the 베스트 VII plays with stars (a drafted team never does)
+  const xi = Array.isArray(team.stars) || team.bestxi === true || team.at === -1;
+  const stars = Array.isArray(team.stars) ? team.stars : xi && save ? slotStars(save, ids) : [];
+  const ovrs = cards.map((c, i) => c.ovr + Math.max(0, Math.min(5, Math.trunc(Number(stars[i])) || 0)) * enhGain(c.id));
+  return {
+    formation: String(team.formation), cards, ovrs, avg: mean(ovrs), chem: teamStats(team.formation, ids).chem, xi,
+    lines: Object.fromEntries(LINES.map((pos) => [pos, mean(ovrs.filter((_, i) => f.slots[i].pos === pos))])),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Its name: "<who> <how>", 강현 철벽 수비. `who` are the labs, `how` is what the team has most of compared with other teams.
+// ---------------------------------------------------------------------------
+
+// What is usual, [mean, spread], measured on 2026-12-23 over 8,000 drafted teams (every formation, five ways to draft) and 1,200 베스트 VII
+// (albums of every size, stars put on their own line-up). A line: how far its mean OVR is from the team's, by the number of its
+// men; a style group: how many of the seven have one of its styles. `flat`: a team is even when its lines differ by no more.
+const USUAL = Object.freeze({
+  draft: {
+    FW: { 1: [3, 2.9], 2: [2.6, 2.15] }, MF: { 1: [1.3, 4.4], 2: [0.9, 3], 3: [0.7, 2.1] }, DF: { 2: [-0.9, 2.5], 3: [-0.9, 1.85] }, GK: { 1: [-3.6, 4.7] },
+    chem: [34, 16], even: [9.6, 3.9], flat: 6, star: [0.4, 0.6], stars: 2, score: [0.9, 0.8], pass: [0.6, 0.7], ball: [1.1, 0.75], phys: [0.75, 0.8],
+  },
+  xi: {
+    FW: { 1: [7.1, 10.4], 2: [1.3, 6.4] }, MF: { 1: [3.5, 7.8], 2: [-0.4, 5.9], 3: [-1.5, 4.5] }, DF: { 2: [3.8, 6.6], 3: [1.3, 4.4] }, GK: { 1: [-9.8, 6] },
+    chem: [68, 19], even: [20.6, 8.5], flat: 10, star: [4.1, 1.6], stars: 6, score: [0.7, 0.8], pass: [3, 1.4], ball: [1.8, 0.8], phys: [3, 1.1],
+  },
+});
+const LINE_NAME = Object.freeze({ FW: { 1: '원톱 공격', 2: '투톱 공격' }, MF: { 1: '중원의 심장', 2: '중원 콤비', 3: '중원 장악' }, DF: { 2: '철벽 수비', 3: '철벽 스리백' }, GK: { 1: '든든한 골문' } });
+// a pair is no legion: the name for two of the seven, for more of them, and what they share
+const GROUP_NAME = Object.freeze({ score: ['골잡이 콤비', '골잡이 군단', '득점 스타일'], pass: ['패스 콤비', '패스 축구', '패스 스타일'], ball: ['드리블 콤비', '드리블 군단', '볼 컨트롤'], phys: ['철인 콤비', '철인 군단', '피지컬'] });
+const LAB_OF_TEAM = 4;
+
+/** Everything that could name this team: [{ id, how, why, score }]; only what is true of it. */
+function traitsOf(t) {
+  const out = [], usual = USUAL[t.xi ? 'xi' : 'draft'], z = (x, [m, sd]) => (x - m) / sd, add = (id, how, why, score) => out.push({ id, how, why, score });
+  const f = FORMATIONS[t.formation], vals = Object.values(t.lines);
+  for (const pos of LINES) {
+    const n = f.slots.filter((s) => s.pos === pos).length, ovr = Math.round(t.lines[pos]), over = t.lines[pos] - t.avg;
+    // a strong line is stronger than the team is; a keeper is measured against keepers, who are weaker by nature
+    if (over >= (pos === 'GK' ? 0 : 1)) add(pos, LINE_NAME[pos][n], `${POS_NAME[pos]}${n > 1 ? ' 평균' : ''} ${ovr}`, z(over, usual[pos][n]));
+  }
+  if (t.chem >= 50) add('chem', '찰떡 호흡', `케미 ${t.chem}`, z(t.chem, usual.chem));
+  const spread = Math.max(...vals) - Math.min(...vals);
+  if (Math.round(spread) <= usual.flat) add('even', '고른 전력', `라인 차이 ${Math.round(spread)}`, z(-spread, [-usual.even[0], usual.even[1]]));
+  const stars = t.cards.filter((c) => c.tier === 'star' || c.tier === 'leg').length;
+  if (stars >= usual.stars) add('star', stars > 2 ? '별들의 팀' : '스타 콤비', `스타 이상 ${stars}명`, z(stars, usual.star));
+  for (const g of STYLE_GROUPS) {
+    const n = t.cards.filter((c) => stylesOfCard(c).some((s) => s.group === g.id)).length;
+    if (GROUP_NAME[g.id] && n >= 2) add(g.id, GROUP_NAME[g.id][n > 2 ? 1 : 0], `${GROUP_NAME[g.id][2]} ${n}명`, z(n, usual[g.id]));
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/** The labs of a team in a word: { who, why }. */
+function labsOf(t) {
+  const n = {};
+  for (const c of t.cards) n[c.lab] = (n[c.lab] | 0) + 1;
+  const row = Object.keys(LAB).filter((k) => n[k]).sort((a, b) => n[b] - n[a]), [a, b] = row, mark = (k) => LAB[k].mark;
+  if (n[a] >= LAB_OF_TEAM) return { who: mark(a), why: `${mark(a)} ${n[a]}명` };
+  if (n[a] === 3 && n[b] === 3) return { who: `${mark(a)}·${mark(b)}`, why: `${mark(a)} · ${mark(b)} 3명씩` };
+  return n[a] === 3 ? { who: `${mark(a)} 연합`, why: `${mark(a)} 3명` } : { who: '연합', why: '네 연구실' };   // seven men, no lab with three: all four are there
+}
+
+/**
+ * The name of a team: { name ('강현 철벽 수비'), who ('강현'), how ('철벽 수비'), why ('강현 4명 · 수비수 평균 89'), trait (what gave `how`:
+ * 'FW' | 'MF' | 'DF' | 'GK' | 'chem' | 'even' | 'star' | 'score' | 'pass' | 'ball' | 'phys' | 'plain') } or null when it is no team. team as for teamLines: a row of
+ * finishedTeams, G.bestXITeam(save) with `save`, or a profile's xi. The same team always has the same name.
+ */
+function teamStyle(team, save = null) {
+  const t = teamLines(team, save);
+  if (!t) return null;
+  const labs = labsOf(t), top = traitsOf(t)[0] || { id: 'plain', how: '도전자들', why: `평균 ${Math.round(t.avg)}` };
+  return { name: `${labs.who} ${top.how}`, who: labs.who, how: top.how, why: `${labs.why} · ${top.why}`, trait: top.id };
+}
+
+return { lineShares, formationShares, formationInfo, teamLines, teamStyle };
+});
+
+// ---- ./next-line.js ----
+__def("./next-line.js", function () {
+'use strict';
+// next-line.js - the lobby's "다음" line for somebody new (the owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처음오는 사람들이 게임 기능을 효율적으로
+// 이해하면", 2026-12-27): one thing of the game he has not done yet, with its reason, in the place of the five leagues above 플레이; a press goes there.
+// No DOM here. A line is gone for good once the thing is done or was opened, or when he has walked past it twice; there is never more than one, it closes by
+// itself and it says nothing of what waits or is lost. After FEW_DRAFTS teams, or when all is known, the lobby is as it always was.
+// What was opened or passed stands in save.tips { at, n, seen }; a save that never had a line has no such field. A new thing of the game = one more row in STEPS.
+
+const L = __req("./logic.js");
+const G = __req("./league.js");
+const { stepOf } = __req("./advice.js");
+const { dayStatus } = __req("./day-rules.js");
+const { placeOf } = __req("./goal-rules.js");
+
+/** Somebody with more teams or matches than this knows his way. */
+const FEW_DRAFTS = 8, FEW_MATCHES = 30;
+/** So many times the lobby comes up with a line; then the next one has its turn. */
+const LOOKS = 2;
+
+const stat = (save, k) => Number(save.league && save.league.stat && save.league.stat[k]) || 0;
+const count = (o, k) => Number(o && o[k]) || 0;
+/** Not on his very first day: what he meets then is enough. */
+const laterDay = (s, now) => count(s.metrics, 'activeDays') > 1 || (!!(s.metrics && s.metrics.lastDay) && s.metrics.lastDay !== L.todayKey(now));
+const fmt = (n) => Number(n).toLocaleString('ko-KR');
+
+/** In this order. known(save): he has done it. make(save, now, x): { title, why, action } while it can be done, else null. x.buy() = trade.js bestBuy. */
+const STEPS = Object.freeze([
+  { id: 'first', known: (s) => count(s.stats, 'drafts') > 0 || !!s.bestXI,
+    make: (s) => ({ title: '첫 드림팀', why: s.current ? `${7 - s.current.slots.filter(Boolean).length}명 남음` : '선수 7명 뽑기', action: placeOf(s, 'draft') }) },
+  { id: 'match', known: (s) => stat(s, 'p') > 0, make: (s, now) => stepOf(s, now, 'match') },
+  { id: 'pack', known: (s) => count(s.stats, 'packs') > 0, make: (s, now) => stepOf(s, now, 'pack') },
+  // (평점 85 comes with a good first team; 90 is the first one to work for)
+  { id: 'goal', known: (s) => L.bestXIGoals(s).goals.some((g) => g.done && g.target >= 90), make: (s) => {
+    const { rating, next } = L.bestXIGoals(s);
+    return next && rating && next.target > rating ? { title: `베스트 VII 평점 ${next.target}`, why: `${next.target - rating}점 남음 · ${fmt(next.reward)}코인`, action: placeOf(s, 'bestxi') } : null;
+  } },
+  { id: 'buy', known: (s) => s.trade.entries.some((e) => e.role === 'buy'), make: (s, now, x) => { const b = x && x.buy ? x.buy() : null; return b ? { title: `거래소의 ${b.name} ${b.ovr}`, why: `${b.out} 대신`, action: { label: '거래소', view: 'trade', params: {} } } : null; } },
+  { id: 'cup', known: (s) => stat(s, 'cp') > 0, make: (s, now) => stepOf(s, now, 'cup') },
+  { id: 'practice', known: () => false, make: (s, now) => { const p = stat(s, 'p') ? stepOf(s, now, 'practice') : null; return p && { ...p, why: '선수를 내 손으로' }; } },
+  { id: 'day', known: (s) => !!(s.day && s.day.met), make: (s, now) => (laterDay(s, now) && !s.current && dayStatus(s, new Date(now).getTime()).state === 'new' ? { title: '오늘의 드래프트', why: '모두 같은 카드로', action: { label: '오늘의 드래프트', view: 'day', params: {} } } : null) },
+  { id: 'card', known: (s) => count(s.metrics, 'enhTries') > 0, make: (s, now) => stepOf(s, now, 'card') },
+  { id: 'lab', known: () => false, make: (s) => (stat(s, 'p') ? { title: '더 궁금하면 랩', why: '무엇이든 물어보세요', action: { label: '랩', lab: true } } : null) },
+]);
+const IDS = STEPS.map((x) => x.id);
+
+const isNew = (save) => count(save && save.stats, 'drafts') <= FEW_DRAFTS && stat(save || {}, 'p') <= FEW_MATCHES;
+const tipsOf = (save) => L.cleanTips(save.tips) || { at: '', n: 0, seen: [] };
+
+/** The line for now: { id, title, why, action } or null (then the lobby is as it always was). What stands there stays until it is done, opened or passed. */
+function nextLine(save, now, x = {}) {
+  if (!save || !isNew(save)) return null;
+  const { at, seen } = tipsOf(save);
+  for (const id of [at, ...IDS]) {
+    const s = STEPS.find((r) => r.id === id);
+    if (!s || seen.includes(id)) continue;
+    try { if (s.known(save)) continue; const m = s.make(save, now, x); if (m) return { ...m, id }; } catch (err) { /* not this one */ }
+  }
+  return null;
+}
+
+/** The lobby has come up. True when the save changed (to be written). The first line of all waits as long as it takes and is not counted. */
+function look(save, now, x = {}) {
+  const line = nextLine(save, now, x);
+  if (!line || line.id === 'first') return false;
+  const t = tipsOf(save);
+  if (line.id !== t.at) { save.tips = { ...t, at: line.id, n: 1 }; return true; }
+  if (t.n < LOOKS) { save.tips = { ...t, n: t.n + 1 }; return true; }
+  pass(save, line.id);
+  look(save, now, x);
+  return true;
+}
+
+/** It was pressed: true when that is all there is to it and it does not come again. The first ones are known only by doing them. */
+const opened = (save, id) => !['first', 'match', 'pack'].includes(id) && pass(save, id);
+function pass(save, id) {
+  if (!IDS.includes(id)) return false;
+  const t = tipsOf(save);
+  if (t.seen.includes(id)) return false;
+  save.tips = { at: '', n: 0, seen: [...t.seen, id] };
+  return true;
+}
+
+return { FEW_DRAFTS, FEW_MATCHES, LOOKS, STEPS, isNew, nextLine, look, opened };
+});
+
+// ---- ./advice.js ----
+__def("./advice.js", function () {
+'use strict';
+// advice.js - the one thing worth doing now, why, and where; and what comes next when the day's work is done. No DOM, never throws.
+// It names one step, never a list: something waiting first, then what is quick and pays, then a match with a fair chance, then
+// something new. What was just done is not offered again, and nothing here has a clock that runs out.
+// `why` is at most fourteen letters and always true: a chance comes from the engine (league.teamOdds), a number from the save.
+
+const L = __req("./logic.js");
+const G = __req("./league.js");
+const { FORMATIONS, FORMATION_IDS, LAB, buildDB } = __req("./data.js");
+const { CUPS } = __req("./league-data.js");
+const { LAB_MEN, WEEK_DEFS, lastByHand, stampsOf } = __req("./goal-data.js");
+const { monthGoals, placeOf, practiceAdvice, weekStatus } = __req("./goal-rules.js");
+const { matchFacts, outcomeOf } = __req("./match-facts.js");
+const { teamLines } = __req("./team-style.js");
+
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const fmt = (n) => Math.trunc(Number(n) || 0).toLocaleString('ko-KR');
+const personOf = (id) => { const c = buildDB().byId[id]; return c ? c.name : ''; };
+
+/** A chance from here on (percent) is a fair one. */
+const FAIR = 40;
+/** So many matches, then something else. */
+const PACE = 5;
+const WHY_MAX = 14;
+
+// ---------------------------------------------------------------------------
+// What comes next
+// ---------------------------------------------------------------------------
+
+/** The 스페셜 경기장 in a word, for a tile. */
+const SHORT = Object.freeze({ x1: '옥상 풋살', x2: '야간 조명', x3: '개교기념 더비', x4: '명예의 전당' });
+const dateOf = (now) => { const d = now instanceof Date ? now : new Date(now); return Number.isFinite(d.getTime()) ? d : new Date(); };
+const dayNo = (d) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+
+/**
+ * The 스페셜 경기장 as a calendar, not as a countdown: { now, next }, each { id, name, short ('야간 조명'), twist ('무승부 없음'), open (this player may enter), lockText },
+ * now with until ('오늘까지' | '내일까지'), next with when ('내일' | '모레'), startsAt (ms) and text ('내일 야간 조명').
+ */
+function specialDays(save, now) {
+  const t = dateOf(now), cur = G.currentSpecial(t), days = dayNo(new Date(cur.endsAt)) - dayNo(t);
+  const row = (def) => { const lockText = G.lockText(isObj(save) ? save : L.newSave(), def); return { id: def.id, name: def.name, short: SHORT[def.id] || def.name, twist: def.twistName, open: !lockText, lockText }; };
+  const when = days <= 1 ? '내일' : '모레', next = row(cur.next);
+  return { now: { ...row(cur.def), until: days <= 1 ? '오늘까지' : '내일까지' }, next: { ...next, when, startsAt: cur.endsAt, text: `${when} ${next.short}` } };
+}
+
+/**
+ * What is there again tomorrow, or opens soon, the best first: [{ id: 'special' | 'week' | 'daily' | 'bestxi' | 'missions', when ('내일' | '월요일'), text }]. Something to look
+ * forward to at the end of the day; nothing of it is lost by staying away.
+ */
+function tomorrow(save, now) {
+  const s = isObj(save) ? save : L.newSave(), t = dateOf(now), next = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1, 12), out = [];
+  const sp = specialDays(s, t).next;
+  if (sp.when === '내일' && sp.open) out.push({ id: 'special', when: '내일', text: sp.name });
+  if (weekStatus(s, t).state === 'taken') out.push({ id: 'week', when: next.getDay() === 1 ? '내일' : '월요일', text: '새 주간 도전' });
+  if (!L.dailyStatus(s, t).canClaim) out.push({ id: 'daily', when: '내일', text: `출석 ${fmt(L.dailyStatus(s, next).reward)}코인` });
+  const day = G.bestXIDay(s, t);
+  if (Number.isFinite(day.max) && L.bestXIView(s)) out.push({ id: 'bestxi', when: '내일', text: `베스트 VII ${day.max}경기` });
+  out.push({ id: 'missions', when: '내일', text: '새 미션 3개' });
+  return out;
+}
+
+/** The 베스트 VII has played what a day allows, nothing waits for an answer and nothing is there to be taken. */
+function matchesOver(save, now) {
+  if (save.current || L.claimableCount(save, now) || G.shootout(save) || G.cupRun(save) || G.onlineRun(save) || G.openTeam(save)) return false;
+  return !G.packSlots(save, now).some((p) => p && p.ready) && (!L.bestXIView(save) || G.bestXIDay(save, now).left <= 0);
+}
+/** Whether everything a day has is done: matchesOver and all three 미션 as well. A good moment to stop. */
+function dayDone(save, now) {
+  try { return isObj(save) && matchesOver(save, now) && L.missionsToday(save, now).every((m) => m.claimed); } catch { return false; }
+}
+
+// ---------------------------------------------------------------------------
+// Where a team stands best
+// ---------------------------------------------------------------------------
+
+/** The grounds a team can play at now, the most worth first: [{ def, kind: 's' | 'x', odds, worth }]. A fair chance first; without one the best there is. */
+function groundsFor(save, team, now) {
+  if (!isObj(save) || !teamLines(team)) return [];
+  const half = team.bestxi === true, rows = [...G.stadiumList(save, half).map((def) => ({ def, kind: 's' })), { def: G.specialNow(save, now, half), kind: 'x' }].filter((x) => x.def.open && x.def.canPay);
+  for (const x of rows) {
+    x.odds = G.teamOdds(save, x.def, team);
+    x.worth = (x.odds.win * (half ? G.halfPrize(x.def.trophies) : x.def.trophies) - x.odds.loss * G.lossAt(save, x.def.id, half).trophies) / 100;
+  }
+  const fair = (x) => (x.odds.win >= FAIR ? 1 : 0);
+  return rows.sort((a, b) => fair(b) - fair(a) || (fair(a) ? b.worth - a.worth : b.odds.win - a.odds.win));
+}
+
+const labOf = (ids) => { const n = {}; for (const id of ids) { const c = buildDB().byId[id]; if (c) n[c.lab] = (n[c.lab] | 0) + 1; } return { lab: Object.keys(n).find((k) => n[k] >= LAB_MEN) || '', labs: Object.keys(n).length }; };
+/** What a win there would be, as goal-data.js counts it. */
+const winAt = (save, team, x) => ({ k: 'match', won: true, kind: x.kind, id: x.def.id, gf: 0, formation: team.formation, drafted: !team.bestxi, champion: false, first: !stampsOf(save.goals, x.def.id).some((s) => s.have), ...labOf(team.ids) });
+/** The first team that can play now with a fair ground whose win `fits`: { team, x } or null. `not` = the ground the 베스트 VII comes from. */
+function matchFor(save, now, fits, not) {
+  const teams = G.entryTeams(save), xi = teams.filter((t) => t.bestxi && G.bestXIDay(save, now).left > 0);
+  for (const team of [...teams.filter((t) => !t.bestxi).slice(0, 2), ...xi]) {
+    const x = groundsFor(save, team, now).find((r) => r.odds.win >= FAIR && !(team.bestxi && r.def.id === not) && fits(winAt(save, team, r)));
+    if (x) return { team, x };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// The steps. id: what it is; key: this very one ('card:KH0-a'), so that one can be passed over and the next still be named
+// ---------------------------------------------------------------------------
+
+const step = (id, title, why, action, more = {}) => ({ id, key: more.goal || more.card || more.ground || more.cup ? `${id}:${more.goal || more.card || more.ground || more.cup}` : id, title, why, action, ...more });
+/** What waits for an answer; never passed over. */
+const WAITING = ['shootout', 'run', 'resume'];
+
+function waiting(save) {
+  const so = G.shootout(save), tab = { c: 'cup', o: 'online', x: 'special', s: 'stadium' };
+  if (so) return step('shootout', so.roundName ? `${so.def.name} ${so.roundName}` : so.def.name, '승부차기 차례', placeOf(save, tab[so.kind]));
+  for (const [run, place] of [[G.cupRun(save), 'cup'], [G.onlineRun(save), 'online']]) if (run) return step('run', `${run.def.name} ${run.roundName}`, `우승까지 ${4 - run.round}승`, placeOf(save, place));
+  if (save.current) { const left = 7 - (Array.isArray(save.current.slots) ? save.current.slots.filter(Boolean).length : 0); return step('resume', '드래프트 이어서', `${left}명 남음`, placeOf(save, 'draft')); }
+  return null;
+}
+const first = (save) => (G.entryTeams(save).length ? null : step('first', '첫 드림팀', '선수 7명 뽑기', placeOf(save, 'draft')));
+
+/** What only has to be taken. */
+function reward(save, now) {
+  const b = L.claimableBreakdown(save, now);
+  if (b.daily) { const d = L.dailyStatus(save, now); return step('reward', `출석 ${d.streak}일째`, `${fmt(d.reward)}코인`, placeOf(save, 'daily')); }
+  if (b.week) return step('reward', '이번 주 도전 달성', 'MOM 티켓 1장', placeOf(save, 'goals'));
+  return b.total ? step('reward', '보상 받기', b.missions ? `미션 ${b.missions}개 달성` : `업적 ${b.achievements}개 달성`, placeOf(save, 'goals')) : null;
+}
+function pack(save, now) {
+  const ready = G.packSlots(save, now).filter((p) => p && p.ready);
+  return ready.length ? step('pack', '승리 팩 열기', ready.length > 1 ? `도착한 팩 ${ready.length}개` : `${ready[0].name} 도착`, { label: '승리 팩', view: 'lobby', params: { pack: ready[0].i } }) : null;
+}
+
+/** What a win there would bring besides the prize, in a few words; else the chance. */
+function winWords(save, team, x, now) {
+  if (!statOf(save, 'w')) return '첫 승 도전';
+  const info = G.leagueInfo(save), gain = team.bestxi ? G.halfPrize(x.def.trophies) : x.def.trophies, ev = winAt(save, team, x);
+  if (info.next && info.toNext > 0 && info.toNext <= gain) return `이기면 ${info.next.name}`;
+  if (weekStatus(save, now).goals.some((g) => { const d = weekDef(g.id); return !g.done && g.left === 1 && !d.set && d.hit(ev) > 0; })) return '주간 도전 1승 남음';
+  if (x.odds.win >= FAIR && unstamped(save, team)(x)) return `${FORMATIONS[team.formation].name} 첫 승 도전`;
+  return `승리 확률 ${x.odds.win}%`;
+}
+const weekDef = (id) => WEEK_DEFS.find((d) => d.id === id);
+/** A match of `team` at the ground x; `more` may name the goal it is for. */
+function matchAt(save, id, team, x, now, why = '', more = {}) {
+  return step(id, more.title || x.def.name, why || winWords(save, team, x, now), placeOf(save, x.kind === 'x' ? 'special' : 'stadium', { at: team.at, id: x.def.id }), { ...more, odds: x.odds.win, ground: x.def.id, where: x.def.name, at: team.at, team: team.bestxi ? '베스트 VII' : '드래프트 팀' });
+}
+const statOf = (save, k) => (isObj(save.league) && isObj(save.league.stat) ? save.league.stat[k] | 0 : 0), played = (save) => statOf(save, 'p');
+/**
+ * The ground for a team now, a row of groundsFor or null; `not` = one to leave out. A drafted team goes where it stands best, for the first match of all
+ * where it is surest; the 베스트 VII to a ground it has not won yet in this formation, else in turn to those that pay well.
+ */
+function choose(save, team, now, not = '') {
+  const rows = groundsFor(save, team, now).filter((x) => x.def.id !== not);
+  if (!rows.length) return null;
+  if (!team.bestxi) return played(save) ? rows[0] : rows.reduce((a, b) => (b.odds.win > a.odds.win ? b : a));
+  const fair = rows.filter((x) => x.odds.win >= FAIR), good = fair.filter((x) => x.worth >= fair[0].worth * 0.7);
+  return fair.find((x) => x.worth >= fair[0].worth / 4 && unstamped(save, team)(x)) || good[played(save) % good.length] || rows[0];
+}
+/**
+ * The ground to recommend to this team (a row of finishedTeams or G.bestXITeam) on the 경기장 screen, with its reason: { id, kind: 's' | 'x' (스페셜), name, odds (percent),
+ * why (at most fourteen letters) }, or null when it can play nowhere now. The same choice as nextStep's.
+ */
+function groundTip(save, team, now) {
+  try {
+    const x = isObj(save) && teamLines(team) ? choose(save, team, now) : null;
+    return x ? { id: x.def.id, kind: x.kind, name: x.def.name, odds: x.odds.win, why: winWords(save, team, x, now) } : null;
+  } catch { return null; }
+}
+/** A drafted team that has not played yet. */
+function team(save, now) {
+  const t = G.openTeam(save), x = t ? choose(save, t, now) : null;
+  return x ? matchAt(save, 'team', t, x, now) : null;
+}
+/** The 베스트 VII's team while it has matches today, or null. */
+const xiToday = (save, now) => (G.bestXIDay(save, now).left > 0 ? G.bestXITeam(save) : null);
+/** A ground without the stamp of the team's formation (감독 수첩). */
+const unstamped = (save, team) => (x) => stampsOf(save.goals, x.def.id).some((s) => s.id === team.formation && !s.have);
+/** The next match of the 베스트 VII, if there is a fair one; never at the ground of `not`. */
+function xi(save, now, not = '') {
+  const t = xiToday(save, now), x = t ? choose(save, t, now, not) : null;
+  return x && x.odds.win >= FAIR ? matchAt(save, 'xi', t, x, now) : null;
+}
+/** A stamp for the 감독 수첩: at any ground within reach, and in another formation once this one has them all. A line-up set by hand is left alone. */
+function stamp(save, now, not = '') {
+  const t = xiToday(save, now), v = L.bestXIView(save);
+  if (!t) return null;
+  const open = (team) => groundsFor(save, team, now).filter((x) => x.odds.win >= FAIR && unstamped(save, team)(x)), here = open(t).filter((x) => x.def.id !== not);
+  if (here.length) return matchAt(save, 'goal', t, here[0], now, `${FORMATIONS[t.formation].name} 첫 승 도전`, { goal: 'ground' });
+  if (v.manual) return null;
+  const rows = FORMATION_IDS.filter((f) => f !== t.formation).map((f) => { const p = L.autoBestXIPreview(save, f); return { f, n: p && p.ok ? open({ ...t, formation: f, ids: p.slots }).length : 0 }; }).sort((x, y) => y.n - x.n);
+  return rows[0].n >= 3 ? toFormation(save, rows[0].f, `도장 없는 경기장 ${rows[0].n}곳`) : null;
+}
+const toFormation = (save, f, why, more) => step('formation', `포메이션 ${FORMATIONS[f].name}`, why, { ...placeOf(save, 'bestxi'), params: { formation: f } }, { formation: f, ...more });
+/** A tournament for the 베스트 VII, its first run of the day: the one of its league, or of the league below while a stamp is missing there. */
+function cup(save, now) {
+  const t = G.bestXITeam(save), info = G.leagueInfo(save), begin = !statOf(save, 'cw');
+  if (!t || played(save) < 2) return null;
+  const { lab } = labOf(t.ids), fresh = (c) => !!lab && stampsOf(save.goals, c.id).some((s) => s.id === lab && !s.have);
+  const rows = G.cupList(save, now, true).filter((c) => c.open && c.canPay && !c.today && c.fee * 2 <= save.coins && (c.lv === info.lv || (c.lv === info.lv - 1 && fresh(c)))).map((c) => ({ c, win: G.teamCupOdds(save, c, t) }));
+  const best = rows.filter((x) => x.win >= (begin ? 60 : FAIR)).sort((a, b) => b.c.lv - a.c.lv || b.win - a.win)[0];
+  if (!best) return null;
+  const week = weekStatus(save, now).goals.some((g) => !g.done && weekDef(g.id).go === 'cup');
+  return step('cup', best.c.name, begin ? '첫 우승 도전' : week ? '이번 주 도전' : fresh(best.c) ? `${LAB[lab].mark} 첫 우승 도전` : `우승 확률 ${best.win}%`, placeOf(save, 'cup', { at: t.at, id: best.c.id }), { cup: best.c.id, odds: best.win, at: t.at, team: '베스트 VII' });
+}
+
+/** The star that is best tried next among these cards, likely to succeed and leaving coins for matches: { id, e: enhanceInfo } or null. */
+function starFor(save, ids, by) {
+  const rows = [...new Set(ids)].map((id) => ({ id, e: L.enhanceInfo(save, id) })).filter((x) => x.e.can && x.e.rate >= 0.4 && x.e.next.coins * 2 <= save.coins);
+  return rows.sort((a, b) => by(b.e) - by(a.e) || a.e.next.coins - b.e.next.coins)[0] || null;
+}
+/** A star for a card of the 베스트 VII. */
+function card(save) {
+  const v = L.bestXIView(save), x = v ? starFor(save, v.slots, (e) => e.rate * e.gain) : null;
+  return x ? step('card', `${personOf(x.id)} 강화`, `성공 확률 ${Math.round(x.e.rate * 100)}%`, placeOf(save, 'card', { card: x.id }), { card: x.id }) : null;
+}
+/** A 카드 선택권 for the card of the 베스트 VII whose next star it makes possible. */
+function pick(save) {
+  const n = isObj(save.inv) ? save.inv.pick | 0 : 0, v = n > 0 ? L.bestXIView(save) : null;
+  if (!v) return null;
+  const rows = [...new Set(v.slots)].map((id) => ({ id, e: L.enhanceInfo(save, id) })).filter((x) => x.e.next).map((x) => ({ ...x, miss: x.e.next.copies + 1 - x.e.have.copies })).filter((x) => x.miss > 0 && x.miss <= n);
+  const best = rows.sort((a, b) => b.e.rate * b.e.gain - a.e.rate * a.e.gain || a.miss - b.miss)[0];
+  return best ? step('pick', `카드 선택권 ${n}장`, `${personOf(best.id)} 사본 ${best.miss}장 부족`, placeOf(save, 'card', { card: best.id }), { card: best.id }) : null;
+}
+/** The best card pack, for somebody with coins for a row of them and no star to put them into: copies are what is missing then. */
+function shop(save) {
+  const p = L.SHOP_ITEMS.find((x) => x.id === 'pack5');
+  return save.coins >= 4 * p.price && !card(save) ? step('shop', p.name, '레전드 1장 확정', placeOf(save, 'shop')) : null;
+}
+
+/** A match now whose win takes the last step of something: a goal of the week that not just any win reaches, or a step of the 감독 수첩. */
+function near(save, now, not = '') {
+  for (const g of weekStatus(save, now).goals) {
+    const m = g.done || (g.left > 1 && g.pct < 75) || ['win', 'gol'].includes(g.id) ? null : weekMatch(save, now, g, not);
+    if (m && g.n) return matchAt(save, 'goal', m.team, m.x, now, g.leftText, { title: g.text, goal: g.id });
+  }
+  for (const r of monthGoals(save, now).groups.filter((x) => x.id === 'lab' || x.id === 'fm').flatMap((x) => x.rows)) {
+    if (r.done || r.n === 0 || r.left > 2) continue;
+    const [group, key] = r.id.split('-'), m = matchFor(save, now, (ev) => (group === 'fm' ? ev.formation : ev.lab) === key, not);
+    if (m) return matchAt(save, 'goal', m.team, m.x, now, r.leftText, { title: `${r.name} ${r.to}${r.unit}`, goal: r.id });
+  }
+  return null;
+}
+/** The match now that counts for a goal of the week: { team, x } or null. */
+function weekMatch(save, now, g, not) {
+  const d = weekDef(g.id), had = save.goals.week.prog[g.id] | 0;
+  return matchFor(save, now, (ev) => (d.set ? d.hit(ev) & ~had : d.hit(ev)) > 0, not);
+}
+/** The first goal of the week that asks for something else than the next match (색다르게 first) and can be worked at now. */
+function weekly(save, now, not) {
+  const open = weekStatus(save, now).goals.filter((x) => !x.done);
+  for (const g of [...open.filter((x) => x.kind === 'other'), ...open.filter((x) => x.kind === 'team')]) {
+    const d = weekDef(g.id), m = weekMatch(save, now, g, not), why = g.n ? g.leftText : '이번 주 도전';
+    if (m) return matchAt(save, 'goal', m.team, m.x, now, why, { title: g.text, goal: g.id });
+    if (g.id === 'enh') {
+      const x = starFor(save, L.ownedIds(save), (e) => e.rate);   // any card counts, the surest one is enough
+      if (x) return step('goal', g.text, why, placeOf(save, 'card', { card: x.id }), { goal: g.id, card: x.id });
+    } else if (d.go !== 'stadium' && d.go !== 'special') return step('goal', g.text, why, g.action, { goal: g.id });
+  }
+  return null;
+}
+/** A match by hand on the level that fits. */
+function practice(save) {
+  if (!G.practiceTeam(save, G.BESTXI_AT).ok) return null;
+  const a = practiceAdvice(save);
+  return step('practice', '직접 조작 연습', byHand(save) ? `난이도 ${a.name} 추천` : a.why, placeOf(save, 'practice'));
+}
+const byHand = (save) => lastByHand(save.goals).length > 0;
+/** After every fifth match something else than the next one: the week, a stamp, a tournament, once in a while the shop; three times in all a first match by hand. */
+function pace(save, now, not = '') {
+  const k = played(save) / PACE;
+  if (!k || k % 1 || G.bestXIDay(save, now).left <= 0) return null;
+  return (k % 4 === 3 && k < 12 && !byHand(save) ? practice(save) : null) || (k % 4 ? null : shop(save)) || (k % 2 ? null : cup(save, now)) || weekly(save, now, not) || stamp(save, now, not) || cup(save, now);
+}
+
+/** A new team, with the best reason there is; `only`: just for a 미션 that a draft can do. */
+function draft(save, now, why = '', only = false) {
+  const inv = isObj(save.inv) ? save.inv : {}, best = isObj(save.best) ? Number(save.best.rating) || 0 : 0;
+  const todo = L.missionsToday(save, now).filter((m) => !m.done && DRAFT_MISSIONS.includes(m.id)).length, g = weekStatus(save, now).goals.find((x) => !x.done && x.kind === 'team' && weekDef(x.id).go === 'draft');
+  if (only && !todo) return null;
+  const words = why || (todo ? `미션 ${todo}개 남음` : g ? (g.id === 'lab' ? '한 연구실 4명 도전' : g.id === 'mix' ? '네 연구실 팀 도전' : /^평점|^케미/.test(g.text) ? `${g.text.split('인 팀')[0]} 도전` : '이번 주 도전') : inv.mom > 0 ? `MOM 티켓 ${inv.mom}장` : inv.charm > 0 ? `행운 부적 ${inv.charm}장` : best ? `최고 평점 ${best} 도전` : '새 팀 만들기');
+  return step('draft', '드래프트', [...words].length <= WHY_MAX ? words : '새 팀 만들기', placeOf(save, 'draft'));
+}
+/** From so few wins to the next step a formation is named for it. */
+const FEW = 5;
+/**
+ * The formation to recommend for the next draft, with its reason: { formation, name ('3-1-2'), why (at most fourteen letters) }. For the first teams 3-2-1, then the one
+ * a goal of the week asks for, one that is close to its next step in the 감독 수첩, else of those they do not play now the one with the fewest wins. Always one; what it gives and costs: team-style.js formationInfo.
+ */
+function formationTip(save, now) {
+  const s = isObj(save) ? save : L.newSave(), tip = (f, why) => ({ formation: f, name: FORMATIONS[f].name, why });
+  try {
+    if (statOf(s, 'w') < 5) return tip('321', '첫 팀 추천');
+    const g = weekStatus(s, now).goals.find((x) => !x.done && weekDef(x.id).formation);
+    if (g) return tip(weekDef(g.id).formation, g.n ? g.leftText : '이번 주 도전');
+    const all = monthGoals(s, now).groups.find((x) => x.id === 'fm').rows, rows = FORMATION_IDS.map((f) => ({ f, r: all.find((x) => x.id === `fm-${f}`) })), few = rows.filter((x) => !x.r.done && x.r.n && x.r.left <= FEW).sort((a, b) => a.r.left - b.r.left)[0];
+    if (few) return tip(few.f, few.r.leftText);
+    // (not the one they play anyway: what was won in it before 2026-12-23 is not counted)
+    const usual = [s.settings, s.bestXI].map((x) => (isObj(x) ? String(x.formation) : ''));
+    return tip(rows.filter((x) => !usual.includes(x.f)).reduce((a, b) => (b.r.n < a.r.n ? b : a)).f, '색다른 포메이션');
+  } catch { return tip('321', '첫 팀 추천'); }
+}
+const DRAFT_MISSIONS = ['d1', 'd3', 'r82', 'c50', 's2', 'm1', 'rr', 'pk', 'l4'];
+function rest(save, now) {
+  if (!matchesOver(save, now)) return null;
+  const later = tomorrow(save, now), say = later.map((x) => `${x.when} ${x.text}`).find((t) => [...t].length <= WHY_MAX) || '내일 다시';
+  return step('rest', dayDone(save, now) ? '오늘 할 일 끝' : '오늘 경기 끝', say, { ...placeOf(save, 'draft'), label: '한 판 더' }, { later });
+}
+
+/**
+ * One thing to try after a defeat, that this player can really do now, the greater help first: another formation for the 베스트 VII with a better
+ * chance at the same place, a star for one of its cards, its own best line-up; copies for the next star; the 베스트 VII where a drafted team lost;
+ * a ground with a better chance; else a new draft with the line that was missing.
+ */
+function afterLoss(save, res, now) {
+  const mine = res.team.at === G.BESTXI_AT, isCup = CUPS.some((c) => c.id === res.def.id), v = L.bestXIView(save), t = G.bestXITeam(save);
+  const def = isCup ? { ...res.def, up: G.cupDay(save, res.def.id, now).up } : res.def, chance = (s, x) => (isCup ? G.teamCupOdds(s, def, x) : G.teamOdds(s, def, x).win), say = (n) => `${isCup ? '우승' : '승리'} 확률 ${n}%`;
+  const grounds = t && G.bestXIDay(save, now).left > 0 ? groundsFor(save, t, now) : [], here = grounds.find((g) => g.def.id === def.id), out = [];
+  if (mine && v && (isCup || here)) {
+    const was = chance(save, t), better = (to) => to >= was + 4 && to >= 25;
+    for (const f of FORMATION_IDS) {
+      const p = f === v.formation ? null : L.autoBestXIPreview(save, f), to = p && p.ok ? chance(save, { formation: f, ids: p.slots }) : 0;
+      if (better(to)) out.push({ by: to - was, s: toFormation(save, f, say(to), { odds: to }) });
+    }
+    const auto = v.manual ? L.autoBestXISlots(save, v.formation) : null, to = auto ? chance(save, { formation: v.formation, ids: auto }) : 0;
+    if (better(to)) out.push({ by: to - was, s: step('lineup', '자동 편성', say(to), placeOf(save, 'bestxi'), { odds: to }) });
+    const c = card(save);
+    if (c) { const lv = L.enhLevel(save, c.card); out.push({ by: (chance({ ...save, enh: { ...save.enh, [c.card]: lv + 1 } }, t) - was) * L.ENH_RATE[lv] + 1, s: c }); }
+  }
+  if (out.length) return out.sort((a, b) => b.by - a.by)[0].s;
+  const copies = mine ? pick(save) : null;   // (a 카드 선택권 that is there; a defeat is no moment to sell a pack)
+  if (copies) return copies;
+  if (!mine && here && here.odds.win >= FAIR && here.odds.win >= chance(save, res.team) + 4) return matchAt(save, 'xi', t, here, now, say(here.odds.win));
+  const softer = mine ? grounds.find((g) => g.def.id !== def.id && g.odds.win >= 55) : null;
+  if (softer) return matchAt(save, 'xi', t, softer, now, `승리 확률 ${softer.odds.win}%`);
+  const bad = matchFacts(res).filter((f) => !f.good), line = bad.find((f) => f.id === 'line');
+  return draft(save, now, line ? `강한 ${line.name} 먼저` : bad.some((f) => f.id === 'chem') ? '케미 25부터 보너스' : '');
+}
+/** The ground a promotion has just opened, if there is a fair chance. */
+function promoted(save, res, now) {
+  if (!(res.promoted > 0)) return null;
+  const t = G.openTeam(save) || xiToday(save, now), lv = G.leagueInfo(save).lv;
+  const x = t ? groundsFor(save, t, now).find((g) => g.def.lv === lv && g.odds.win >= FAIR) : null;
+  return x ? matchAt(save, t.bestxi ? 'xi' : 'team', t, x, now, '새로 열린 경기장') : null;
+}
+
+/**
+ * The one thing worth doing now: { id, key, title (at most 18 letters), why (at most fourteen), action (goal-rules.js follow goes there) }. Always one.
+ * With a match also { odds (percent), ground, where (its name), at, team ('베스트 VII' | '드래프트 팀') }, a tournament { cup, odds (to win it), at, team }, a card { card }, a goal { goal },
+ * a formation { formation, odds }, the end of a day { later: tomorrow() }.
+ * id: 'shootout' | 'run' | 'resume' (these wait and always come first) | 'first' (no team yet) | 'reward' | 'pack' | 'team' | 'goal' | 'pick' | 'card' | 'cup' | 'xi' |
+ * 'formation' | 'lineup' | 'shop' | 'draft' | 'rest' | 'practice' | 'album'.
+ * `just`: ids or keys of what the player has done or passed over since the last match (the screen keeps the list and empties it when a match has ended): not named again.
+ * `res`: the result of the match that has just ended, as league.js gave it: the step then fits a win or a defeat, and is not the same match again.
+ */
+function nextStep(save, now, { just = '', res = null } = {}) {
+  const s = isObj(save) ? save : L.newSave(), skip = [].concat(just), out = isObj(res) && isObj(res.team) && isObj(res.def) ? outcomeOf(res) : '', half = !!out && res.team.at === G.BESTXI_AT, not = half ? res.def.id : '';
+  const mission = () => draft(s, now, '', true), go = () => xi(s, now, not);
+  const end = [() => rest(s, now), () => draft(s, now), () => practice(s), () => step('album', '도감', '모은 선수 카드', placeOf(s, 'album'))];
+  const row = out ? [
+    ...(out === 'L' && !res.live ? [() => afterLoss(s, res, now)] : []),
+    () => promoted(s, res, now), () => (L.claimableBreakdown(s, now).week ? reward(s, now) : null), () => team(s, now), () => near(s, now, not), () => pace(s, now, not),
+    // from draft to draft while a 미션 asks for it, but after every third one back to the 베스트 VII
+    ...(half || (isObj(s.stats) ? s.stats.drafts | 0 : 0) % 3 === 0 ? [go, mission] : [mission, go]), () => reward(s, now), () => pack(s, now),
+  ] : [
+    // the first match, and that of a team that was just drafted, before anything else
+    () => (!played(s) || skip.includes('draft') ? team(s, now) : null), () => reward(s, now), () => pack(s, now), () => team(s, now), () => near(s, now),
+    // what makes the team stronger is named every other time, so that it gives way to a match when the player walks past it
+    () => (played(s) % 2 ? null : pick(s) || card(s)), () => (statOf(s, 'cw') ? null : cup(s, now)), () => pace(s, now), go, mission,
+  ];
+  for (const f of [() => waiting(s), () => first(s), ...row, ...end]) {
+    let x = null;
+    try { x = f(); } catch { x = null; }
+    if (x && (WAITING.includes(x.id) || !(skip.includes(x.id) || skip.includes(x.key)))) return x;
+  }
+  return step('draft', '드래프트', '새 팀 만들기', placeOf(s, 'draft'));
+}
+
+/** One kind of step alone, for the lobby's line for newcomers (next-line.js): 'match' (the team just drafted, else the 베스트 VII) | 'pack' | 'cup' | 'practice' | 'card'; null when there is none now. */
+function stepOf(save, now, id) {
+  const f = { match: () => team(save, now) || xi(save, now), pack: () => pack(save, now), cup: () => cup(save, now), practice: () => practice(save), card: () => card(save) }[id];
+  try { return isObj(save) && f ? f() : null; } catch { return null; }
+}
+
+/**
+ * All a result screen needs in one call: { facts (match-facts.js matchFacts), news (what the match reached: res.goals), step (nextStep), later (after the last match
+ * the 베스트 VII has today: tomorrow(), else null) }. The stored match and `res` stay as they are.
+ */
+function afterMatch(save, res, now) {
+  const over = !!outcomeOf(res) && isObj(res.team) && res.team.at === G.BESTXI_AT && G.bestXIDay(save, now).left <= 0;
+  return { facts: matchFacts(res), news: isObj(res) && Array.isArray(res.goals) ? res.goals : [], step: nextStep(save, now, { res }), later: over ? tomorrow(save, now) : null };
+}
+
+return { specialDays, tomorrow, dayDone, groundsFor, groundTip, formationTip, nextStep, stepOf, afterMatch };
+});
+
 // ---- ./ui.js ----
 __def("./ui.js", function () {
 'use strict';
@@ -37662,7 +38886,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '159c09bb6c80';
+const VERSION = 'c56ad0286438';
 
 return { VERSION };
 });
@@ -38303,7 +39527,7 @@ function setOpen(on) {
 /**
  * 말풍선 (the user's "랩이 가끔씩 말풍선으로 말하게", 2026-12-21): now and then a short line comes up over 랩's button -
  * a tip, or a word on how the player's own game stands - stays LAB_SAY_SHOW_MS and goes. A press on it opens 랩
- * with the question that belongs to it. Not while 랩 is open, not in a hand-played match or the tutorial (the
+ * with the question that belongs to it. Not while 랩 is open, not in a draft (it lay over the buttons of the result), not in a hand-played match or the tutorial (the
  * button is away there), not in the play-through tests. q = the question a press asks.
  */
 const LAB_SAY_SHOW_MS = 7000;
@@ -38353,7 +39577,7 @@ function labSay(line) {
   if (!b || M.open || !line || !line.t) return false;
   try {
     const view = document.body.getAttribute('data-view');
-    if (view === 'live' || document.getElementById('coach') || document.querySelector('dialog[open]')) return false;
+    if (view === 'live' || view === 'draft' || document.getElementById('coach') || document.querySelector('dialog[open]')) return false;
   } catch { return false; }
   M.sayQ = line.q || '';
   b.querySelector('span').textContent = line.t;
@@ -48898,6 +50122,13 @@ __def("./coach.js", function () {
 const KEY = 'lab-dreamteam.coach';
 const COACH_TICK_MS = 300;
 
+/**
+ * Whether the coach comes by itself to somebody new. Since 2026-12-27 it does not: its card lay over the pitch where the first team comes together and over the buttons,
+ * and it scrolled past "드림팀 완성" (work/beginner). The draft says two short things at their own place instead (draft.js firstEver). 설정 and 랩 start it as ever.
+ * The one switch for it: true brings back what the owner had asked for on 2026-12-21.
+ */
+const COACH_BY_ITSELF = false;
+
 const doc = () => (typeof document !== 'undefined' ? document : null);
 const q = (sel) => { try { return doc().querySelector(sel); } catch (err) { return null; } };
 const filled = (app) => {
@@ -49451,7 +50682,7 @@ function resumeCoach(app) {
   return startCoach(app, { at: kept.at, base: Number.isFinite(kept.base) ? kept.base : undefined });
 }
 
-return { COACH_TICK_MS, COACH_STEPS, coachActive, coachStep, COACH_DRAG_START, COACH_DRAG_EDGE, coachDragPos, startCoach, stopCoach, resumeCoach };
+return { COACH_TICK_MS, COACH_BY_ITSELF, COACH_STEPS, coachActive, coachStep, COACH_DRAG_START, COACH_DRAG_EDGE, coachDragPos, startCoach, stopCoach, resumeCoach };
 });
 
 // ---- ./live.js ----
@@ -49507,6 +50738,7 @@ const { kitColor } = __req("./view/figure.js");
 const { lineOf } = __req("./view/reel.js");
 const { createMatchSound, sceneOf } = __req("./snd/match-sound.js");
 const { AGAINST_S, FIRST_REST, Guide, endHTML, firstDone, firstMatch, firstOpen, noteOffer } = __req("./first.js");
+const { COACH_BY_ITSELF } = __req("./coach.js");
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -50951,12 +52183,12 @@ class LiveScreen {
     this.showHow(on);
     if (on !== this.stopped()) this.session.pause(on); else this.$('#lv-paused').hidden = on || !this.stopped();
   }
-  /** ... and on to the draft, with the tutorial beside it (as greet() starts it in the lobby; the name is asked there later). */
+  /** ... and on to the draft (with the tutorial beside it while that comes by itself, coach.js COACH_BY_ITSELF; the name is asked in the lobby later). */
   toDraft() {
     const app = this.app;
     this.sfx('click');
     app.go('draft');
-    try { if (L.setSetting(app.save, 'tutorial', true)) app.commit(); app.startCoach(); } catch (err) { console.error('[live] coach', err); }
+    if (COACH_BY_ITSELF) { try { if (L.setSetting(app.save, 'tutorial', true)) app.commit(); app.startCoach(); } catch (err) { console.error('[live] coach', err); } }
   }
 
   /** The score on the pitch has the focus, not its first button: Space may still be under way for a pass. Tab leads to the buttons. */
@@ -54760,6 +55992,7 @@ const G = __req("./league.js");
 const { playWalkout, rollPick, warmWalkout } = __req("./walkout.js");
 const { createReel } = __req("./view/reel.js");
 const { calmHands } = __req("./ui.js");
+const { gain, gainWords, lineup } = __req("./team-gain.js");
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -55000,9 +56233,16 @@ const LEGEND_HTML = `<div class="dr-legend" aria-label="케미 연결">
 </div>`;
 
 
+/**
+ * Somebody who has never picked a card: 스핀 glows until it is pressed once, and over his first four cards stands one line. That is all that is
+ * explained (2026-12-27, in the place of the tutorial that came by itself); whoever has a card, or has the tutorial open, never sees either.
+ */
+const firstEver = (save, coach = false) => !coach && L.ownedCount(save) === 0;
+
 /* ---------- view object ---------- */
 
 let live = null; // the DraftScreen currently mounted
+let teamWas = null; // the 베스트 VII before this draft (team-gain.js lineup); not kept over a reload: then the end says what it always said
 
 const draftView = {
   id: 'draft',
@@ -55204,7 +56444,6 @@ class DraftScreen {
           <div class="dr-acts" id="dr-acts"></div>
           <div class="dr-cards" id="dr-cards" role="group" tabindex="-1" aria-label="이번 라운드 카드"></div>
           <div class="dr-note">
-            ${this.app.save.current && this.app.save.current.fav && D.LAB[this.app.save.current.fav] ? `<span class="dr-fav" id="dr-fav">선호 연구실 <b>${esc(D.LAB[this.app.save.current.fav].short)}</b></span>` : ''}
             <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           </div>
           <div class="dr-foot">
@@ -55485,9 +56724,12 @@ class DraftScreen {
     reel.classList.remove('is-spinning');
     reel.classList.toggle('is-landed', !!sq && !idle);
     reel.classList.toggle('is-idle', !sq || idle);
+    // the 선호 연구실 has come: a ring round its emblem
+    const cur = this.app.save.current, fav = !!sq && !!cur && cur.fav === sq.lab;
+    reel.classList.toggle('is-fav', fav);
     const lab = sq && D.LAB[sq.lab];
     reel.setAttribute('aria-label', sq && lab
-      ? `스핀 결과: ${lab.name} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''}` : '스핀 전');
+      ? `스핀 결과: ${fav ? '선호 연구실 ' : ''}${lab.name} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''}` : '스핀 전');
   }
 
   fillerLabs(n, finalLab) {
@@ -55559,7 +56801,7 @@ class DraftScreen {
     const sq = this.squad(roll.squad);
     if (!reel || !sq) return;
     this.setReelLabel(!!roll.mom);
-    reel.classList.remove('is-landed', 'is-idle');
+    reel.classList.remove('is-landed', 'is-idle', 'is-fav');
     reel.classList.add('is-spinning');
     const long = dur >= 600;
     const p1 = this.rollWindow(reel.querySelector('[data-win="lab"]'), this.fillerLabs(long ? 11 : 4, sq.lab),
@@ -55758,6 +57000,8 @@ class DraftScreen {
 
   /* ----- buttons + hint ----- */
 
+  coached() { return typeof this.app.coachActive === 'function' && !!this.app.coachActive(); }
+
   renderActs() {
     const el = this.$('#dr-acts');
     if (!el) return;
@@ -55789,7 +57033,7 @@ class DraftScreen {
       const momSub = momWait ? '<span class="dr-mom-c is-free">MOM 카드 자리 없음</span>'
         : !price ? ''
           : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
-      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
+      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${!spinning && !cur.spins && firstEver(save, this.coached()) ? ' is-first' : ''}${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
         + (spinning
           ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>'
           : mom > 0
@@ -55804,7 +57048,7 @@ class DraftScreen {
     const tix = (save.inv && save.inv.reroll) | 0;
     const label = free > 0 ? `리롤 · 무료 ${free}` : `리롤 · 티켓 ${tix}`;
     const can = !spinning && L.canReroll(save);
-    el.innerHTML = `<button type="button" id="dr-reroll" class="btn btn-ghost btn-lg dr-rerollbtn${spinning ? ' is-spinning' : ''}" data-act="reroll"${can ? '' : ' disabled'}>${ic('reroll', 22)}<span>${esc(label)}</span></button>`
+    el.innerHTML = `${!spinning && firstEver(save, this.coached()) ? '<p class="dr-pickbar is-first" id="dr-first" role="status"><span>숫자가 클수록 잘해요</span></p>' : ''}<button type="button" id="dr-reroll" class="btn btn-ghost btn-lg dr-rerollbtn${spinning ? ' is-spinning' : ''}" data-act="reroll"${can ? '' : ' disabled'}>${ic('reroll', 22)}<span>${esc(label)}</span></button>`
       + (spinning ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>' : '');
     // whoever taps on the same place while the reel turns would throw the four cards away unseen, then a ticket too
     if (can) calmHands(this.$('#dr-reroll'), REROLL_REST_MS, { still: true });
@@ -55982,7 +57226,7 @@ class DraftScreen {
     const best = this.due;
     this.due = null;
     if (!best) return this.run === run;
-    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive();
+    const guide = this.coached();
     came.ids.add(best.card.id);
     let how = null;
     try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
@@ -56146,6 +57390,7 @@ class DraftScreen {
     const slots = cur.slots.slice();
     const result = r.complete ? L.finishDraft(save, app.now()) : null;
     app.commit();
+    if (result) { this.better = gain(teamWas, lineup(app.save)); teamWas = null; }
     this.sel = null;
     this.busy = 'place';
     this.revealed = false;
@@ -56327,23 +57572,27 @@ class DraftScreen {
 
   // P4: this team became the 베스트 VII. "베스트 VII 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
   // XI! 평점 84" for the first one (bestXIFrom 0); a result saved before bestXIFrom existed shows the
-  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button.
+  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button. Cards of a draft go into the
+  // 도감 one by one and may make the 베스트 VII stronger without this team becoming it: then the band says who came in for
+  // whom (this.better, team-gain.js; 2026-12-27: it happened in silence).
   bestXINoticeHTML(res) {
-    if (!res || res.bestXI !== true) return '';
+    const g = this.better;
+    if (!res || (res.bestXI !== true && !g)) return '';
     const rating = Number(res.rating) || 0;
     const from = Number(res.bestXIFrom);
     const known = Number.isFinite(from) && from >= 0 && res.bestXIFrom != null;
     const first = known && from === 0;
-    const title = first ? '새 베스트 VII!' : '베스트 VII 갱신!';
-    const fig = known && !first && from !== rating
+    const title = first ? '새 베스트 VII!' : res.bestXI === true ? '베스트 VII 갱신!' : '내 베스트 VII가 세졌어요';
+    const w = g && !first ? gainWords(g) : null;
+    const fig = w ? `<span>${esc(w.men)}</span>${w.team ? `<span>${esc(w.team)}</span>` : ''}` : known && !first && from !== rating
       ? `평점 <i>${esc(from)}</i><em aria-hidden="true">→</em><span class="dr-sr">에서</span><b>${esc(rating)}</b>`
       : `평점 <b>${esc(rating)}</b>`;
     const anim = this.bxIntro ? ' is-anim' : '';
     this.bxIntro = false;
     return `<div class="dr-bx${anim}" id="dr-bx">
         <span class="dr-bx-ic" aria-hidden="true">${ic('star', 22)}</span>
-        <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r">${fig}</span></p>
-        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 VII 보기</span>${ic('chev-right', 18)}</button>
+        <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r${w ? ' is-men' : ''}">${fig}</span></p>
+        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"${w ? ' aria-label="베스트 VII 보기"' : ''}><span>${w ? '<span class="dr-bx-w">베스트 VII </span>' : '베스트 VII '}보기</span>${ic('chev-right', 18)}</button>
       </div>`;
   }
 
@@ -56772,16 +58021,31 @@ function formationOptionHTML(app, fid, on, tag) {
   </button>`;
 }
 
-/** 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null. */
+/**
+ * 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null.
+ * Every lab is its highest card (data.js topCard; 2026-12-27, the owner: "각 연구실 대표를 카드로 보여줘서 연구실 선택하게"). One press on a card chooses, as the names did.
+ */
 async function askFav(app) {
   if (L.LEGACY_RULES || typeof app.dialog !== 'function') return null;
   const last = app.save && app.save.settings ? app.save.settings.favLab : null;
+  const body = document.createElement('div');
+  body.className = 'dr-lpick';
+  body.innerHTML = `<p class="dr-lpick-t">고른 연구실은 <b>★ 카드</b>가 두 배로, <b>센 카드</b>도 더 자주 나와요</p>
+    <div class="dr-lopts" role="group" aria-label="연구실">${D.LABS.map((lab) => {
+    const c = D.topCard(lab.code), was = lab.code === last;
+    return `<button type="button" class="dr-lopt" id="dr-l-${esc(lab.code)}" data-lab="${esc(lab.code)}" aria-pressed="${was}" aria-label="${esc(lab.name)}${was ? ', 지난번' : ''}">
+      <span class="dr-lopt-c" aria-hidden="true">${c ? C.cardHTML(c, { size: 'sm' }) : ''}</span>
+      <span class="dr-lopt-n">${esc(lab.short)}</span>${was ? '<span class="dr-fopt-tag">지난번</span>' : ''}
+    </button>`;
+  }).join('')}</div>`;
   try {
-    const v = await app.dialog({
-      title: '선호 연구실', en: 'FAVOURITE LAB',
-      body: `<p class="dlg-text">이번 드래프트에서 밀어줄 연구실을 골라 주세요. 그 연구실의 에이스 이상 카드와 강화 카드가 더 자주 나와요.</p>`,
-      actions: [...D.LABS.map((lab) => ({ label: `${lab.short}${lab.code === last ? ' · 지난번' : ''}`, kind: lab.code === last ? 'primary' : 'ghost', value: lab.code })), { label: '고르지 않기', kind: 'ghost', value: 'none' }],
+    const p = app.dialog({
+      title: '선호 연구실', en: 'FAVOURITE LAB', body,
+      actions: [{ label: '고르지 않기', kind: 'ghost', value: 'none', id: 'dr-l-none' }],
+      onOpen: () => { (body.querySelector('.dr-lopt[aria-pressed="true"]') || body.querySelector('.dr-lopt')).focus({ preventScroll: true }); },
     });
+    body.addEventListener('click', (ev) => { const b = ev.target instanceof Element ? ev.target.closest('.dr-lopt') : null; if (b) p.close(b.dataset.lab); });
+    const v = await p;
     return typeof v === 'string' && D.LAB[v] ? v : null;
   } catch (err) { console.error('[draft] fav', err); return null; }
 }
@@ -56793,6 +58057,7 @@ function startWith(app, fid, fav = null) {
     // (inside a 드래프트 대회 the 선호 연구실 is the run's)
     const run = G.draftCup(save);
     if (run && !run.done && run.fav) fav = run.fav;
+    teamWas = lineup(save);
     if (save.lastResult) L.clearResult(save);
     L.startDraft(save, fid, undefined, { fav });
     if (fav && save.settings) save.settings.favLab = fav;
@@ -56868,7 +58133,7 @@ function openFormationPicker(app) {
   });
 }
 
-return { DRAFT_TIPS, DRAFT_TIP_MS, draftView, openFormationPicker };
+return { DRAFT_TIPS, DRAFT_TIP_MS, firstEver, draftView, openFormationPicker };
 });
 
 // ---- ./walkout.js ----
@@ -59844,6 +61109,7 @@ const logic = __req("./logic.js");
 const art = __req("./art.js");
 const ui = __req("./components.js");
 const league = __req("./league.js");
+const { gain, gainHTML, lineup } = __req("./team-gain.js");
 const { LEAGUES: LEAGUE_LIST } = __req("./league-data.js");
 const { PACK_PACE, packPick, playWalkout, warmWalkout } = __req("./walkout.js");
 const { FUN_LINE, esc, fmt, coin, ico, pct, clamp, num, untilMidnight, isFast, sfx, pressHeld, whenAttached, copiesOf, copiesTag, headHTML, secHead, mount, rerender, bind, pickCount, markPaid, modals } = __req("./meta.js");
@@ -60039,6 +61305,7 @@ function shopRender(root, params, app) {
 
 async function buyItem(app, itemId, redraw) {
   const it = (logic.SHOP_ITEMS || []).find((x) => x.id === itemId);
+  const was = lineup(app.save);
   const res = logic.buy(app.save, itemId);
   if (!res || !res.ok) {
     sfx(app, 'error');
@@ -60050,7 +61317,7 @@ async function buyItem(app, itemId, redraw) {
   app.commit();
   redraw();
   if (Array.isArray(res.pack) && res.pack.length) {
-    const again = await packReveal(app, res, itemId);
+    const again = await packReveal(app, { ...res, gain: gain(was, lineup(app.save)) }, itemId);
     if (again === 'again') buyItem(app, itemId, redraw);
   } else {
     app.toast(`${it ? it.name : '아이템'} 구매 완료`, { kind: 'good', icon: it?.icon });
@@ -60075,6 +61342,7 @@ async function buyFeat(app, cardId, redraw) {
     ok: '영입하기',
   });
   if (!ok) return;
+  const was = lineup(app.save);
   const res = logic.buyFeatured(app.save, cardId, app.now());
   if (!res || !res.ok) {
     sfx(app, 'error');
@@ -60095,6 +61363,7 @@ async function buyFeat(app, cardId, redraw) {
     summary: isNew
       ? `${c.name} 카드 영입!`
       : `${c.name} 카드 영입 · 도감에 한 장 추가 (${fmt(copies)}장).`,
+    better: gain(was, lineup(app.save)),
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
 }
@@ -60108,9 +61377,10 @@ const FLOURISH = { star: '스타!', leg: '레전드!' };
  * label is static and nothing bursts). A 레전드 holds the sequence a moment longer.
  * items: [{ id, isNew, copies, note }]: a card new to the 도감 gets the NEW sticker, a card already
  * there the "×N" sticker (its copies after this pack) once it is face up. open = the id of a card that had its entrance just now
- * (walkout.js): it lies face up from the start, and nothing is celebrated a second time.
+ * (walkout.js): it lies face up from the start, and nothing is celebrated a second time. better = what the cards did to the team
+ * (team-gain.js gain): said instead of the summary, once all lie open.
  */
-function revealDialog(app, { title, en, items, summary, actions, open = null }) {
+function revealDialog(app, { title, en, items, summary, actions, open = null, better = null }) {
   const db = app.db;
   const fast = isFast(app);
   const cards = items.map((it) => db.byId[it.id]).filter(Boolean);
@@ -60134,7 +61404,7 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
         <p class="mt-reveal-note ${it.isNew ? 'is-new' : 'is-dup'}">${esc(it.note)}</p>
       </div>`;
   }).join('')}</div>
-    <p class="mt-reveal-sum" role="status">${esc(summary)}</p>`;
+    ${better ? `<div class="mt-reveal-sum">${gainHTML(better)}</div>` : `<p class="mt-reveal-sum" role="status">${esc(summary)}</p>`}`;
 
   const slots = [...node.querySelectorAll('.mt-reveal-slot')];
   const flipOf = (slot) => slot.querySelector('.flip') || slot.firstElementChild;
@@ -60216,6 +61486,7 @@ function packReveal(app, res, itemId) {
       return { id: p.id, isNew: !!p.isNew, copies, note: p.stars ? `★${p.stars} 강화 카드 · ${base}` : base };
     }),
     summary,
+    better: res.gain,
     actions,
     open: came,
   });
@@ -60224,7 +61495,7 @@ function packReveal(app, res, itemId) {
 }
 
 /**
- * What a 승리 팩 of the lobby's 보관함 held (res = league.openWinPack): the cards are in the 도감 already.
+ * What a 승리 팩 of the lobby's 보관함 held (res = league.openWinPack, and gain: what it did to the team, team-gain.js): the cards are in the 도감 already.
  */
 function winPackModal(app, res) {
   const cards = res.pack.map((p) => {
@@ -60238,7 +61509,7 @@ function winPackModal(app, res) {
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
-    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
+    body: `<ul class="lob-pk">${cards}</ul>${res.gain ? gainHTML(res.gain) : `<p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`}`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();
@@ -60815,546 +62086,6 @@ Object.assign(modals, {
 });
 
 return { missionsView };
-});
-
-// ---- ./goal-rules.js ----
-__def("./goal-rules.js", function () {
-'use strict';
-// goal-rules.js - what the screens read about the goals: 이번 주 도전, the 감독 수첩 (the goals of months) with its stamps and
-// the badge others see, and the matches by hand (results, the fitting level, the next 연습 과제). No DOM, never throws on a damaged save.
-// Only noteHand counts something; everything else reads (weekStatus also makes the set of a new week, as missionsToday does).
-// The words are for the player: short, ready to show as they are.
-
-const L = __req("./logic.js");
-const G = __req("./league.js");
-const { TIERS, FORMATIONS, LAB } = __req("./data.js");
-const { SEASON, trophyText } = __req("./league-data.js");
-const { LEVELS } = __req("./live-tactics.js");
-const { handReport, handSums } = __req("./match-facts.js");
-const { COUNT_ROWS, GOAL_CUPS, HAND_TASKS, WEEK_KINDS, goalValue, lastByHand, stampsOf, stepOf, weekGoal } = __req("./goal-data.js");
-
-const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-const fmt = (n) => Math.trunc(Number(n) || 0).toLocaleString('ko-KR');
-const whole = (n) => Math.max(0, Math.trunc(Number(n)) || 0);
-const pctOf = (n, of) => (of > 0 ? Math.max(0, Math.min(100, Math.floor((100 * n) / of))) : 100);
-
-// ---------------------------------------------------------------------------
-// Where a goal is worked at
-// ---------------------------------------------------------------------------
-
-/**
- * The way to a place of the game: { label (the button's words), view, params } or { label, modal, args }; follow(app, action) goes there.
- * `more` = { formation (draft: the one to mark in the picker), at (the team to choose; finishedTeams' `at`), id (the ground, the cup), card }.
- * A place that is not open to this save leads to the draft instead (practice without a team).
- */
-function placeOf(save, place, more = {}) {
-  const at = Number.isFinite(more.at) ? { at: more.at } : {};
-  if (place === 'draft') {
-    if (save && (save.current || save.lastResult)) return { label: save.current ? '드래프트 이어서' : '드래프트 결과', view: 'draft', params: {} };
-    return { label: '드래프트', modal: 'formation', args: more.formation ? [{ formation: more.formation }] : [] };
-  }
-  if (place === 'stadium') return { label: '경기장', view: 'stadium', params: { tab: 'stadium', ...at, ...(more.id ? { id: more.id } : {}) } };
-  if (place === 'special') return { label: '스페셜 경기장', view: 'stadium', params: { tab: 'special', ...at } };
-  if (place === 'cup') return { label: '토너먼트', view: 'stadium', params: { tab: 'cup', ...at, ...(more.id ? { id: more.id } : {}) } };
-  if (place === 'online') return { label: '온라인', view: 'stadium', params: { tab: 'online' } };
-  if (place === 'practice') {
-    const t = G.practiceTeam(save, Number.isFinite(more.at) ? more.at : G.BESTXI_AT);
-    return t.ok ? { label: '연습 경기', view: 'live', params: { practice: true, at: t.team.at } } : placeOf(save, 'draft');
-  }
-  if (place === 'card') return { label: '선수 강화', modal: 'card', args: [more.card] };
-  if (place === 'album') return { label: '도감', view: 'album', params: {} };
-  if (place === 'shop') return { label: '상점', view: 'shop', params: {} };
-  if (place === 'bestxi') return { label: '베스트 VII', view: 'bestxi', params: {} };
-  if (place === 'daily') return { label: '출석 보상', modal: 'daily', args: [] };
-  if (place === 'goals') return { label: '미션', view: 'missions', params: {} };
-  return { label: '로비', view: 'lobby', params: {} };
-}
-/** Goes where an action leads (a button's click). */
-function follow(app, action) {
-  if (!app || !action) return null;
-  return action.modal ? app.openModal(action.modal, ...(action.args || [])) : app.go(action.view, action.params || {});
-}
-
-// ---------------------------------------------------------------------------
-// 이번 주 도전
-// ---------------------------------------------------------------------------
-
-/**
- * The set of the week: { name, goals: [{ id, kind, kindName, text, n, of, count ('2/3'), left, leftText ('1승 남음'), pct, done, action }] (always three), done, of, state:
- * 'open' | 'ready' (the ticket waits: L.claimWeek) | 'taken', reward, weeks (sets finished so far), say (one line for the head) }.
- * An open set has no end: what has been begun stays until it is done, a goal nobody has touched is another one from the next Monday on.
- */
-function weekStatus(save, now) {
-  const w = L.weekSet(isObj(save) ? save : L.newSave(), now);
-  const goals = w.ids.map((id) => {
-    const g = weekGoal(w, id), left = g.n - g.had;
-    return {
-      id, kind: g.kind, kindName: WEEK_KINDS.find((k) => k.id === g.kind).name, text: g.text, n: g.had, of: g.n, count: `${g.had}/${g.n}`, left, leftText: left ? `${left}${g.unit} 남음` : '달성', pct: pctOf(g.had, g.n), done: !left,
-      action: placeOf(save, g.go, { formation: g.formation }),
-    };
-  });
-  const done = goals.filter((g) => g.done).length, state = w.end === null ? 'open' : w.got ? 'taken' : 'ready';
-  return {
-    name: '이번 주 도전', goals, done, of: goals.length, state, reward: 'MOM 티켓 1장', weeks: w.n,
-    say: state === 'taken' ? '새 도전 · 다음 주 월요일' : state === 'ready' ? 'MOM 티켓 1장 받기' : `${done}/${goals.length} 달성 · 기한 없음`,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 감독 수첩: the goals of months
-// ---------------------------------------------------------------------------
-
-const GROUPS = Object.freeze([
-  { id: 'lab', name: '연구실' }, { id: 'fm', name: '포메이션' }, { id: 'ground', name: '경기장' }, { id: 'cup', name: '토너먼트' }, { id: 'hand', name: '직접 조작' }, { id: 'career', name: '기록' },
-]);
-const PLACE_OF_GROUP = { lab: 'bestxi', fm: 'draft', ground: 'stadium', cup: 'cup', hand: 'practice', week: 'goals' };
-/** A step as a card grade (루키 ... 레전드), for the colour and the pattern of its mark; '' before the first one. */
-const tierAt = (step, of) => (step > 0 ? TIERS[Math.min(TIERS.length - 1, Math.ceil((step * TIERS.length) / of) - 1)].id : '');
-
-/** One row: see monthGoals. */
-function rowOf(r, n, { text = (v) => `${fmt(v)}${r.unit}`, action } = {}) {
-  const step = stepOf(r, n), of = r.steps.length, done = step >= of, to = done ? r.steps[of - 1] : r.steps[step], from = step ? r.steps[step - 1] : 0;
-  const title = L.TITLE_DEFS.find((t) => t.goal === r.id && t.n > n);
-  return {
-    id: r.id, group: r.group === 'week' ? 'career' : r.group, name: r.name, how: r.how, n, unit: r.unit, step, of, steps: r.steps.slice(), from, to, left: Math.max(0, to - n), done,
-    pct: done ? 100 : pctOf(n, to),
-    count: done ? text(n) : `${text(n).replace(r.unit, '')}/${text(to)}`, stepText: step ? `${step}단계` : '시작 전', leftText: done ? '모두 달성' : `${text(to - n)} 남음`,
-    title: title ? title.name : '', tier: tierAt(step, of), action,
-  };
-}
-
-// The rows the save knows without counting: what a player did before 2026-12-23 stands there at once. (별 도감 and the rating of the 베스트 VII
-// have their steps among the 업적, with a reward each: not here a second time.)
-const CUPS_ROW = { id: 'cups', group: 'cup', name: '토너먼트 우승', how: '우승 횟수', unit: '번', steps: [1, 5, 20, 50, 100] };
-const WINS_ROW = { id: 'wins', group: 'career', name: '통산 승리', how: '경기장 · 토너먼트', unit: '승', steps: [10, 100, 500, 1500, 3000] };
-const statOf = (save, k) => { const g = isObj(save) && isObj(save.league) ? save.league.stat : null; return whole(isObj(g) ? g[k] : 0); };
-/** How far a row with five steps is, counted or known. */
-const standOf = (save, id) => (id === 'cups' ? statOf(save, 'cw') : id === 'wins' ? statOf(save, 'w') : goalValue(isObj(save) ? save.goals : null, id));
-
-function knownRows(save, now) {
-  const out = [rowOf(WINS_ROW, standOf(save, 'wins'), { action: placeOf(save, 'stadium') }), rowOf(CUPS_ROW, standOf(save, 'cups'), { action: placeOf(save, 'cup') })];
-  const s = G.seasonInfo(save, now);
-  if (s) {
-    const min = SEASON.ranks.map((r) => r.min), r = { id: 'season', group: 'career', name: '레전드 시즌', how: `${s.end}까지`, unit: '', steps: min.map((m) => Math.max(1, m)) };
-    out.push({ ...rowOf(r, Math.max(1, s.top), { text: trophyText, action: placeOf(save, 'stadium') }), left: s.toNext, leftText: s.next ? `${s.next.name}까지 ${trophyText(s.toNext)}` : '가장 높은 등급', stepText: s.rank.name, pct: Math.floor(100 * s.progress) });
-  }
-  return out;
-}
-
-/**
- * The goals of months: { name: '감독 수첩', groups: [{ id, name, rows, title (the 칭호 for all of its rows, '' when it is had or there is none),
- * titleHow }], near: the three rows nearest to their next step (one a group), badge (badgeOf) }.
- * row = { id, group, name, how, n, unit, step (0 .. of), of, steps, from, to (the next step), left, pct (0..100, the meter), done, count ('37/50승'),
- * stepText ('1단계', a season's rank), leftText ('13승 남음'), title (the 칭호 a later step leaves), tier (a card grade's id for the colour of the step, ''), action }.
- * Steps are never lost. A row that cannot be worked at yet (레전드 시즌) is not there.
- */
-function monthGoals(save, now) {
-  const s = isObj(save) ? save : L.newSave();
-  const rows = [
-    ...knownRows(s, now),
-    ...COUNT_ROWS.map((r) => rowOf(r, goalValue(s.goals, r.id), { action: placeOf(s, PLACE_OF_GROUP[r.group], { formation: r.group === 'fm' ? r.id.slice(3) : undefined }) })),
-  ];
-  const groups = GROUPS.map((g) => {
-    const t = L.TITLE_DEFS.find((x) => x.goal === g.id && !COUNT_ROWS.some((r) => r.id === g.id)), open = t && goalValue(s.goals, t.goal) < t.n;
-    return { ...g, rows: rows.filter((r) => r.group === g.id), title: open ? t.name : '', titleHow: open ? `모두 ${fmt(t.n)}승` : '' };
-  });
-  return { name: '감독 수첩', groups, near: nearRows(groups), badge: badgeOf(s) };
-}
-// Where nothing has begun yet, the plain ones come first.
-const PLAIN = ['career', 'fm', 'hand', 'ground', 'lab', 'cup'];
-function nearRows(groups) {
-  const best = groups.map((g) => g.rows.filter((r) => !r.done).reduce((a, b) => (a && a.pct >= b.pct ? a : b), null)).filter(Boolean);
-  return best.sort((a, b) => b.pct - a.pct || PLAIN.indexOf(a.group) - PLAIN.indexOf(b.group)).slice(0, 3);
-}
-
-/** The stamps of a ground ('s1' .. 'x4': one a formation) or a cup ('t1' .. 't6': one a lab): { n, of, marks: [{ id, name, have }], next (the name of the first one that is missing, '') }. */
-function stampRow(save, id) {
-  const cup = GOAL_CUPS.some((c) => c.id === id);
-  const marks = stampsOf(isObj(save) ? save.goals : null, id).map((s) => ({ ...s, name: cup ? LAB[s.id].mark : FORMATIONS[s.id].name }));
-  const miss = marks.find((m) => !m.have);
-  return { n: marks.filter((m) => m.have).length, of: marks.length, marks, next: miss ? miss.name : '' };
-}
-
-// ---------------------------------------------------------------------------
-// The badge: the row with five steps somebody has come furthest in. Others see it through the profile (badgeCode -> readBadge).
-// ---------------------------------------------------------------------------
-const BADGE_RE = /^([a-zA-Z0-9-]{1,12})\.([1-5])$/;
-const BADGE_ROWS = [...COUNT_ROWS, CUPS_ROW, WINS_ROW];
-/** On the same step the rarer one goes first. */
-const BADGE_ORDER = ['cup', 'ground', 'task', 'hard', 'lab', 'fm', 'week', 'cups', 'wins'];
-const badgeAt = (r, step) => ({ id: r.id, group: r.group, name: r.name, step, of: r.steps.length, tier: tierAt(step, r.steps.length), text: `${r.name} ${step}단계`, how: `${fmt(r.steps[step - 1])}${r.unit}` });
-
-/** { id, group, name, step, of, tier, text ('강현 연구실 3단계'), how ('200승') } or null before the first step. */
-function badgeOf(save) {
-  let best = null;
-  for (const r of BADGE_ROWS) {
-    const n = standOf(save, r.id), step = stepOf(r, n), order = BADGE_ORDER.indexOf(r.group === 'lab' || r.group === 'fm' ? r.group : r.id);
-    if (step && (!best || step > best.step || (step === best.step && (order < best.order || (order === best.order && n > best.n))))) best = { r, n, step, order };
-  }
-  return best ? badgeAt(best.r, best.step) : null;
-}
-/** The badge as a short text for the profile in the shared store ('lab-KH.3', '' without one) ... */
-function badgeCode(save) {
-  const b = badgeOf(save);
-  return b ? `${b.id}.${b.step}` : '';
-}
-/** ... and read back from anybody's profile: badgeOf's shape, or null for anything that is no badge. */
-function readBadge(code) {
-  const m = typeof code === 'string' ? BADGE_RE.exec(code) : null, r = m ? BADGE_ROWS.find((x) => x.id === m[1]) : null;
-  return r && Number(m[2]) <= r.steps.length ? badgeAt(r, Number(m[2])) : null;
-}
-
-// ---------------------------------------------------------------------------
-// Matches by hand
-// ---------------------------------------------------------------------------
-const rankOf = (level) => LEVELS.findIndex((l) => l.id === level);
-const levelName = (level) => (LEVELS[rankOf(level)] || LEVELS[1]).name;
-
-/** The matches already booked in this session (by their stats): a screen that is drawn again books nothing twice. */
-const BOOKED = new WeakSet();
-
-/**
- * Books a match by hand at its end (live.js onEnd; before app.commit()). end = { level: the 연습 level it was played on ('' against a person), reason, me, score, stats }
- * as onEnd gives them (`teams` too, for a scorer's name). Only a match that was played to its end counts ('full'): one that was left is neither a win nor
- * a loss. The same `end` counts once. { counted, news: [{ kind, id, text }] (what it reached, the best first), facts, tip (match-facts.js handReport: what went
- * well or was missing, one thing to try after a draw or a defeat), advice: practiceAdvice after it, task: the next 연습 과제 | null }.
- */
-function noteHand(save, end, now) {
-  const e = isObj(end) ? end : {}, rank = rankOf(e.level), counted = isObj(save) && e.reason === 'full' && Array.isArray(e.score) && !BOOKED.has(e.stats || e);
-  if (counted) BOOKED.add(isObj(e.stats) ? e.stats : e);
-  const news = counted ? L.noteHandMatch(save, { ...handSums(e, e.me === 1 ? 1 : 0), rank, level: rank >= 0 ? e.level : '' }, now) : [];
-  return { counted, news, ...handReport(e), advice: practiceAdvice(save), task: practiceTask(save) };
-}
-
-/**
- * The level that fits, with its reason (at most fourteen letters): { level, name, why, change: 'up' | 'down' | '' (against the level that is set), now }.
- * Three wins in a row (or two with three goals more) lead a level up, three defeats in a row (or two by three goals) one down; only
- * matches since the level was last changed count, so a changed level gets its own chance. A first match is best played on 쉬움.
- */
-function practiceAdvice(save) {
-  const now = L.settingLevel(save), all = lastByHand(isObj(save) ? save.goals : null), i = rankOf(now);
-  const out = (level, why) => ({ level, name: levelName(level), why, change: rankOf(level) > i ? 'up' : rankOf(level) < i ? 'down' : '', now });
-  if (!all.length) return out(LEVELS[0].id, '첫 직접 조작 경기');
-  const end = all.findIndex((m) => m.level !== now), run = end < 0 ? all : all.slice(0, end);
-  const row = (test) => { const k = run.findIndex((m) => !test(m.by)); return k < 0 ? run.length : k; };
-  const won = row((by) => by > 0), lost = row((by) => by < 0);
-  if (i < LEVELS.length - 1 && (won >= 3 || row((by) => by >= 3) >= 2)) return out(LEVELS[i + 1].id, `${levelName(now)} ${won}연승`);
-  if (i > 0 && (lost >= 3 || row((by) => by <= -3) >= 2)) return out(LEVELS[i - 1].id, `${levelName(now)} ${lost}연패`);
-  return out(now, won >= 2 ? `${levelName(now)} ${won}연승` : run.length >= 2 && lost < 2 ? '비슷한 승부' : '');
-}
-
-/** What was played on each level: [{ id, name, wins, last: ['승' | '무' | '패'] (newest first, at most five), text ('최근 3승 1패', '') }]. */
-function practiceRecord(save) {
-  const goals = isObj(save) ? save.goals : null, all = lastByHand(goals);
-  return LEVELS.map((l) => {
-    const last = all.filter((m) => m.level === l.id).map((m) => (m.by > 0 ? '승' : m.by < 0 ? '패' : '무'));
-    const say = ['승', '무', '패'].map((w) => [w, last.filter((x) => x === w).length]).filter(([, n]) => n).map(([w, n]) => `${n}${w}`).join(' ');
-    return { id: l.id, name: l.name, wins: whole(isObj(goals) && isObj(goals.hand) && isObj(goals.hand.w) ? goals.hand.w[l.id] : 0), last, text: say ? `최근 ${say}` : '' };
-  });
-}
-
-/** The next 연습 과제: { id, text, no (1 .. of), of, done (how many are) } or null when all twelve are done. */
-function practiceTask(save) {
-  const list = practiceTasks(save), next = list.find((t) => !t.done);
-  return next ? { id: next.id, text: next.text, no: next.no, of: list.length, done: list.filter((t) => t.done).length } : null;
-}
-/** All twelve, from easy to hard: [{ id, text, no, done }]. */
-function practiceTasks(save) {
-  const done = whole(isObj(save) && isObj(save.goals) && isObj(save.goals.hand) ? save.goals.hand.done : 0);
-  return HAND_TASKS.map((t, i) => ({ id: t.id, text: t.text, no: i + 1, done: ((done >> i) & 1) === 1 }));
-}
-
-return { placeOf, follow, weekStatus, monthGoals, stampRow, badgeOf, badgeCode, readBadge, noteHand, practiceAdvice, practiceRecord, practiceTask, practiceTasks };
-});
-
-// ---- ./match-facts.js ----
-__def("./match-facts.js", function () {
-'use strict';
-// match-facts.js - why a simulated match ended as it did: up to three facts, each true of the two teams that played and read off the
-// engine that played them (sim.js strength, matchOdds). And what went well in a match by hand, from its statistics.
-// No DOM; a result is only read, never changed.
-
-const { POS_NAME, FORMATIONS, FORMATION_IDS } = __req("./data.js");
-const { matchOdds, strength } = __req("./sim.js");
-const { teamStats } = __req("./logic.js");
-const { formationShares, lineShares } = __req("./team-style.js");
-
-const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-const LINES = ['FW', 'MF', 'DF', 'GK'];
-const COUNT = ['', '한 명', '둘', '셋'];
-const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-const line = (players, pos) => players.filter((p) => p.pos === pos).map((p) => p.ovr);
-
-/** 'W' | 'D' | 'L' of a result as league.js gives it, '' for none. */
-function outcomeOf(res) {
-  const w = isObj(res) && res.ok === true && res.shootout !== true && isObj(res.match) ? res.match.winner : undefined;
-  return w === undefined ? '' : w === 'DT' ? 'W' : w === 'OP' ? 'L' : 'D';
-}
-
-/** What a team brings to every one of its matches: true each time, so it stands behind what happened in this one. */
-const STEADY = ['formation', 'chem'];
-const heavier = (x, y) => STEADY.includes(x.id) - STEADY.includes(y.id) || y.weight - x.weight;
-/** At most three facts, the heaviest first: after a win the good ones, after a defeat what was missing and then something good. */
-function inOrder(facts, out) {
-  const by = (good) => facts.filter((x) => x.good === good).sort(heavier);
-  const list = out === 'L' ? [...by(false).slice(0, 2), ...by(true).slice(0, 1)] : out === 'W' ? [...by(true), ...by(false).filter((x) => x.weight >= 4).slice(0, 1)] : [...facts].sort(heavier);
-  return list.slice(0, 3).map(({ weight, ...x }) => x); // eslint-disable-line no-unused-vars -- the weight only orders them
-}
-
-/**
- * What decided a simulated match (경기장, 스페셜, 토너먼트, 온라인): [{ id, good, name, value, text }], at most three, the most important
- * first; after a win what was good comes first, after a defeat what was missing, with something good at the end when there is any.
- * id: 'power' (the two 경기력) · 'line' (a line against theirs) · 'formation' · 'chem' · 'luck' (it went against the chances) · 'scorer' · 'nil' · 'pk'.
- * [] for a match by hand (res.live: the two teams did not decide it) and for anything that is no result.
- */
-function matchFacts(res) {
-  try {
-    const out = outcomeOf(res);
-    if (!out || res.live === true || !isObj(res.team) || !isObj(res.opp)) return [];
-    const mine = res.team.players, theirs = res.opp.players, m = res.match;
-    if (!Array.isArray(mine) || !Array.isArray(theirs) || !mine.length || !theirs.length) return [];
-    const facts = [], add = (id, good, weight, name, value) => facts.push({ id, good, weight, name, value, text: `${name}${['luck', 'formation', 'chem'].includes(id) ? ' · ' : ' '}${value}` });
-    const a = strength({ players: mine }), b = strength({ players: theirs });
-
-    // the chances of these two teams. In a knockout a level match is an even shootout
-    const o = matchOdds(a, b), ko = Array.isArray(m.pk) || typeof res.round === 'number', win = Math.round(100 * (ko ? o.win + o.draw / 2 : o.win)), loss = Math.round(100 * o.loss);
-    // (these two: the number before kick-off is a mean over all the opponents that may come)
-    const luck = (good, weight, name) => add('luck', good, weight, name, `이 상대 승률 ${Math.max(1, Math.min(99, win))}%`);
-    if (out === 'W' && win < 40) luck(true, 100 - win, '이변');
-    if (out === 'L' && win >= 50) luck(false, win, '아쉬운 패배');
-    if (out === 'D' && win >= 50) luck(false, win, '아쉬운 무승부');
-    if (out === 'D' && loss >= 50) luck(true, loss, '값진 무승부');
-    if (Array.isArray(m.pk)) add('pk', out === 'W', 9, '승부차기', `${m.pk[0]} 대 ${m.pk[1]}`);
-
-    const ahead = Math.round(res.team.power) - Math.round(res.opp.power);
-    if (Math.abs(ahead) >= 2) add('power', ahead > 0, 2 * Math.abs(ahead), '경기력', `${Math.round(res.team.power)} 대 ${Math.round(res.opp.power)}`);
-
-    // What a line is worth: its share of the attack and of the defence, against theirs. Over all the lines these add up to the whole difference
-    const mid = (mean(mine.map((p) => p.ovr)) + mean(theirs.map((p) => p.ovr))) / 2, sa = lineShares(mine), sb = lineShares(theirs), lines = [];
-    for (const pos of LINES) {
-      const x = line(mine, pos), y = line(theirs, pos);
-      if (!x.length || !y.length) continue;
-      const w = ((sa[pos].atk + sa[pos].def) * (mean(x) - mid) - (sb[pos].atk + sb[pos].def) * (mean(y) - mid)) / 100, u = Math.round(mean(x)), v = Math.round(mean(y));
-      // only a difference that can be seen in the two numbers, and that points the same way
-      if (Math.abs(u - v) >= 3 && (u > v) === (w > 0)) lines.push({ pos, good: u > v, w: Math.abs(w), text: `${u} 대 ${v}` });
-    }
-    for (const good of [true, false]) { const top = lines.filter((l) => l.good === good).sort((x, y) => y.w - x.w)[0]; if (top) add('line', good, top.w, POS_NAME[top.pos], top.text); }
-
-    // The formation: it gives one line more to carry than the others do. Good when that line is the team's strong one
-    const f = String(res.team.formation), own = formationShares(f), ids = Array.isArray(res.team.ids) ? res.team.ids : [];
-    if (own && mine.length === 7) {
-      const all = FORMATION_IDS.map(formationShares), avg = mean(mine.map((p) => p.ovr));
-      const more = LINES.map((pos) => ({ pos, by: own[pos].atk + own[pos].def - mean(all.map((s) => s[pos].atk + s[pos].def)), over: mean(line(mine, pos)) - avg }));
-      const w = more.reduce((n, x) => n + (x.by * x.over) / 100, 0), top = more.filter((x) => x.by > 0 && Math.abs(x.over) >= 2 && (x.over > 0) === (w > 0)).sort((x, y) => Math.abs(y.by * y.over) - Math.abs(x.by * x.over))[0];
-      if (top && Math.abs(w) >= 0.7) add('formation', w > 0, 2.5 * Math.abs(w), FORMATIONS[f].name, w > 0 ? `강한 ${POS_NAME[top.pos]} ${COUNT[FORMATIONS[f].slots.filter((s) => s.pos === top.pos).length]}` : `${POS_NAME[top.pos]} 몫이 큼`);
-    }
-
-    const ts = ids.length === 7 && own ? teamStats(f, ids) : null, bonus = ts ? ts.chemBonus * (res.twist === 'chem2' ? 2 : 1) : 0;
-    if (bonus > 0) add('chem', true, 2 * bonus, `케미 ${ts.chem}`, `능력치 +${bonus}`);
-    else if (ts) add('chem', false, 1.5, `케미 ${ts.chem}`, '보너스 없음');
-
-    const goals = {};
-    for (const s of Array.isArray(m.scorers) ? m.scorers : []) if (isObj(s) && s.team === 'DT' && s.name) goals[s.name] = (goals[s.name] | 0) + 1;
-    const best = Object.keys(goals).sort((x, y) => goals[y] - goals[x])[0];
-    if (best && goals[best] >= 2) add('scorer', true, 3.5 * goals[best] - 3, best, `${goals[best]}골`);
-    const keeper = mine.find((p) => p.pos === 'GK');
-    if (m.ga === 0 && keeper && keeper.name) add('nil', true, 7, keeper.name, '무실점');
-
-    // two teams that were level in everything
-    if (!facts.some((x) => out === 'D' || x.good === (out === 'W'))) luck(out !== 'L', 1, '팽팽한 승부');
-
-    return inOrder(facts, out);
-  } catch { return []; }
-}
-
-// ---------------------------------------------------------------------------
-// A match by hand: there the players decided it, so its statistics speak
-// ---------------------------------------------------------------------------
-const whole = (n) => Math.max(0, Math.trunc(Number(n)) || 0);
-/** The numbers of a finished match by hand for one side, from what live-net.js gives to onEnd (score, stats); `side` 0 | 1. */
-function handSums(end, side) {
-  const e = isObj(end) ? end : {}, score = Array.isArray(e.score) ? e.score : [0, 0], st = isObj(e.stats) ? e.stats : {};
-  const men = Array.isArray(st.men) ? st.men.slice(side * 7, side * 7 + 7).map((m) => (isObj(m) ? m : {})) : [];
-  const sum = (k) => men.reduce((n, m) => n + whole(m[k]), 0), goals = men.map((m) => whole(m.goals)), top = Math.max(0, ...goals);
-  const gf = whole(score[side]), ga = whole(score[1 - side]), own = Math.min(100, whole(st.own));
-  return { gf, ga, by: gf - ga, win: gf > ga, top, best: top ? goals.indexOf(top) : -1, assists: sum('assists'), on: sum('on'), passes: sum('passes'), done: sum('done'), steals: sum('steals'), saves: sum('saves'), own: men.length ? (side ? 100 - own : own) : 50 };
-}
-
-/** What to try next time, by what was missing: things the keys can do (SPEC: a shot within 30 m is always on target, the yellow circle is the reach of a tackle). */
-const TRY = Object.freeze({ on: '골대 30m 안에서 슛', pass: '가까운 동료에게 짧은 패스', steals: '노란 원 안에서 태클', own: '빈 동료에게 패스', finish: '키퍼 반대쪽으로 슛' });
-
-/**
- * A match by hand in up to three facts, in the shape and the order of matchFacts (my number first), and after a draw or a defeat one thing to
- * try: { facts, tip: { id, text } | null }. `end` as live-net.js gives it to onEnd. id: 'on' (shots on target) · 'pass' · 'steals' · 'own' (the ball) · 'finish' ·
- * 'saves' · 'nil' · 'scorer' · 'even'. Empty for a match that was not played to its end. Never throws.
- */
-function handReport(end) {
-  const none = { facts: [], tip: null };
-  try {
-    if (!isObj(end) || end.reason !== 'full' || !Array.isArray(end.score) || !isObj(end.stats) || !Array.isArray(end.stats.men)) return none;
-    const me = end.me === 1 ? 1 : 0, a = handSums(end, me), b = handSums(end, 1 - me), facts = [];
-    const add = (id, good, weight, name, value) => facts.push({ id, good, weight, name, value, text: `${name} ${value}` });
-    // only a difference that is no accident of one or two actions, weighed by how clear it is
-    const pair = (id, name, x, y, min, unit = '') => { if (Math.abs(x - y) >= min) add(id, x > y, (3 * Math.abs(x - y)) / min, name, `${x}${unit} 대 ${y}${unit}`); };
-    pair('on', '유효 슛', a.on, b.on, 2);
-    if (a.passes >= 8 && b.passes >= 8) pair('pass', '패스 성공', Math.round((100 * a.done) / a.passes), Math.round((100 * b.done) / b.passes), 8, '%');
-    pair('steals', '공 뺏기', a.steals, b.steals, Math.max(4, Math.round(0.2 * Math.max(a.steals, b.steals))));
-    pair('own', '점유', a.own, 100 - a.own, 14, '%');
-    if (a.on >= 4 && a.gf >= a.on * 0.6) add('finish', true, 5, '마무리', `유효 슛 ${a.on}개에 ${a.gf}골`);
-    if (a.on >= 5 && a.gf <= a.on * 0.2) add('finish', false, 6, '마무리', `유효 슛 ${a.on}개에 ${a.gf}골`);
-    if (a.ga === 0 && b.on >= 1) add('nil', true, 6, '무실점', `상대 유효 슛 ${b.on}개`);
-    else if (a.saves >= 3) add('saves', true, 1.5 * a.saves, '선방', `${a.saves}번`);
-    const men = Array.isArray(end.teams) && isObj(end.teams[me]) ? end.teams[me].players : null, best = Array.isArray(men) && a.top >= 2 ? men[a.best] : null;
-    if (isObj(best) && best.name) add('scorer', true, 3 * a.top - 1, best.name, `${a.top}골`);
-    const out = a.by > 0 ? 'W' : a.by < 0 ? 'L' : 'D';
-    if (Math.abs(a.by) <= 1 && !facts.some((x) => out === 'D' || x.good === (out === 'W'))) add('even', out !== 'L', 1, '팽팽한 승부', `${a.gf} 대 ${a.ga}`);
-    const missing = facts.filter((x) => !x.good && TRY[x.id]).sort((x, y) => y.weight - x.weight)[0];
-    return { facts: inOrder(facts, out), tip: out !== 'W' && missing ? { id: missing.id, text: TRY[missing.id] } : null };
-  } catch { return none; }
-}
-
-return { outcomeOf, matchFacts, handSums, handReport };
-});
-
-// ---- ./team-style.js ----
-__def("./team-style.js", function () {
-'use strict';
-// team-style.js - what kind of team somebody has built: a name of its own with the reason, and what a formation gives and
-// costs. No DOM, no save written; the words are ready to show. Every name says something that is true of the team: a line, a lab, a style
-// it has more of than such teams usually have (tests/team-style.test.js).
-
-const { FORMATIONS, FORMATION_IDS, LAB, POS_NAME, buildDB } = __req("./data.js");
-const { enhGain, slotStars, teamStats } = __req("./logic.js");
-const { strength } = __req("./sim.js");
-const { STYLE_GROUPS, stylesOfCard } = __req("./playstyle.js");
-
-const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-const LINES = ['FW', 'MF', 'DF', 'GK'];
-const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
-
-// ---------------------------------------------------------------------------
-// Formations. In a simulated match a formation says whose strength counts: the more men a line has, the more of the attack or of the
-// defence it carries (sim.js strength). In a match by hand it says how many men stand there. So the words are about men in a line,
-// never about more or fewer goals: with the same players no formation scores more by itself.
-// ---------------------------------------------------------------------------
-const WORDS = Object.freeze({
-  321: { gives: '수비수 셋이 뒤를 지킴', costs: '앞에는 공격수 한 명', when: '강한 수비수 셋이 있을 때' },
-  312: { gives: '공격수 둘이 골을 노림', costs: '가운데는 한 명', when: '강한 공격수 둘이 있을 때' },
-  231: { gives: '미드필더 셋이 이어 줌', costs: '뒤에는 수비수 두 명', when: '강한 미드필더 셋이 있을 때' },
-  222: { gives: '줄마다 둘씩 고르게', costs: '골키퍼 몫이 커짐', when: '강한 골키퍼가 있을 때' },
-});
-/** How much of the attack and of the defence each line of these men ({ pos }) carries in a simulated match, in percent, read off the engine itself: { [line]: { atk, def } }. */
-function lineShares(men) {
-  return Object.fromEntries(LINES.map((pos) => [pos, strength({ players: men.map((p) => ({ pos: p.pos, ovr: p.pos === pos ? 100 : 0 })) })]));
-}
-let sharesMemo = null;
-/** lineShares of a formation, or null. */
-function formationShares(formation) {
-  if (!sharesMemo) sharesMemo = Object.fromEntries(FORMATION_IDS.map((f) => [f, lineShares(FORMATIONS[f].slots)]));
-  return Object.prototype.hasOwnProperty.call(sharesMemo, formation) ? sharesMemo[formation] : null;
-}
-
-/**
- * A formation in words, or null for an unknown one: { id, name ('3-2-1'), gives, costs (two to four words each, true for a simulated match and for
- * one by hand), when (the team it suits), men: { FW, MF, DF, GK }, attack, defence: [{ pos, name ('공격수'), pct }] (who carries them
- * in a simulated match, most first; the percent add up to about 100) }.
- */
-function formationInfo(formation) {
-  const s = formationShares(formation);
-  if (!s) return null;
-  const f = FORMATIONS[formation], rows = (k) => LINES.map((pos) => ({ pos, name: POS_NAME[pos], pct: Math.round(s[pos][k]) })).filter((r) => r.pct > 0).sort((a, b) => b.pct - a.pct);
-  return { id: String(formation), name: f.name, ...WORDS[formation], men: Object.fromEntries(LINES.map((p) => [p, f.slots.filter((x) => x.pos === p).length])), attack: rows('atk'), defence: rows('def') };
-}
-
-// ---------------------------------------------------------------------------
-// The team in numbers
-// ---------------------------------------------------------------------------
-
-/**
- * A team's lines: { avg, chem, lines: { FW, MF, DF, GK } (the mean OVR of each, stars included), cards, ovrs } or null. team = { formation, ids, stars?,
- * at? } as finishedTeams, bestXITeam (with `save`: its stars are looked up) or a profile's xi gives it.
- */
-function teamLines(team, save = null) {
-  const f = isObj(team) && Object.prototype.hasOwnProperty.call(FORMATIONS, team.formation) ? FORMATIONS[team.formation] : null;
-  const byId = buildDB().byId, ids = f && Array.isArray(team.ids) && team.ids.length === 7 ? team.ids : [];
-  const cards = ids.map((id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : null));
-  if (cards.length !== 7 || cards.some((c) => !c)) return null;
-  // only the 베스트 VII plays with stars (a drafted team never does)
-  const xi = Array.isArray(team.stars) || team.bestxi === true || team.at === -1;
-  const stars = Array.isArray(team.stars) ? team.stars : xi && save ? slotStars(save, ids) : [];
-  const ovrs = cards.map((c, i) => c.ovr + Math.max(0, Math.min(5, Math.trunc(Number(stars[i])) || 0)) * enhGain(c.id));
-  return {
-    formation: String(team.formation), cards, ovrs, avg: mean(ovrs), chem: teamStats(team.formation, ids).chem, xi,
-    lines: Object.fromEntries(LINES.map((pos) => [pos, mean(ovrs.filter((_, i) => f.slots[i].pos === pos))])),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Its name: "<who> <how>", 강현 철벽 수비. `who` are the labs, `how` is what the team has most of compared with other teams.
-// ---------------------------------------------------------------------------
-
-// What is usual, [mean, spread], measured on 2026-12-23 over 8,000 drafted teams (every formation, five ways to draft) and 1,200 베스트 VII
-// (albums of every size, stars put on their own line-up). A line: how far its mean OVR is from the team's, by the number of its
-// men; a style group: how many of the seven have one of its styles. `flat`: a team is even when its lines differ by no more.
-const USUAL = Object.freeze({
-  draft: {
-    FW: { 1: [3, 2.9], 2: [2.6, 2.15] }, MF: { 1: [1.3, 4.4], 2: [0.9, 3], 3: [0.7, 2.1] }, DF: { 2: [-0.9, 2.5], 3: [-0.9, 1.85] }, GK: { 1: [-3.6, 4.7] },
-    chem: [34, 16], even: [9.6, 3.9], flat: 6, star: [0.4, 0.6], stars: 2, score: [0.9, 0.8], pass: [0.6, 0.7], ball: [1.1, 0.75], phys: [0.75, 0.8],
-  },
-  xi: {
-    FW: { 1: [7.1, 10.4], 2: [1.3, 6.4] }, MF: { 1: [3.5, 7.8], 2: [-0.4, 5.9], 3: [-1.5, 4.5] }, DF: { 2: [3.8, 6.6], 3: [1.3, 4.4] }, GK: { 1: [-9.8, 6] },
-    chem: [68, 19], even: [20.6, 8.5], flat: 10, star: [4.1, 1.6], stars: 6, score: [0.7, 0.8], pass: [3, 1.4], ball: [1.8, 0.8], phys: [3, 1.1],
-  },
-});
-const LINE_NAME = Object.freeze({ FW: { 1: '원톱 공격', 2: '투톱 공격' }, MF: { 1: '중원의 심장', 2: '중원 콤비', 3: '중원 장악' }, DF: { 2: '철벽 수비', 3: '철벽 스리백' }, GK: { 1: '든든한 골문' } });
-// a pair is no legion: the name for two of the seven, for more of them, and what they share
-const GROUP_NAME = Object.freeze({ score: ['골잡이 콤비', '골잡이 군단', '득점 스타일'], pass: ['패스 콤비', '패스 축구', '패스 스타일'], ball: ['드리블 콤비', '드리블 군단', '볼 컨트롤'], phys: ['철인 콤비', '철인 군단', '피지컬'] });
-const LAB_OF_TEAM = 4;
-
-/** Everything that could name this team: [{ id, how, why, score }]; only what is true of it. */
-function traitsOf(t) {
-  const out = [], usual = USUAL[t.xi ? 'xi' : 'draft'], z = (x, [m, sd]) => (x - m) / sd, add = (id, how, why, score) => out.push({ id, how, why, score });
-  const f = FORMATIONS[t.formation], vals = Object.values(t.lines);
-  for (const pos of LINES) {
-    const n = f.slots.filter((s) => s.pos === pos).length, ovr = Math.round(t.lines[pos]), over = t.lines[pos] - t.avg;
-    // a strong line is stronger than the team is; a keeper is measured against keepers, who are weaker by nature
-    if (over >= (pos === 'GK' ? 0 : 1)) add(pos, LINE_NAME[pos][n], `${POS_NAME[pos]}${n > 1 ? ' 평균' : ''} ${ovr}`, z(over, usual[pos][n]));
-  }
-  if (t.chem >= 50) add('chem', '찰떡 호흡', `케미 ${t.chem}`, z(t.chem, usual.chem));
-  const spread = Math.max(...vals) - Math.min(...vals);
-  if (Math.round(spread) <= usual.flat) add('even', '고른 전력', `라인 차이 ${Math.round(spread)}`, z(-spread, [-usual.even[0], usual.even[1]]));
-  const stars = t.cards.filter((c) => c.tier === 'star' || c.tier === 'leg').length;
-  if (stars >= usual.stars) add('star', stars > 2 ? '별들의 팀' : '스타 콤비', `스타 이상 ${stars}명`, z(stars, usual.star));
-  for (const g of STYLE_GROUPS) {
-    const n = t.cards.filter((c) => stylesOfCard(c).some((s) => s.group === g.id)).length;
-    if (GROUP_NAME[g.id] && n >= 2) add(g.id, GROUP_NAME[g.id][n > 2 ? 1 : 0], `${GROUP_NAME[g.id][2]} ${n}명`, z(n, usual[g.id]));
-  }
-  return out.sort((a, b) => b.score - a.score);
-}
-
-/** The labs of a team in a word: { who, why }. */
-function labsOf(t) {
-  const n = {};
-  for (const c of t.cards) n[c.lab] = (n[c.lab] | 0) + 1;
-  const row = Object.keys(LAB).filter((k) => n[k]).sort((a, b) => n[b] - n[a]), [a, b] = row, mark = (k) => LAB[k].mark;
-  if (n[a] >= LAB_OF_TEAM) return { who: mark(a), why: `${mark(a)} ${n[a]}명` };
-  if (n[a] === 3 && n[b] === 3) return { who: `${mark(a)}·${mark(b)}`, why: `${mark(a)} · ${mark(b)} 3명씩` };
-  return n[a] === 3 ? { who: `${mark(a)} 연합`, why: `${mark(a)} 3명` } : { who: '연합', why: '네 연구실' };   // seven men, no lab with three: all four are there
-}
-
-/**
- * The name of a team: { name ('강현 철벽 수비'), who ('강현'), how ('철벽 수비'), why ('강현 4명 · 수비수 평균 89'), trait (what gave `how`:
- * 'FW' | 'MF' | 'DF' | 'GK' | 'chem' | 'even' | 'star' | 'score' | 'pass' | 'ball' | 'phys' | 'plain') } or null when it is no team. team as for teamLines: a row of
- * finishedTeams, G.bestXITeam(save) with `save`, or a profile's xi. The same team always has the same name.
- */
-function teamStyle(team, save = null) {
-  const t = teamLines(team, save);
-  if (!t) return null;
-  const labs = labsOf(t), top = traitsOf(t)[0] || { id: 'plain', how: '도전자들', why: `평균 ${Math.round(t.avg)}` };
-  return { name: `${labs.who} ${top.how}`, who: labs.who, how: top.how, why: `${labs.why} · ${top.why}`, trait: top.id };
-}
-
-return { lineShares, formationShares, formationInfo, teamLines, teamStyle };
 });
 
 // ---- ./records.js ----
@@ -63553,6 +64284,7 @@ const C = __req("./components.js");
 const A = __req("./art.js");
 const { accountHTML } = __req("./avatar.js");
 const { calmHands } = __req("./ui.js");
+const { gain, gainWith, gainWords, lineup } = __req("./team-gain.js");
 const { POS_NAME, TIERS, LAB, LABS } = __req("./data.js");
 
 const CONNECT_MS = 10000;     // "연결 중" for at most this long, then the offline state (with 다시 연결)
@@ -63914,9 +64646,18 @@ function receiveOf(app, items) {
   try { return items && items.card ? L.tradeReceiveInfo(app.save, items) : null; } catch (err) { return null; }
 }
 
-/** My own card's side of a listing: "내 ★1 · 받으면 ★2가 돼요", "받으면 사본 +1 · 다음 ★3까지 사본 1장 더". */
-function meLine(recv) {
+function teamGain(save, id, stars) {
+  try { return gainWith(save, id, stars); } catch (err) { console.error('[trade] team', err); return null; }
+}
+/** What the card would do to my team, "김현빈 85 → 천서준 88 · 팀 88 → 89" (team-gain.js), or ''. */
+const teamText = (g) => { const w = g && gainWords({ ...g, more: 0 }); return w ? [w.men, w.team].filter(Boolean).map((t) => t.replace(/ /g, '\u00a0')).join(' · ') : ''; };   // (each half stays on one line)
+/**
+ * My own side of a listing. A card that would play for me says so (2026-12-27: nothing told a newcomer what a card is good for):
+ * "내 팀에서 · 김현빈 85 → 천서준 88"; else my copies: "내 ★1 · 받으면 ★2가 돼요", "받으면 사본 +1 · 다음 ★3까지 사본 1장 더".
+ */
+function meLine(recv, better = null) {
   if (!recv) return '';
+  if (better) return `내 팀에서 · ${teamText(better)}`;
   const note = String(recv.note || '');
   return recv.level > 0 && !note.startsWith('내 ') ? `내 ★${recv.level} · ${note}` : note;
 }
@@ -64513,7 +65254,8 @@ function rowOf(app, o) {
     has = bankHas(app, o.want);
     if (has.ok && recv && recv.full) has = { ok: false, reason: String(recv.note || REASONS.failed) };
   }
-  return { o, own, sale, stars, kind: stars > 0 ? 'enh' : 'plain', recv, has };
+  // (asked only for the rows that are drawn)
+  return { o, own, sale, stars, kind: stars > 0 ? 'enh' : 'plain', recv, has, get better() { return own || !recv ? null : teamGain(app.save, recv.card, stars); } };
 }
 
 /**
@@ -64538,7 +65280,7 @@ function saleHTML(app, r) {
   const busy = S.busy === `accept:${o.id}`;
   const can = has.ok && S.phase === 'online' && !S.busy;
   const seller = nameOf(o.seller);
-  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv); // a full copy count is the 구매 reason already
+  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv, r.better); // a full copy count is the 구매 reason already
   const floor = atFloor(o.give.card, stars, price);
   const label = `구매: ${cardText(app, o.give.card, stars)}, ${kindText(stars)}, 요구 금액 ${fmt(price)} 코인${floor ? ' (하한선)' : ''}, ${own ? '내 판매' : `${seller}님의 판매`}${has.ok ? '' : `, ${has.reason}`}`;
   return `<li class="trd-offer trd-sale is-${r.kind}${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
@@ -64546,7 +65288,7 @@ function saleHTML(app, r) {
     <div class="trd-sale-body">
       <p class="trd-sale-top">${kindChip(stars)}<span class="trd-left" data-exp="${esc(o.expiresAt)}">${esc(leftText(o.expiresAt))}</span></p>
       <p class="trd-sale-name"><b>${esc(card ? card.name : '알 수 없는 카드')}</b>${card ? `<span>${esc(cardLine(card, stars))}</span>` : ''}</p>
-      ${me ? `<p class="trd-sale-me">${esc(me)}</p>` : ''}
+      ${me ? `<p class="trd-sale-me${r.better ? ' is-team' : ''}">${esc(me)}</p>` : ''}
       <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `${accountHTML(o.seller, seller, { size: 'sm' })}${whoBtn(o.seller, seller)}<span>님의 판매</span>`}</p>
     </div>
     <div class="trd-sale-foot">
@@ -64563,7 +65305,7 @@ function genericHTML(app, r) {
   const busy = S.busy === `accept:${o.id}`;
   const name = own ? '나' : nameOf(o.seller);
   const can = has.ok && S.phase === 'online' && !S.busy;
-  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv);
+  const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv, r.better);
   const label = `수락: ${own ? '내' : `${name}님의`} 제안, 받는 것 ${itemsText(app, o.give)}, 주는 것 ${itemsText(app, o.want)}`;
   return `<li class="trd-offer is-generic${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
     <div class="trd-offer-top">
@@ -64924,11 +65666,11 @@ function afterLine(app, pay, get) {
 
 /** The buy confirm of a 판매: what I pay and get, what it does to my stars, no way back. */
 function buyBodyHTML(app, r0) {
-  const { o, stars, recv } = r0;
+  const { o, stars, recv, better } = r0;
   const card = cardOf(app, o.give.card);
   const price = coinsOf(o.want);
   const lv = recv
-    ? `<p class="trd-buy-lv">${stars > 0 ? `<span class="trd-lv" aria-hidden="true">${C.starsHTML(recv.level, { label: false })}<i>→</i>${C.starsHTML(recv.after, { label: false })}</span>` : ''}<span class="trd-buy-note">${esc(meLine(recv))}</span></p>`
+    ? `<p class="trd-buy-lv">${stars > 0 ? `<span class="trd-lv" aria-hidden="true">${C.starsHTML(recv.level, { label: false })}<i>→</i>${C.starsHTML(recv.after, { label: false })}</span>` : ''}<span class="trd-buy-note">${esc(meLine(recv, better))}</span></p>`
     : '';
   return `<div class="trd-confirm trd-buy">
     <div class="trd-buy-top">
@@ -64947,14 +65689,14 @@ function buyBodyHTML(app, r0) {
 
 /** The accept confirm of an older offer: both sides again and the before -> after line. */
 function acceptBodyHTML(app, r0) {
-  const { o, recv } = r0;
+  const { o, recv, better } = r0;
   return `<div class="trd-confirm">
     <p class="trd-cf-who"><b>${esc(nameOf(o.seller))}</b>님의 제안을 수락해요.</p>
     <div class="trd-cf-grid">
       <section class="trd-cf is-get">${sideHTML(app, o.give, '내가 받는 것', 'get')}</section>
       <section class="trd-cf is-pay">${sideHTML(app, o.want, '내가 주는 것', 'pay')}</section>
     </div>
-    ${recv ? `<p class="trd-buy-lv"><span class="trd-buy-note">${esc(meLine(recv))}</span></p>` : ''}
+    ${recv ? `<p class="trd-buy-lv"><span class="trd-buy-note">${esc(meLine(recv, better))}</span></p>` : ''}
     <p class="trd-cf-after">${esc(afterLine(app, o.want, o.give))}</p>
     <p class="trd-cf-warn">${ico('info', 18)}<span>수락 즉시 반영 · 되돌릴 수 없음</span></p>
   </div>`;
@@ -64975,6 +65717,7 @@ async function onAccept(app, id) {
   S.pinned.set(id, o);
   draw();
   const net = S.net;
+  const was = lineup(app.save);
   const r = await run(app, (s) => net.acceptOffer(s, id));
   if (r.ok) {
     draw();
@@ -64985,8 +65728,8 @@ async function onAccept(app, id) {
     sfx(app, 'buy');
     const got = itemsText(app, r.got);
     if (r0.sale) {
-      const s = starsOf(r.got);
-      app.toast(`구매 완료 · 받은 것: ${got}${s && r.got.card ? ` · 내 카드 ★${myLevel(app, r.got.card)}` : ''}`, { kind: 'good', icon: 'check' });
+      const s = starsOf(r.got), team = teamText(gain(was, lineup(app.save)));
+      app.toast(team ? `구매 완료 · 내 팀에서 ${team}` : `구매 완료 · 받은 것: ${got}${s && r.got.card ? ` · 내 카드 ★${myLevel(app, r.got.card)}` : ''}`, { kind: 'good', icon: 'check' });
     } else {
       app.toast(`거래 완료 · 받은 것: ${got}`, { kind: 'good', icon: 'check' });
     }
@@ -65809,6 +66552,15 @@ const tradeView = {
 // ---------------------------------------------------------------------------
 
 /** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
+/** The listing that would make my team stronger by most and that I can buy now, the cheaper one of equals: { name, ovr, out } (the man whose place it takes), or null (also while the 거래소 is not there). */
+function bestBuy(app) {
+  if (S.phase !== 'online' || !S.sure) return null;
+  const now = Date.now(), rows = S.open.filter((o) => o.expiresAt > now && isSale(o.give, o.want)).map((o) => rowOf(app, o)).filter((r) => !r.own && r.has.ok && r.better);
+  const by = (r) => (r.better.to - r.better.from) * 100 + r.better.in.ovr - r.better.out.ovr, price = (r) => Number(r.o.want.coins) || 0;
+  const best = rows.sort((a, b) => by(b) - by(a) || price(a) - price(b))[0];
+  return best ? { name: best.better.in.name, ovr: best.better.in.ovr, out: `${best.better.out.name} ${best.better.out.ovr}` } : null;
+}
+
 function tradeTile(app) {
   // the store may have come since the phase was set (bootTrade looks for it)
   const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase === 'none' ? 'idle' : S.phase;
@@ -65939,7 +66691,7 @@ function bootTrade(app) {
   };
 }
 
-return { salesOf, tradeView, tradeTile, bootTrade };
+return { salesOf, tradeView, bestBuy, tradeTile, bootTrade };
 });
 
 // ---- ./day.js ----

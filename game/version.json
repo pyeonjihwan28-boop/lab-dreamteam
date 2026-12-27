@@ -1,5 +1,5 @@
 {
- "v": "159c09bb6c80",
+ "v": "c56ad0286438",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -78,6 +78,7 @@
   "match-facts.js",
   "meta.css",
   "meta.js",
+  "next-line.js",
   "notices.js",
   "palette.js",
   "playstyle.js",
@@ -105,6 +106,7 @@
   "stadium.js",
   "store.js",
   "tabler.js",
+  "team-gain.js",
   "team-style.js",
   "trade-net.js",
   "trade.css",
