@@ -690,11 +690,13 @@ class Show {
    */
   rehearse() {
     const u = this.tried++, el = this.$('.sh-wipe'), st = this.$('.sh-strap'), kept = this.box.dataset.story;
-    if (!u) this.title.write('replay');   // (its letters are fetched with it, long before the first goal; those of HYPERLAB, which nothing else in the game has, with the second try)
+    if (!u) this.title.write('replay');   // (its letters are fetched with it, long before the first goal)
+    // (nothing else in the game has the letters of HYPERLAB: asked for only with the blade, the first one stood there in others and changed them under one's eyes)
+    if (!u) { const F = this.box.ownerDocument.fonts; if (F && F.load) F.load("400 40px Anton", 'HYPERLAB').catch(() => {}); }
     if (!u && st.hidden) { this.words(this.card(0, '선방'), 'try'); if (kept) this.box.dataset.story = kept; else delete this.box.dataset.story; st.style.animation = 'none'; st.style.opacity = '.01'; }
     // (before a match the blade stands over the stage itself: only the words are left to try)
     const calm = this.reduced(), there = !!this.intro && !calm;
-    if (u < 3 && (there || this.cutAt === null)) { if (!calm) { if (!there) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; } this.title.rehearse(u === 1 ? 'hyperlab' : 'replay'); } return !there; }
+    if (u < 3 && (there || this.cutAt === null)) { if (!calm) { if (!there) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; } this.title.rehearse(); } return !there; }
     this.tried = 9; this.park(el); this.title.put(null); if (st.dataset.kind === 'try') { this.off('.sh-strap'); delete st.dataset.kind; } st.style.animation = st.style.opacity = ''; return false;
   }
 
