@@ -103,11 +103,11 @@ export const LAB_RATE = Object.freeze({ way: 0.75, shot: 0.75 });
 /** A goal is seen again twice: from above for `top` s (the whole replay), then through the scorer's eyes for the rest of the stop. */
 export const AGAIN_S = Object.freeze({ top: 4.2 });
 /**
- * How the parts after a goal hang together (the owner, 2026-12-27: "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘"). The order and the lengths are as they were; this is only where the picture stands at the seams.
- * open: the blade leaves the replay from right to left, so the ball is no further from the middle of the picture than these parts of its width and height until `till` s, and the picture is in its usual place `s` s later.
- * into: before HYPERLAB the picture goes to the man whose eyes come next and near him: it sets off `at` s before the blade does and is there when the blade stands. w, h = so many metres round him, down = the middle of it so far below his head (he is seen from head to foot).
+ * Before HYPERLAB the picture goes to the man whose eyes come next (the owner, 2026-12-27: "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘"). The order and the lengths are as they were.
+ * It sets off `at` s before the blade does, when the ball lies in the net, and has him `s` s later: w, h = so many metres round him, down = the middle of it so far below his head (he is seen from head to foot),
+ * left = he stands so far left of the middle (part of the width): the blade comes from the right, and he is the last it covers.
  */
-export const SEAM = Object.freeze({ open: Object.freeze({ w: 0.24, h: 0.26, till: 0.6, s: 0.9 }), into: Object.freeze({ at: 0.3, w: 13, h: 10.5, down: 2 }) });
+export const SEAM = Object.freeze({ at: 0.4, s: 0.6, w: 18, h: 12.5, down: 2.2, left: 0.2 });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 export const RAMP_S = 0.24;
 export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
@@ -619,7 +619,7 @@ class Show {
       g.cut2 = true; const at = this.time + (second - r) * 1000;
       if (eyes) this.titled(at, 'hyperlab', { form: 'lab', small: this.nameOf(g.who) + ' 시점' }); else if (!calm) this.cutAt = at;
     }
-    if (r < second) return this.into(this.above(f, g, g.film, r, dt), g, eyes ? r - (second - leadOf('lab') - SEAM.into.at) : -1);
+    if (r < second) return this.into(this.above(f, g, g.film, r, dt), g, eyes ? r - (second - leadOf('lab') - SEAM.at) : -1);
     const r2 = r - second, room2 = room - second;
     if (!eyes) { if (!g.film2) g.film2 = this.filmOf(g, room2, (kind + 1) % 3, false); return this.above(f, g, g.film2, r2, dt); }
     if (!g.film2) {
@@ -651,14 +651,14 @@ class Show {
   filmOf(g, room, kind, on) {
     const s = this.tape.story(g.side, g.tick), end = g.tick + 0.42 * TICK_HZ, slow = Math.max(s.shot - 0.14 * TICK_HZ, g.tick - 1.3 * TICK_HZ);
     const rate = Math.max(AGAIN_RATE.shot, (end - slow) / TICK_HZ / Math.max(0.6, room - 1.4)), fast = AGAIN_RATE.way, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
-    return { s, end: on && this.tape.last ? Math.max(end, Math.min(this.tape.last.tick, g.tick + 1.5 * TICK_HZ)) : end, slow, rate, fast, from, kind, on, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
+    return { s, end: on && this.tape.last ? Math.max(end, Math.min(this.tape.last.tick, g.tick + 1.5 * TICK_HZ)) : end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
   }
 
-  /** s seconds after the picture has set off to the man whose eyes come next (SEAM.into): he slides into the middle while it goes near him, and his head is where the blade closes. */
+  /** s seconds after the picture has set off to the man whose eyes come next (SEAM): he slides to his place while it goes near him. */
   into(q, g, s) {
     if (!(s > 0) || !q.cam) return q;
-    const V = this.view, S = V.size(), I = SEAM.into, c = q.cam, h = V.headOf(g.who), k = pushIn(s / (I.at + leadOf('lab') - 0.1)), zoom = c.zoom * (Math.min(c.zoom, Math.max(I.w / S.w, I.h / S.h)) / c.zoom) ** k;
-    return { ...q, cam: { x: h.x - ((h.x - c.x) / c.zoom) * (1 - k) * zoom, y: h.y + I.down * k - ((h.y - c.y) / c.zoom) * (1 - k) * zoom, zoom } };
+    const V = this.view, S = V.size(), I = SEAM, c = q.cam, h = V.headOf(g.who), k = pushIn(s / I.s), zoom = c.zoom * (Math.min(c.zoom, Math.max(I.w / S.w, I.h / S.h)) / c.zoom) ** k;
+    return { ...q, cam: { x: h.x + I.left * S.w * zoom * k - ((h.x - c.x) / c.zoom) * (1 - k) * zoom, y: h.y + I.down * k - ((h.y - c.y) / c.zoom) * (1 - k) * zoom, zoom } };
   }
 
   /** The picture of the film R (filmOf) r seconds after it began. */
@@ -675,8 +675,8 @@ class Show {
     if (R.kind === 2) to = { x: mix(b.x + dir * far * near * 0.16, mouth, 0.35 + 0.65 * late), y: mix(b.y, FIELD.h / 2, 0.3 + 0.35 * late) - 2, zoom: near * mix(1.12, 0.92, late) };
     else if (R.kind === 1) to = { x: mix(b.x, mouth, 0.5 + 0.2 * late), y: mix(b.y, FIELD.h / 2, 0.3) - 2, zoom: near * mix(1.36, 1.02, late) };
     else to = { x: b.x + dir * far * near * mix(0.14, 0.06, late), y: b.y - 2, zoom: near * mix(1.2, 0.9, late) };
-    // (nothing is cut off that matters: the ball stays in the picture. When the large word leaves, it is not under the last of the blade nor at the edge: SEAM.open)
-    const S = this.view.size(), O = SEAM.open, first = R.on ? 1 - smooth((r - O.till) / O.s) : 0, w = far * to.zoom * mix(0.42, O.w, first), h = S.h * to.zoom * mix(1, O.h, first); to.x = lim(to.x, b.x - w, b.x + w); to.y = lim(to.y, b.y - h, b.y + h);
+    // (nothing is cut off that matters: the ball stays in the picture)
+    const w = far * to.zoom * 0.42; to.x = lim(to.x, b.x - w, b.x + w);
     if (!R.eye) R.eye = new Glide(to);
     return { ...q, story: 1, score: f.score, cam: this.reduced() ? { x: mouth, y: FIELD.h / 2, zoom: big ? 0.7 : 0.95 } : R.eye.go(to, dt, 0.3), marks };
   }
