@@ -23,6 +23,13 @@
 const KEY = 'lab-dreamteam.coach';
 export const COACH_TICK_MS = 300;
 
+/**
+ * Whether the coach comes by itself to somebody new. Since 2026-12-27 it does not: its card lay over the pitch where the first team comes together and over the buttons,
+ * and it scrolled past "드림팀 완성" (work/beginner). The draft says two short things at their own place instead (draft.js firstEver). 설정 and 랩 start it as ever.
+ * The one switch for it: true brings back what the owner had asked for on 2026-12-21.
+ */
+export const COACH_BY_ITSELF = false;
+
 const doc = () => (typeof document !== 'undefined' ? document : null);
 const q = (sel) => { try { return doc().querySelector(sel); } catch (err) { return null; } };
 const filled = (app) => {

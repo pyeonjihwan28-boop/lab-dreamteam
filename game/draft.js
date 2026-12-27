@@ -267,6 +267,12 @@ const LEGEND_HTML = `<div class="dr-legend" aria-label="케미 연결">
 </div>`;
 
 
+/**
+ * Somebody who has never picked a card: 스핀 glows until it is pressed once, and over his first four cards stands one line. That is all that is
+ * explained (2026-12-27, in the place of the tutorial that came by itself); whoever has a card, or has the tutorial open, never sees either.
+ */
+export const firstEver = (save, coach = false) => !coach && L.ownedCount(save) === 0;
+
 /* ---------- view object ---------- */
 
 let live = null; // the DraftScreen currently mounted
@@ -1028,6 +1034,8 @@ class DraftScreen {
 
   /* ----- buttons + hint ----- */
 
+  coached() { return typeof this.app.coachActive === 'function' && !!this.app.coachActive(); }
+
   renderActs() {
     const el = this.$('#dr-acts');
     if (!el) return;
@@ -1059,7 +1067,7 @@ class DraftScreen {
       const momSub = momWait ? '<span class="dr-mom-c is-free">MOM 카드 자리 없음</span>'
         : !price ? ''
           : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
-      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
+      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${!spinning && !cur.spins && firstEver(save, this.coached()) ? ' is-first' : ''}${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
         + (spinning
           ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>'
           : mom > 0
@@ -1074,7 +1082,7 @@ class DraftScreen {
     const tix = (save.inv && save.inv.reroll) | 0;
     const label = free > 0 ? `리롤 · 무료 ${free}` : `리롤 · 티켓 ${tix}`;
     const can = !spinning && L.canReroll(save);
-    el.innerHTML = `<button type="button" id="dr-reroll" class="btn btn-ghost btn-lg dr-rerollbtn${spinning ? ' is-spinning' : ''}" data-act="reroll"${can ? '' : ' disabled'}>${ic('reroll', 22)}<span>${esc(label)}</span></button>`
+    el.innerHTML = `${!spinning && firstEver(save, this.coached()) ? '<p class="dr-pickbar is-first" id="dr-first" role="status"><span>숫자가 클수록 잘해요</span></p>' : ''}<button type="button" id="dr-reroll" class="btn btn-ghost btn-lg dr-rerollbtn${spinning ? ' is-spinning' : ''}" data-act="reroll"${can ? '' : ' disabled'}>${ic('reroll', 22)}<span>${esc(label)}</span></button>`
       + (spinning ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>' : '');
     // whoever taps on the same place while the reel turns would throw the four cards away unseen, then a ticket too
     if (can) calmHands(this.$('#dr-reroll'), REROLL_REST_MS, { still: true });
@@ -1252,7 +1260,7 @@ class DraftScreen {
     const best = this.due;
     this.due = null;
     if (!best) return this.run === run;
-    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive();
+    const guide = this.coached();
     came.ids.add(best.card.id);
     let how = null;
     try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }

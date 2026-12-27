@@ -8,6 +8,7 @@
 
 .dr,
 .dr-fpick,
+.dr-lpick,
 .dr-pk {
   --dr-green: var(--green, #1ed760);
   --dr-black: var(--black, #121212);
@@ -379,6 +380,11 @@
 }
 .dr-pickbar i { flex: none; font: 900 calc(18px * var(--fz))/1 var(--dr-fn); letter-spacing: -.04em; }
 .dr-cancel { flex: none; padding-inline: 16px; }
+/* the very first draft: 스핀 glows until it is pressed, and one line stands beside 리롤 until a card is picked (draft.js firstEver) */
+.dr-spinbtn.is-first { animation: dr-first 1.8s ease-in-out infinite; }
+@keyframes dr-first { 50% { box-shadow: 0 0 0 5px rgba(30, 215, 96, .3), 0 0 26px 4px rgba(30, 215, 96, .5); } }
+.dr-pickbar.is-first { justify-content: center; padding: 0 10px; font-size: calc(17px * var(--fz)); word-break: keep-all; }
+.dr-pickbar.is-first + .dr-rerollbtn { flex: none; padding-inline: 14px; white-space: nowrap; }
 .dr-mombtn { flex: none; gap: 8px; padding-inline: 14px; font-weight: 900; }
 .dr-mombtn.btn-dark { box-shadow: inset 0 0 0 1.5px rgba(30, 215, 96, .55), inset 0 -3px 0 rgba(30, 215, 96, .25); }
 .dr-mombtn .mom-box { font-size: calc(15px * var(--fz)); }
@@ -1350,6 +1356,7 @@ dialog.dlg:has(> .dlg-body > .dr-lpick) { width: min(720px, calc(100% - 32px)); 
   .dr *::before,
   .dr *::after,
   .dr-fpick *,
+  .dr-lpick *,
   .dr-pk * { animation: none !important; transition: none !important; }
   .dr-best { opacity: 1; transform: rotate(-3deg); }
   .dr-momtag,

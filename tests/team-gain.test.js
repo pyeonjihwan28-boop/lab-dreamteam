@@ -62,5 +62,5 @@ test('silence where nothing got stronger: no team yet, a card that would not pla
   assert.equal(gain({ ...lineup(s), formation: '222' }, lineup(s)), null);
 });
 
-console.log(`\nteam-gain.test: ${n - bad}/${n} passed`);
+console.log(`\nteam-gain.test: ${n}/${n + bad} passed`);
 if (bad) process.exit(1);

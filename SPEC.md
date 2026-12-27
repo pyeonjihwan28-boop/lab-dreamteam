@@ -1543,7 +1543,7 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the next time.
   Nothing of it is kept: no coins, trophies, cards, records, not even the plan chosen in it. `firstOpen`: a save that has
   drafted, or stands in a draft, never gets it. Tests: `tests/first.test.js`.
-- **A new player's tutorial is the hands-on one** (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게",
+- (Since 2026-12-27 it no longer starts by itself, see 처음 온 사람 at the end.) **A new player's tutorial is the hands-on one** (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게",
   2026-12-21; this stands over "the tutorial dialog opens once for a new player"). In the lobby's greeting
   (`app.js greet`) a new player (`tutorialDue`: never seen, no draft yet) is first asked for a name, then the
   coach (`coach.js`) starts by itself at its first step and the save remembers the tutorial as seen. 끝내기 ends
@@ -3724,3 +3724,8 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
   question before buying and in the message after it): "내 팀에서 · 김현빈 85 → 천서준 88", and "· 팀 88 → 89" only when the 평점 rises. It is asked with `gainWith`, the
   same rule that sets the 베스트 VII, for the rows that are drawn, and remembered while cards and team stay the same. Every other listing reads as before.
   Tests: `tests/team-gain.test.js` (for every card: what is said is what buying does).
+- **The first draft is free of the tutorial** (`coach.js COACH_BY_ITSELF = false`). The hands-on tutorial used to start by itself (the owner's wish of 2026-12-21); its card lay
+  over the pitch and the buttons of the first draft and led past "드림팀 완성". It stands in 설정, in the 우편함's 공지 and with 랩 as before; `COACH_BY_ITSELF = true` brings
+  the old start back. In its place the draft says two things, each at the place where it is needed and never both at once (`draft.js firstEver`: not one card owned, no
+  tutorial open): 스핀 glows until it is pressed, and beside 리롤 stands "숫자가 클수록 잘해요" until the first card is picked. Whoever owns a card never sees them.
+- 랩's speech bubble does not come up during a draft and on its result (`lab.js labSay`): it lay over the buttons.

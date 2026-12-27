@@ -1265,8 +1265,12 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   s0.social.name = '새내기';
   const t = await boot(s0, { greet: true });
   await sleep(900);
-  assert.equal(dl(t), null, 'no dialog for a new player with a name: the hands-on tutorial starts by itself');
-  assert.equal(t.stored().settings.tutorial, true, 'and it is not started again the next time');
+  // since 2026-12-27 it does not start by itself (coach.js COACH_BY_ITSELF): it lay over the pitch and the buttons of the first draft
+  assert.equal(dl(t), null, 'no dialog for a new player with a name');
+  assert.equal(t.$('#coach'), null, 'and no card over the lobby');
+  t.click('#lob-set'); await sleep(80); t.click('#set-tutorial'); assert.ok(await until(() => t.$('#tut-coach')), 'it stands in 설정');
+  t.click('#tut-coach');
+  assert.ok(await until(() => t.stored().settings.tutorial === true), 'seen');
   const step = () => (t.$('#coach') ? t.$('#coach').dataset.step : '');
   const at = async (id) => { assert.ok(await until(() => step() === id), `the coach reaches "${id}" (it is at "${step()}")`); noBad(t.$('#coach-card').textContent, `coach ${id}`); };
   await at('play');
@@ -1405,20 +1409,22 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   t3.close();
 });
 
-check('튜토리얼과 이름: a new player is asked for a name, then the hands-on tutorial starts by itself, once; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
+check('튜토리얼과 이름: a new player is asked for a name, no tutorial starts by itself (since 2026-12-27); 설정 has it; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
   const dl = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
   // a new player
   const t = await boot(null, { greet: true });
   await sleep(700);
-  // the name request first, then the hands-on tutorial by itself (2026-12-21)
+  // the name request, and nothing over the lobby after it (2026-12-27; from 2026-12-21 to then the hands-on tutorial came by itself)
   assert.ok(dl(t) && dl(t).querySelector('#so-name-in') && !dl(t).classList.contains('tut-dlg'), 'the name request first');
   assert.match(dl(t).textContent, /이름을 정해 주세요/);
-  assert.equal(t.$('#coach'), null, 'the tutorial waits for the name');
+  assert.equal(t.$('#coach'), null);
   dl(t).querySelector('#so-name-in').value = '새내기';
   dl(t).querySelector('#so-name-in').dispatchEvent(new t.w.Event('input', { bubbles: true }));
   await t.dialogOk(); await sleep(200);
   assert.equal(t.stored().social.name, '새내기');
-  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'the hands-on tutorial starts by itself');
+  assert.equal(t.$('#coach'), null, 'no tutorial by itself'); assert.equal(dl(t), null);
+  t.click('#lob-set'); await sleep(80); t.click('#set-tutorial'); await sleep(200); t.click('#tut-coach'); await sleep(200);
+  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'the hands-on tutorial from 설정');
   assert.equal(t.stored().settings.tutorial, true, 'seen');
   assert.equal(dl(t), null);
   // the card can be dragged with the mouse (not by its buttons) and stays inside the window
@@ -2659,13 +2665,12 @@ check('인트로: a very first visit opens with the intro; presses and keys go t
   t.click('#in-start'); await sleep(60);
   assert.equal(t.$('#intro'), null, '시작하기 ends it');
   assert.equal(t.w.localStorage.getItem('lab-dreamteam:intro'), '1');
-  // the greeting goes on: the name request, then the hands-on tutorial
+  // the greeting goes on: the name request, and then the lobby is free (no tutorial by itself since 2026-12-27)
   await sleep(300);
   assert.ok(dls(t).pop() && dls(t).pop().querySelector('#so-name-in'), 'then the name request');
   const later = [...dls(t).pop().querySelectorAll('.dlg-actions button')].find((b) => /나중에/.test(b.textContent));
   t.click(later); await sleep(250);
-  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'then the hands-on tutorial');
-  t.click('#coach-quit'); await sleep(40);
+  assert.equal(t.$('#coach'), null); assert.equal(dls(t).length, 0);
   // 설정 > 인트로 보기 plays it again from the start; 건너뛰기 and Esc leave
   t.click('#lob-set'); await sleep(80);
   assert.ok(t.$('#set-intro'), '인트로 보기 in 설정');

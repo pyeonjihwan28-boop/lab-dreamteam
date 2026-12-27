@@ -30,7 +30,7 @@ import { mountLab, openLab, labOpen } from './lab.js';
 import { mountWorld } from './world.js';
 import { playIntro, introDue } from './intro.js';
 import { noteOffer, offerDue } from './first.js';
-import { startCoach, resumeCoach, coachActive } from './coach.js';
+import { COACH_BY_ITSELF, startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive, askLeave, callBusy } from './live.js';
 import { cup4View, startCup4, cup4Busy } from './cup4.js';
@@ -1136,10 +1136,10 @@ async function greet() {
   if (first && !quiet()) { greeted = false; return; }
   // only now, with its dialogs through: a reload in the middle of them (an update, F5) greets again (F57)
   try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
-  // a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
+  // (COACH_BY_ITSELF, off since 2026-12-27) a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
   // comes up in the middle of it (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게", 2026-12-21). 끝내기
   // ends it; the explanation in ten scenes stays in 설정 and in the 우편함's 공지.
-  if (first && !coachActive()) {
+  if (COACH_BY_ITSELF && first && !coachActive()) {
     try { if (L.setSetting(save, 'tutorial', true)) commit(); } catch (err) { /* asked again next time */ }
     startCoach(app);
   }
