@@ -7,7 +7,7 @@
 .td-sub { margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .td-sub b { color: var(--paper); font-size: calc(16px * var(--fz)); }
 .td-say { margin: 0; color: var(--green); font: 800 calc(15px * var(--fz))/1.4 var(--f-body); }
-.td-say span { display: inline-block; margin-left: 4px; color: var(--ink); white-space: nowrap; }
+.td-say span { display: inline-block; color: var(--ink); white-space: nowrap; }
 .td-word { margin: 0; color: var(--paper); font: 900 calc(26px * var(--fz))/1.2 var(--f-display); letter-spacing: -.01em; }
 
 /* ---------- open ---------- */

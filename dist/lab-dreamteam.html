@@ -5720,6 +5720,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-sub { margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .td-sub b { color: var(--paper); font-size: calc(16px * var(--fz)); }
 .td-say { margin: 0; color: var(--green); font: 800 calc(15px * var(--fz))/1.4 var(--f-body); }
+.td-say span { display: inline-block; color: var(--ink); white-space: nowrap; }
 .td-word { margin: 0; color: var(--paper); font: 900 calc(26px * var(--fz))/1.2 var(--f-display); letter-spacing: -.01em; }
 
 /* ---------- open ---------- */
@@ -5754,6 +5755,9 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-day { display: grid; align-content: center; justify-items: center; gap: 3px; width: 100%; min-height: 64px; padding: 6px 4px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); cursor: pointer; }
 .td-day b { color: var(--paper); font-size: calc(19px * var(--fz)); line-height: 1.1; }
 .td-day span { font: 700 calc(13px * var(--fz))/1.2 var(--f-body); text-align: center; }
+/* 시작 is on the screen from the first moment on, also where the words are longer than the window */
+@media (max-width: 479px) and (min-height: 520px) { .td-today-tx { display: flex; flex-direction: column; align-items: stretch; } #td-start { position: sticky; z-index: 3; bottom: 0; box-shadow: 0 6px 0 10px var(--panel); }
+  body[data-view="day"]:has(#td-start) #view > .view { padding-bottom: 12px; } }
 .td-day.is-done { background: var(--panel); box-shadow: none; }
 .td-day.is-done span { color: var(--green); }
 .td-day:hover:not(:disabled) { background: #2a2a2a; }
@@ -5782,7 +5786,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 /* the three lines: mine as they grow, a stroke for every lab team's opposite line, its badge lit once mine is longer (it is told by a green edge too, not by colour alone) */
 .td-play.has-lines { grid-template-rows: auto minmax(0, 1fr) auto; }
 .td-lines { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel); }
-.td-line { display: grid; grid-template-columns: calc(86px * var(--fz)) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 26px; }
+.td-line { display: grid; grid-template-columns: calc(95px * var(--fz)) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 26px; }
 .td-line dt { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .td-line dt b { color: var(--paper); font: 900 calc(16px * var(--fz))/1.1 var(--f-display); }
 .td-line dt small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); }
@@ -5802,6 +5806,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .td-soon { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); }
 .td-soon span { white-space: nowrap; }
 .td-soon b { color: var(--ink); font-size: calc(16px * var(--fz)); }
+/* a narrow phone: the bars need the room; whom a line meets is said on the first screen */
+@media (max-width: 379px) { .td-line { grid-template-columns: calc(32px * var(--fz)) minmax(0, 1fr); } .td-line dt small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .td-soon { gap: 2px 8px; } }
 @container (max-height: 120px) { .td-play.has-lines .pitch { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .is-next-round .td-c { animation: td-in .2s var(--ease) both; }
@@ -5896,6 +5902,9 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .has-lines .td-field { grid-column: 1; grid-row: 1 / 3; } .has-lines .td-lines { grid-column: 2; grid-row: 1; } .has-lines .td-side { grid-column: 2; grid-row: 2; }
   .td-now { justify-content: start; gap: 34px; }
 }
+@media (min-width: 700px) and (min-height: 520px) {
+  .td-play.has-lines { grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr); } .has-lines .td-field { grid-row: 1 / -1; } .has-lines .td-lines { grid-row: 2; padding: 12px 14px; } .has-lines .td-side { grid-row: 3; }
+}
 @media (max-width: 479px) {
   .td .view-head .en { display: none; }
   .td .view-head h1 { font-size: calc(28px * var(--fz)); white-space: nowrap; }
@@ -5913,7 +5922,7 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   /* 시작 stands beside the words: under them it was cut by the edge of the window */
   .td-today-tx { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 16px; }
   .td-today-tx > * { grid-column: 1; }
-  .td-today-tx > .btn { grid-column: 2; grid-row: 1 / span 7; align-self: center; min-width: 140px; }
+  .td-today-tx > .btn { grid-column: 2; grid-row: 1 / span 8; align-self: end; position: sticky; bottom: 12px; min-width: 140px; }
   .td-word { font-size: calc(21px * var(--fz)); }
   .td-mine { gap: 8px; }
   body[data-view="day"] .bgm-now, body[data-view="day"] .lab-fab { display: none; }
@@ -5925,6 +5934,14 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .td-now b { font-size: calc(20px * var(--fz)); }
   .td-side { gap: 8px; }
   .td-pick .btn-lg { min-height: 46px; }
+  /* the draft in two columns over the whole height: what the day asks and the pitch, my lines and the hand */
+  .td-pick:has(.has-lines) { display: grid; grid-template: 't l' auto 'r l' auto 'f l' minmax(0, 1fr) 'f h' auto 'f s' auto 'f g' auto / minmax(0, 1fr) minmax(300px, 46%); gap: 5px 20px; }
+  .td-pick .has-lines, .td-pick .has-lines .td-side { display: contents; }
+  .td-pick:has(.has-lines) .td-top { grid-area: t; } .has-lines .td-rule { grid-area: r; text-align: left; } .has-lines .td-field { grid-area: f; } .has-lines .td-lines { grid-area: l; align-self: center; gap: 0; padding: 4px 10px; }
+  .has-lines .td-hand { grid-area: h; padding-top: 4px; } .has-lines .td-soon { grid-area: s; } .has-lines .btn-lg { grid-area: g; }
+  .has-lines .td-give { margin-top: 3px; }
+  .td-pick:has(.has-lines) .td-now { gap: 20px; }
+  body[data-view="day"] .dlg-actions .btn { min-width: 0; padding-inline: 16px; }
 }
 @media (max-height: 519px) and (max-width: 639px) { .td-today { grid-template-columns: minmax(0, 1fr); } .td-today-pitch { display: none; } }
 /* an upright phone: 골득실 gives its room to what the match was like */
@@ -5940,6 +5957,7 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
 @media (max-width: 339px) { .td-nm i { display: none; } .td-row.is-lab small::before { content: '컴퓨터 · '; } }
 
 /* ---------- the matches are shown: the picture fills the window, the score over it, the reasons and all results under it (beside it where it is wide) ---------- */
+body[data-view="day"]:has(.tv) #view > .view { padding-bottom: 0; }
 .td.mt-wrap:has(.tv) { max-width: none; margin: 0; padding: 0; gap: 0; }
 .tv { display: grid; grid-template: 'b' auto 's' minmax(200px, 1fr) 'w' auto 'a' auto 'k' auto / minmax(0, 1fr); gap: 8px; height: calc(100vh - var(--hdr-h)); padding-bottom: 10px; }
 @supports (height: 100dvh) { .tv { height: calc(100dvh - var(--hdr-h)); } }
@@ -40298,7 +40316,7 @@ function createMatchView(box, options = {}) { return new MatchView(box, options)
 class MatchView {
   constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null, man = 0, named = false } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
-    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.man = man; this.named = named; this.roof = 0; this.roofed = '';
+    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.least = man; this.named = named; this.roof = 0; this.roofed = '';
     this.teams = null; this.f = null; this.cues = []; this.noises = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
     this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
@@ -40374,7 +40392,7 @@ class MatchView {
     if (!this.ctx || !W || !H) return;
     this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr);
     this.words.clear();
-    this.k0 = Math.max(W / CAM.w, H / CAM.h, Math.max(this.man, MAN_PX[W >= ROOM ? 1 : 0]) / MAN);
+    this.k0 = Math.max(W / CAM.w, H / CAM.h, Math.max(this.least, MAN_PX[W >= ROOM ? 1 : 0]) / MAN);
     this.scenery.fit(this.k0 * dpr, dpr);
     if (this.f) { this.look(this.f, this.t); this.paint(); }
   }
@@ -47405,7 +47423,7 @@ class Show {
       return { ...f, face: 1, near, cam };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
-    const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
+    const i = against && (!this.whole || g.own) ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
     const plan = this.view.actors?.party?.plan;
     if ((!against || this.whole) && plan) {
       const size = this.view.size(), team = plan.c.cast.length || plan.crowd;
@@ -47413,7 +47431,7 @@ class Show {
       const K = this.whole ? CELE_CAM.whole : team ? CELE_CAM.team : CELE_CAM.solo, zoom = Math.max(K.w / size.w, K.h / size.h) * (1 - CELE_CAM.push * Math.min(t, 3));
       return { ...f, cam: eye.go({ x: m.x, y: m.y - K.up, zoom: Math.min(close, zoom) }, dt, CELE_CAM.s) };
     }
-    return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
+    return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against && !this.whole ? close * 1.12 : close }, dt, against && !this.whole ? 0.6 : 0.42) };
   }
 
   /** HYPERLAB comes every second time there is a moment for it - a goal, a save, a miss alike - beginning with the first (the owner, 2026-12-26: "하이퍼랩은 나올 상황 발생하면 2번중에 1번만"). */
@@ -51266,7 +51284,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'ffdda64c0c8a';
+const VERSION = '13c261988258';
 
 return { VERSION };
 });
@@ -67000,11 +67018,11 @@ async function counted(d) {
   const g = T.app && T.app.save === save && rowOf(d);
   if (g && Number.isInteger(n) && n > 0 && g.c !== n) { g.c = n; T.app.commit(); }
 }
-/** '그 뒤 2명이 더 했어요 · 나 3 : 2 하준': the best of their matches with me; '' without news. Nothing about a place that went down. */
+/** (HTML) '그 뒤 2명이 더 했어요 나 3 : 2 하준': the best of their matches with me; '' without news. Nothing about a place that went down. */
 function laterText(d, rows) {
   const l = T.later.get(d), me = rows.find((r) => r.me); if (!l || !me) return '';
   const b = R.dayBoard(d), r = newRows(d, rows).pop(), s = r ? R.meet(b, me.p, r.p) : null;
-  return `그 뒤 ${l.n}명이 더 했어요${r ? ` · 나 ${s[0]} : ${s[1]} ${r.name}` : ''}`;
+  return `그 뒤 ${l.n}명이 더 했어요${r ? ` <span>나 ${s[0]} : ${s[1]} ${esc(r.name)}</span>` : ''}`;
 }
 /** Up to two of those who came later: the one I lost to first, the one I did best against last. */
 function newRows(d, rows) {
@@ -67034,7 +67052,7 @@ function lastHTML(last) {
   return `<section class="td-last" aria-labelledby="td-last-h">
     <div class="td-last-tx"><h2 id="td-last-h">${yesterday ? '어제 결과' : `${R.dayText(last.d)} 결과`}</h2>
       <p class="td-word" role="status">${wordHTML(word)}</p>
-      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p>${rows && laterText(last.d, rows) ? `<p class="td-say">${esc(laterText(last.d, rows))}</p>` : ''}</div>
+      <p class="td-sub">${rows ? `${rows.length}팀${first && !first.me ? ` · 1위 ${esc(first.name)}` : ''}` : T.wait ? '&nbsp;' : '지금은 연결이 안 돼요'}</p>${rows && laterText(last.d, rows) ? `<p class="td-say">${laterText(last.d, rows)}</p>` : ''}</div>
     <button type="button" class="btn btn-ghost btn-sm" data-act="table" data-d="${last.d}">표 보기</button>
   </section>`;
 }
@@ -67232,7 +67250,7 @@ function endShow(me = T.show) {
   if (!me || T.show !== me) return;
   clearTimeout(me.ms); T.show = null; endFilm(me);
   if (T.wait) T.wait = 'long';      // the others are not there yet: the lab teams' table meanwhile
-  if (T.root && T.root.isConnected && T.mode === 'table') draw();
+  if (T.root && T.root.isConnected && T.mode === 'table') { draw(); T.root.scrollTop = me.top || 0; }      // (where the finger was)
 }
 const scoreOf = (goals) => [true, false].map((mine) => goals.filter((g) => g.mine === mine).length);
 async function runShow(me) {
@@ -67398,7 +67416,7 @@ function tableHTML() {
       <section class="td-mine" aria-label="내 팀">
         <div class="td-mine-tx"><p class="td-word" role="status">${wordHTML(blank ? '순위를 불러와요' : headline(rows, !!g.late))}</p>
           <p class="td-sub">${blank ? '&nbsp;' : `${rows.length}팀${why ? ` · <span>${esc(why)}</span>` : ''}`}</p>
-          ${later ? `<p class="td-say">${esc(later)}</p>${isStill() || !newRows(T.d, rows).length ? '' : '<button type="button" class="btn btn-ghost btn-sm td-new" data-act="new">새 경기 보기</button>'}` : ''}
+          ${later ? `<p class="td-say">${later}</p>${isStill() || !newRows(T.d, rows).length ? '' : '<button type="button" class="btn btn-ghost btn-sm td-new" data-act="new">새 경기 보기</button>'}` : ''}
           ${blank || !best ? '' : `<button type="button" class="td-best" data-act="team" data-uid="${esc(best.uid)}"><small>${today ? '오늘의 경기' : '그날의 경기'}</small><span><b class="num">${x} : ${y}</b> ${esc(best.name)}</span><small>${esc(lines.get(best.uid).text)}</small></button>`}</div>
         <div class="td-mine-pitch">${pitchHTML(b.form, me.ids, { db: T.app.db, links: me.stats.links })}</div>
       </section>
@@ -67453,7 +67471,7 @@ function showTeam(uid) {
 }
 
 /** One or two matches of the open table once more, a moment each; then the table again. */
-function again(uids) { startShow(uids); draw(); }
+function again(uids) { const top = T.root.scrollTop; startShow(uids); T.show.top = top; draw(); T.root.scrollTop = 0; }
 const play = (uid, btn = null) => playAway(T.app, uid, { from: 'day', btn }).catch((err) => console.error('[day] away', err));
 
 /* ------------------------------------------------------------------ going about */
