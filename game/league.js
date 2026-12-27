@@ -2552,6 +2552,8 @@ export function draftCup(save) {
   }
   return { ...v, fav: dc.fav || null, group, needDraft: !v.done && group && !team, team, fresh: !!fresh, spent: dc.spent || 0 };
 }
+/** A run that can be gone on with as it stands, without a new draft: the play-offs, or a draft of the 예선 not yet played with. */
+export const draftCupWaits = (save) => { const v = draftCup(save); return !!v && !v.done && !v.needDraft; };
 /** Begins a run with the draft that has just been finished (save.lastResult): { ok: true } or { ok: false, reason }. A finished run is replaced. */
 export function startDraftCup(save, rng = Math.random) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };

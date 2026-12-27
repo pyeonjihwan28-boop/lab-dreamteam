@@ -109,8 +109,26 @@ await test('the lobby: a press on the 다음 line goes where its words say, what
   const second = () => { let stopped = false; host.dispatchEvent({ type: 'click', isTrusted: true, preventDefault() {}, stopImmediatePropagation() { stopped = true; } }); return stopped; };
   save.tips.seen.push('level'); refreshLobby(root, app, x); assert.match(line(), /한 판/); somebody = false; assert.deepEqual(press('lob-track'), ['day', { mode: 'away', down: true }], 'he is gone, the words stood there'); assert.equal(second(), true);
   refreshLobby(root, app, x); assert.doesNotMatch(line(), /한 판/);
+  // 플레이 with a draft under way: its second half took a card of the draft on a narrow phone; with the picker (a dialog over the lobby) nothing rests
+  x.start = () => app.go('draft'); assert.deepEqual(press('btn-start'), ['draft', undefined]); assert.equal(second(), true, 'btn-start');
+  x.start = () => {}; press('btn-start'); assert.equal(second(), false, 'the picker');
   for (const id of ['tile-stadium', 'lob-day', 'tile-trade']) { press(id); assert.equal(second(), true, id); }
   await wait(450); assert.equal(second(), false, 'then the screen is as always');
+});
+
+await test('난이도 보통 도전: the ground it names stands on 보통 when it opens, and no other one; the 티켓 are not touched by the press', async () => {
+  const { refreshLobby, onLobbyClick } = await import('../game/lobby.js'), { STEPS } = await import('../game/next-line.js'), now = new Date(2026, 11, 26, 10);
+  const save = L.migrate(saveOf('mid')), went = [], app = base(save, { viewId: 'lobby', now: () => now, go: (v, p) => went.push([v, p]) }), x = { cta: null, start() {} }, root = page.root;
+  save.stats.drafts = 3; save.league.stat.p = 5; save.current = null; save.lastResult = null; save.settings.lv = {}; save.tips = { at: '', n: 0, seen: STEPS.map((s) => s.id).filter((id) => id !== 'level') };
+  refreshLobby(root, app, x); assert.match(words(root.querySelector('#lob-track').innerHTML), /난이도 보통 도전/); const tk = JSON.stringify(save.tk);
+  const el = { id: 'lob-track', classList: { contains: () => false }, dataset: {}, closest: (q) => (q === 'button' ? el : null) }; onLobbyClick({ target: el, currentTarget: { contains: () => true, parentElement: null } }, app, x);
+  assert.equal(went[0][0], 'stadium'); assert.deepEqual(save.settings.lv, { [went[0][1].id]: 1 }); assert.equal(JSON.stringify(save.tk), tk);
+});
+
+await test('app.js: back in the lobby the second half of a double press chooses nothing; 플레이 leads to a 드래프트 대회 that waits', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../game/app.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(id === 'lobby' && app\.viewId && app\.viewId !== 'lobby' && !app\.fast\) calmHands\(host, 400\);/);
+  assert.match(src, /save\.lastResult \|\| save\.current \|\| safe\(\(\) => draftCupWaits\(save\), false\)\) go\('draft'\)/);
 });
 
 await test('the ground a line names is brought into the window; opened without one, or drawn again for another tab, the list stays at its top', async () => {

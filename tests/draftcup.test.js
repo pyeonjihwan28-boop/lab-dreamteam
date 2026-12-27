@@ -26,7 +26,7 @@ test('a run begins with a finished draft, against the three labs the favourite i
   const places = [0, 0, 0, 0, 0];
   for (let seed = 1; seed <= 25; seed++) {
     const s = fresh(), rng = rngOf(seed);
-    assert.equal(G.startDraftCup(s, rng).ok, false, 'no draft, no run'); assert.equal(G.draftCup(s), null);
+    assert.equal(G.startDraftCup(s, rng).ok, false, 'no draft, no run'); assert.equal(G.draftCup(s), null); assert.equal(G.draftCupWaits(s), false);
     const res = draft(s, rng, 'KH');
     assert.equal(res.fav, 'KH'); assert.equal(L.migrate(clone(s)).lastResult.fav, 'KH');
     assert.equal(G.startDraftCup(s, rng).ok, true); assert.equal(G.startDraftCup(s, rng).ok, false, 'one run at a time');
@@ -41,17 +41,17 @@ test('a run begins with a finished draft, against the three labs the favourite i
       if (k < 2) {
         assert.equal(r.labcup.needDraft, true); assert.equal(v.needDraft, true); assert.equal(v.team, null);
         const again = G.playDraftCup(s, rng); assert.equal(again.ok, false); assert.equal(again.needDraft, true, 'the same draft does not play twice');
-        L.clearResult(s); assert.equal(G.playDraftCup(s, rng).ok, false, 'nor without a draft');
+        L.clearResult(s); assert.equal(G.playDraftCup(s, rng).ok, false, 'nor without a draft'); assert.equal(G.draftCupWaits(s), false, 'the 예선 wants a new draft: 플레이 brings the picker');
         draft(s, rng, 'KH'); assert.equal(G.draftCup(s).needDraft, false); assert.equal(G.draftCup(s).fresh, true);
       } else assert.equal(r.labcup.needDraft, false);
     }
     const last = s.lastResult.ids.slice();
     L.clearResult(s);   // the play-offs need no draft on the screen
     while (!G.draftCup(s).done) {
-      v = G.draftCup(s); assert.deepEqual(v.team.ids, last, 'the last drafted team');
+      v = G.draftCup(s); assert.deepEqual(v.team.ids, last, 'the last drafted team'); assert.equal(G.draftCupWaits(s), true, '플레이 leads to it (app.js), no 드래프트 티켓 needed');
       const r = G.playDraftCup(s, rng); assert.equal(r.ok, true); played += 1; won += r.prize; assert.notEqual(r.result, 'D');
     }
-    v = G.draftCup(s);
+    v = G.draftCup(s); assert.equal(G.draftCupWaits(s), false, 'over');
     assert.ok(played >= 3 && played <= 6); assert.equal(v.won, won); places[v.place] += 1;
     assert.equal(G.playDraftCup(s, rng).ok, false); assert.equal(G.draftCupEnhance(s, last[0]).ok, false, 'over');
     draft(s, rng, 'SY'); assert.equal(G.startDraftCup(s, rng).ok, true, 'a finished run makes room'); assert.equal(G.draftCup(s).fav, 'SY');

@@ -2462,6 +2462,8 @@ differs, this paragraph holds).**
 - A phone on its side: the penalty's three directions stand beside the goal, in sight without scrolling; the tutorial's card
   stands over the pitch, not on 스핀.
 - 드래프트 대회: "★+1 · 값" is an outlined button (it was black on black and read as text).
+- 드래프트 대회 in its play-offs, left or reloaded: 플레이 opens the draft screen, where its next match waits (`league.js draftCupWaits`, 2026-12-28). Only the
+  picker came up before, so the way back cost a whole draft and its 티켓. In the 예선, which wants a new draft for every match, the picker comes as always.
 
 ```js
 export const draftView = { id: 'draft', render(root, params, app), leave(app) }
@@ -3854,7 +3856,9 @@ The owner: "전체적으로 부족한 느낌이야 뭔가 초심자에겐", "처
     stands there does not change by itself. The listings of the 거래소 are read once (again after ten minutes at the earliest) while its line may still come (`buyDue`, `trade.js glance`);
     before that it came only to somebody who had been in the 거래소. Nobody else's lobby reads anything more.
     A press goes where the drawn words say, also when the store has answered since; for the first 0.4 s the screen that comes takes no press (`calmHands`, for every way out of the
-    lobby that opens a screen but 플레이: the second half of a double press had set the ground's 난이도 to 보통, 2026-12-27).
+    lobby that opens a screen: the second half of a double press had set the ground's 난이도 to 보통, 2026-12-27; on 플레이 with a draft under way it took a card of the draft on
+    phones up to 375 wide, 2026-12-28). The way back rests the same way (`app.js go`): the second half of a double press on the back arrow opened 기록실 or 경기장.
+    "난이도 보통 도전" chooses 보통 on the ground it names (`setGroundLevel`), as a press on 보통 there would; it had left 쉬움 chosen, and 출전 played that.
     Pressed, the listing it names stands on top of the market for this visit (`params.first`). Rewards are not named, the 보상 button says them. No count of days, nothing that runs out.
   - Up to 8 teams and 30 matches (`FEW_DRAFTS`, `FEW_MATCHES`), or until all is known; then, and for every save that is past that, the lobby is as it always was.
   - It is kept in `save.tips` { at, n, seen } (`logic.cleanTips`), a field that only a save that had such a line has. A new thing of the game is one more row in `STEPS`.

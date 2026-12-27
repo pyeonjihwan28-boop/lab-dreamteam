@@ -453,7 +453,7 @@ class DraftScreen {
         </section>
       </div>`;
     // (a 드래프트 대회 in its play-offs needs no new draft: the picker waits for its button)
-    const cup = G.draftCup(this.app.save), playoff = !!cup && !cup.done && !cup.needDraft;
+    const playoff = G.draftCupWaits(this.app.save);
     this.later(() => { if (this.mode === 'empty' && !playoff) openFormationPicker(this.app); }, 0);
   }
 

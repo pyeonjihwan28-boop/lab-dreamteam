@@ -223,6 +223,7 @@ export const dayNews = (app) => dayOf(app).news;
 /** A press on the 다음 line: there it goes, and what is known by that does not come again. */
 function goNext(app, x, line) {
   const a = line.action;
+  if (line.id === 'level' && a.params) safe(() => L.setGroundLevel(app.save, a.params.id, 1));   // (it says 보통: that is what stands chosen on the ground's card)
   if (opened(app.save, line.id)) app.commit();
   if (line.id === 'pack') { openSlot(app, x, a.params.pack); return; }
   app.sfx('click');
@@ -383,7 +384,7 @@ export function onLobbyClick(e, app, x) {
   if (more && more.hidePopover) safe(() => more.hidePopover());
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
-    case 'btn-start': app.sfx('click'); x.start(); break;
+    case 'btn-start': app.sfx('click'); x.start(); if (app.viewId !== 'lobby') rest(); break;   // (a card of the draft lies there on a narrow phone)
     // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
     // the "+" beside the coins leads to where coins are won (the user's "+누르면 상점 말고 경기장 메뉴 가게", 2026-12-21)
     case 'lob-track': { if (drawn) { goNext(app, x, drawn); if (app.viewId !== 'lobby') rest(); } else go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break; }
@@ -409,7 +410,7 @@ export function onLobbyClick(e, app, x) {
       const daily = safe(() => L.dailyStatus(app.save, app.now()), null);
       app.sfx('click');
       if (daily && daily.canClaim) app.openModal('daily');
-      else app.go('missions');
+      else { app.go('missions'); rest(); }
       break;
     }
     case 'tile-daily': app.sfx('click'); app.openModal('daily'); break;

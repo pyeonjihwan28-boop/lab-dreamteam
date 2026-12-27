@@ -19,8 +19,8 @@ import { warmMen, watchMen } from './card-men.js';
 import * as LB from './lobby.js';
 import { buyDue, look } from './next-line.js';
 import { awayRows } from './away.js';
-import { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } from './ui.js';
-import { syncSeason, seasonEndText } from './league.js';
+import { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice, calmHands } from './ui.js';
+import { syncSeason, seasonEndText, draftCupWaits } from './league.js';
 import { startPresence } from './presence.js';
 import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { watchFaces } from './avatar.js';
@@ -598,6 +598,8 @@ function go(viewId, params = {}) {
     try { current.leave(app); } catch (err) { console.error('[shell] leave()', err); }
   }
   const id = VIEW_IDS.includes(viewId) ? viewId : 'lobby';
+  // back in the lobby: the second half of a double press on the arrow chose what lay there (기록실, 경기장)
+  if (id === 'lobby' && app.viewId && app.viewId !== 'lobby' && !app.fast) calmHands(host, 400);
   const view = views[id] || null;
   try { closeSelectMenu(false); } catch (err) { /* ignore */ }
   clearTimeout(redrawT);
@@ -1107,7 +1109,8 @@ function lobbyCtx() {
     hand: () => handDone(safe(() => window.localStorage, null)),
     cta: ctaState(),
     start() {
-      if (save.lastResult || save.current) go('draft');
+      // (a 드래프트 대회 in its play-offs waits on the draft screen: only the picker came up, and a 드래프트 티켓 went for the way back)
+      if (save.lastResult || save.current || safe(() => draftCupWaits(save), false)) go('draft');
       else openModal('formation');
     },
   };
