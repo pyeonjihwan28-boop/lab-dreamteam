@@ -179,7 +179,7 @@ const WIDE = 3;
 export function newsText(line, more, who, card = '') {
   const n = more[0] + more[1] + more[2], [a, b] = line.s;
   if (n > 1) return `${who}과 ${n}판 · 내 팀 ${recordText(more)}`;
-  if (line.m) return `내 팀이 ${line.m}분까지 앞섰어요`;
+  if (line.m) return `${who}이 ${line.m}분에 나가서 내 팀이 이겼어요`;
   if (a === b) return `${who}과 ${scoreRo(a, b)} 비겼어요`;
   const wide = Math.abs(a - b) >= WIDE;
   if (a < b) return wide ? `${who}이 이겼어요` : `${who}이 ${scoreRo(b, a)} 이겼어요`;

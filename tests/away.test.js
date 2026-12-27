@@ -116,7 +116,7 @@ test('the words: no mocking, no score from three goals on, the particle after th
   assert.equal(say([1, 0]), '하준 님이 1 : 0으로 이겼어요'); assert.equal(say([2, 1]), '하준 님이 2 : 1로 이겼어요');
   assert.equal(say([1, 2], { card: 'KHB-0.2' }), `내 팀이 2 : 1로 이겼어요 · ${byId['KHB-0'].name} 2골`);
   assert.equal(say([1, 1]), '하준 님과 1 : 1로 비겼어요'); assert.equal(say([4, 1]), '하준 님이 이겼어요'); assert.equal(say([0, 5], { card: 'KHB-0.3' }), '내 팀이 이겼어요');
-  assert.equal(say([0, 1], { minute: 63, end: 'leave' }), '내 팀이 63분까지 앞섰어요');
+  assert.equal(say([0, 1], { minute: 63, end: 'leave' }), '하준 님이 63분에 나가서 내 팀이 이겼어요');
   assert.equal(say([1, 0], {}, [2, 0, 1]), '하준 님과 3판 · 내 팀 2승 1패');
   assert.equal(A.scoreRo(3, 3), '3 : 3으로'); assert.equal(A.scoreRo(2, 10), '2 : 10으로'); assert.equal(A.scoreRo(0, 6), '0 : 6으로'); assert.equal(A.scoreRo(5, 4), '5 : 4로');
 });

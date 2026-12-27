@@ -317,7 +317,7 @@ async function loadProfile(app, { fresh = false } = {}) {
 
 function goBack(app, from) {
   const to = ['friends', 'trade', 'lobby', 'rank', 'mail', 'day'].includes(from) ? from : 'lobby';
-  if (to === 'day') app.go('day', { mode: 'away' }); else app.go(to);
+  if (to === 'day') app.go('day', { mode: 'away' }); else app.go(to, to === 'mail' ? { back: true } : undefined);
 }
 
 async function onProfileClick(e, app) {
@@ -851,9 +851,8 @@ export const mailView = {
     M.fresh = new Set(hubState(app.save).notices.filter((n) => !n.seen).map((n) => n.id));
     root.onclick = (e) => { onMailClick(e, app).catch((err) => console.error('[social] mail', err)); };
     root.onscroll = lookMail;
-    openMail();
-    M.awAll = false;
-    M.awTop = safe(() => awayCount(app), 0) > 0;
+    // (back from a 한 판 or a profile that was opened here: the rows stand where they stood)
+    if (!(params && params.back)) { openMail(); M.awAll = false; M.awTop = safe(() => awayCount(app), 0) > 0; }
     const ask = () => mailAway(app, () => { if (M.root === root) drawMail(); });
     M.off = onHub(() => { drawMail(); ask(); });
     drawMail();
@@ -1142,7 +1141,8 @@ export const chatView = {
       if (!b) return;
       app.sfx('click');
       if (C.from === 'profile') app.go('profile', { uid: C.peer, from: 'friends' });
-      else app.go(['mail', 'friends'].includes(C.from) ? C.from : 'friends');
+      else if (C.from === 'mail') app.go('mail', { back: true });
+      else app.go('friends');
     };
     root.addEventListener('submit', (e) => {
       if (!e.target || e.target.id !== 'so-chat-form') return;
