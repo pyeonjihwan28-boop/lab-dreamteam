@@ -2718,10 +2718,11 @@ The special is one card in two columns from 600 px. `backToList`: 경기장 목�
 stood, the played card in the window and focused (not its button: a held Enter must not open the next match); at the top
 after a promotion or relegation, and while a tournament is under way. For the first 0.4 s (`LIST_REST_MS`, `ui.js calmHands`) a finger,
 the mouse or Enter does nothing there, nor on the other screens this button leads back to (친구, 드래프트, 오늘의 드래프트): the second half of a
-double press on 경기장 목록 changed a level or opened the question of a match (2026-12-27). The same rest stands on a result that 건너뛰기 or the end
+double press on 경기장 목록 changed a level or opened the question of a match (2026-12-27). 로비로 under a result rests the same way: 플레이
+of the lobby comes up in its place. The same rest stands on a result that 건너뛰기 or the end
 of the film has just shown (`finishReveal`): the second press neither leaves it unseen nor takes a kick. `seeResult`: a result is scrolled so that its first
 button is in the window, clear of the song's name and the 랩 button; where 로비로 reaches into the 랩 button's corner (320 px wide) it is
-clear of it too, if the result still fits (2026-12-27). Also:
+clear of it too, if the result still fits (2026-12-27; `seeResult` measures from `.st-res`, which slides in). A note longer than its box (`.is-note`) wraps. Also:
 cards with `[data-act="play"][data-id]`; the online tab's `#st-on-go` (`data-act="online"`), its bracket
 (`.st-br`, `.st-br-tie`) and `#st-on-next` (`data-act="oround"`); the friendly tab's `#st-fr-list` rows
 (`.st-fr-row[data-id]`, `[data-act="friendly"]`), `#st-fr-reload`, `#st-fr-add` (`data-act="friends"`); cups with `[data-act="refresh"]`
@@ -3077,8 +3078,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (band top row / line / goals, the formation dialog, the 카드 선택권 panel and 거래소에 팔기, the MOM odds link, 칭호 badges,
     the 베스트 XI tile, 미션 item rows) for text under 13 px, controls under 44 px and, under reduced motion, running
     animations.
-- `node tests/small-mends.test.js` (5 tests; 2026-12-27): the day in 전체 채팅 and in the 우편함's chats, the 공지 of a new save, the frame of
-  아레나, a double press on 경기장 목록.
+- `node tests/small-mends.test.js` (6 tests; 2026-12-27): the day in 전체 채팅 and in the 우편함's chats, the 공지 of a new save, the frame of
+  아레나, a double press on 경기장 목록 and on 로비로, the result on a narrow phone.
 - `node tests/world.test.js` (4 tests, with `tests/fake-db.js`): 전체 채팅's documents and merge, two accounts
   talking live, lines taken back, a viewer who may not write, no store.
 - `node tests/online-hardening.test.js` (24 tests, with `tests/fake-db.js`; pass-1 fix, 2026-12-22): reads the Firestore

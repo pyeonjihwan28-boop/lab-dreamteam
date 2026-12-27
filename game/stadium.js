@@ -192,6 +192,17 @@ function goHTML(s, hasTeam, save = null) {
   return `<button type="button" class="btn btn-primary st-go" data-act="play" data-id="${esc(s.id)}"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
 }
 
+/** The whole result in the window, clear of what floats at its foot (scroll-margin in stadium.css); one that is taller than the window from its first word. */
+export function seeResult(box, root) {
+  if (!box || !box.scrollIntoView) return;
+  // (from the box that slides in, 6 px as it comes: measured from outside it, a result that fits was taken for too tall)
+  const at = (e) => e.getBoundingClientRect(), top = box.querySelector('.st-res') || box, whole = (e) => at(e).bottom - at(top).top + 72 <= root.clientHeight;
+  const big = box.querySelector('.btn-lg'), last = box.querySelector('.st-res-acts > :last-child');
+  // on the narrowest phones 로비로 reaches into the corner of 랩's button: there it stands clear of it too, if the result still fits
+  const see = last && at(last).right > root.clientWidth - 64 && whole(last) ? last : big, fits = !see || whole(see);
+  try { (fits && see ? see : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
+}
+
 /**
  * The order of the list (2026-12-26; it was s1 to s9): the open ones from the player's own league down - those that can be paid
  * first, so nobody without coins looks for the free one - and then the locked ones, the next league first.
@@ -1488,17 +1499,7 @@ class Screen {
     if (this.played && !this.app.fast) calmHands(this.root);
     const first = this.played ? box : this.$('#st-result .btn');
     if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
-    this.seeResult(box);
-  }
-
-  /** The whole result in the window, clear of what floats at its foot (scroll-margin in stadium.css); one that is taller than the window from its first word. */
-  seeResult(box) {
-    if (!box || !box.scrollIntoView) return;
-    const at = (e) => e.getBoundingClientRect(), whole = (e) => at(e).bottom - at(box).top + 72 <= this.root.clientHeight;
-    const big = box.querySelector('.btn-lg'), last = box.querySelector('.st-res-acts > :last-child');
-    // on the narrowest phones 로비로 reaches into the corner of 랩's button: there it stands clear of it too, if the result still fits
-    const see = last && at(last).right > this.root.clientWidth - 64 && whole(last) ? last : big, fits = !see || whole(see);
-    try { (fits && see ? see : box).scrollIntoView({ block: fits ? 'nearest' : 'start' }); } catch (err) { /* ignore */ }
+    seeResult(box, this.root);
   }
 
   /* ----- 승부차기 ----- */
