@@ -28,6 +28,15 @@
 .td-rule b { color: var(--green); font-weight: 800; }
 .td-how { display: grid; gap: 5px; margin: 0; padding: 0 0 0 18px; color: var(--ink); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .td-how li::marker { color: var(--green); font-weight: 900; }
+/* the four lab teams of the day and where each is weak */
+.td-foes { display: grid; gap: 7px; width: 100%; }
+.td-foes h3 { margin: 0; color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); }
+.td-foes h3 small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); }
+.td-foes ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.td-foes li { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 0 8px; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); }
+.td-foes li .td-em { grid-row: 1 / 3; }
+.td-foes li b { font: 900 calc(14px * var(--fz))/1.2 var(--f-display); }
+.td-foes li > span:last-child { color: var(--green); font: 800 calc(14px * var(--fz))/1.2 var(--f-body); }
 .td-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .td-day { display: grid; align-content: center; justify-items: center; gap: 3px; width: 100%; min-height: 64px; padding: 6px 4px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); cursor: pointer; }
 .td-day b { color: var(--paper); font-size: calc(19px * var(--fz)); line-height: 1.1; }
@@ -57,6 +66,30 @@
 .td-c { position: relative; min-width: 0; }
 .td-c > .card { display: block; width: 100%; }
 .td-over { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 7px; border-radius: 5px; background: var(--black); color: var(--paper); font: 800 13px/1.15 var(--f-body); white-space: nowrap; pointer-events: none; }
+/* the three lines: mine as they grow, a stroke for every lab team's opposite line, its badge lit once mine is longer (it is told by a green edge too, not by colour alone) */
+.td-play.has-lines { grid-template-rows: auto minmax(0, 1fr) auto; }
+.td-lines { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel); }
+.td-line { display: grid; grid-template-columns: calc(86px * var(--fz)) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 26px; }
+.td-line dt { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.td-line dt b { color: var(--paper); font: 900 calc(16px * var(--fz))/1.1 var(--f-display); }
+.td-line dt small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.1 var(--f-body); }
+.td-line dd { display: grid; grid-template-columns: minmax(0, 1fr) calc(32px * var(--fz)) auto; align-items: center; gap: 8px; margin: 0; }
+.td-line dd > b { color: var(--paper); font-size: calc(21px * var(--fz)); line-height: 1; text-align: right; }
+.td-line.is-next dd > b { color: var(--green); }
+.td-bar { position: relative; height: 12px; border-radius: 3px; background: #333; }
+.td-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--green); }
+.td-bar .is-more { background: #d9ffd6; }
+.td-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--paper); box-shadow: 0 0 0 1px var(--black); }
+.td-beat { display: flex; gap: 3px; }
+.td-beat .td-em { width: 22px; height: 22px; border-radius: 50%; opacity: .32; filter: grayscale(1); }
+.td-beat .td-em.is-on { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--green); }
+.td-beat .td-em.is-new { box-shadow: 0 0 0 2px #d9ffd6; }
+.td-give { display: block; margin-top: 5px; color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); text-align: center; white-space: nowrap; }
+.is-over .td-give { opacity: .45; }
+.td-soon { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); }
+.td-soon span { white-space: nowrap; }
+.td-soon b { color: var(--ink); font-size: calc(16px * var(--fz)); }
+@container (max-height: 120px) { .td-play.has-lines .pitch { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .is-next-round .td-c { animation: td-in .2s var(--ease) both; }
   .is-next-round .td-c:nth-child(2) { animation-delay: .03s; } .is-next-round .td-c:nth-child(3) { animation-delay: .06s; } .is-next-round .td-c:nth-child(4) { animation-delay: .09s; }
@@ -131,6 +164,8 @@
 .td-duel dt:first-child { text-align: right; }
 .td-duel dd { margin: 0; color: var(--muted); font-size: calc(20px * var(--fz)); text-align: center; }
 .td-duel .is-up { color: var(--green); }
+.td-duel.is-lines > div { padding: 5px 8px; border-radius: 6px; background: var(--panel-2); }
+.td-duel.is-lines .is-won dt:first-child, .td-duel.is-lines .is-lost dt:last-child { color: var(--paper); }
 .td-team-pitch { width: min(100%, 300px, 52vh); }
 
 /* the song's tag and 랩's button stand in the lower corners: not on a phone, where they lay on the buttons and on my own row; on a computer the tag stays beside the
@@ -158,6 +193,8 @@ body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
   .td-mine-pitch { width: min(100%, (100vh - var(--hdr-h) - 220px) / 1.2); min-width: 170px; }
   .td-play { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 46%); gap: 24px; }
   .td-side { align-content: center; }
+  .td-play.has-lines { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 46%); gap: 12px 24px; }
+  .has-lines .td-field { grid-column: 1; grid-row: 1 / 3; } .has-lines .td-lines { grid-column: 2; grid-row: 1; } .has-lines .td-side { grid-column: 2; grid-row: 2; }
   .td-now { justify-content: start; gap: 34px; }
 }
 @media (max-width: 479px) {

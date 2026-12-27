@@ -14,11 +14,18 @@
 import { FORMATIONS, LABS, LAB, buildDB, hashStr, mulberry32 } from './data.js';
 import { teamStats } from './logic.js';
 import { dreamTeam, strength } from './sim.js';
+import { goalsOfLines, sumLines, lineOf, duel } from './day-lines.js';
 import { DAY_KEEP, DAY_GRACE_MS, kstDay, normalizeDay } from './day-data.js';
 
 /** Raised by hand for a change of the rules that dayStamp() would not see by itself. */
 export const DAY_RULES = 2;
 export const ROUNDS = 7;
+/**
+ * The first day under the three lines (day-lines.js): 20816 = 2026-12-29. A day before it is played, shown and stamped as it always was, so an old page and a new one say the same about it.
+ * It must be a day AFTER the one on which this is published (tests/day-lines.test.js looks at it). To move it: this number, then tools/stamp-version.mjs and tools/build-single.mjs. After the publication it stays for ever.
+ */
+export const LINES_FROM = 20816;
+export const hasLines = (d) => d >= LINES_FROM;
 const DAY_MS = 86400000, KST = 9 * 3600000;
 const FORMS = ['321', '231', '312', '222'];     // one a day, in turn
 const ROOM = [4, 3, 5];                         // the limit above the average of the day's cards, per card; the same for four days
@@ -128,6 +135,8 @@ export function placed(b, p) {
   picksOf(p).forEach((k, i) => { ids[b.rounds[i].slot] = b.rounds[i].cards[k].id; });
   return ids;
 }
+/** The three lines of a team as far as the picks go, 케미 in them: [공격, 중앙, 수비]. */
+export const linesAt = (b, p) => sumLines(b, p, statsAt(b, p).chemBonus);
 export const statsAt = (b, p) => teamStats(b.form, placed(b, p));
 
 /* ------------------------------------------------------------------ the four lab teams */
@@ -154,12 +163,31 @@ export function pickBy(b, worth) {
   }
   return p;
 }
+// Under the lines: two of the four are weak in the same line, one has everything in one line, one goes by 케미. Which, is another every day, and it stands on the first screen.
+function planOf(b) { const rng = mulberry32(hashStr(`day|${b.d}|plans`)), a = Math.floor(rng() * 3), c = (a + 1 + Math.floor(rng() * 2)) % 3, two = (x) => [0, 1, 2].filter((l) => l !== x); return shuffled([{ aim: two(a), bold: 4 }, { aim: two(a), bold: 11 }, { aim: [c], bold: 4 }, { aim: null, bold: 0 }], rng); }
+/** Seven picks towards the lines in `aim` (null: by 케미). bold: how far over its fair share of the limit a card for those lines may be, so two teams with the same aim differ. */
+export function pickLines(b, { aim, bold }) {
+  let p = '';
+  while (p.length < ROUNDS) {
+    const i = p.length, have = sumLines(b, p, 0), fair = roomOf(b, p).mean, low = aim ? Math.min(...aim.map((l) => have[l])) : 0; let best = -1, top = -Infinity;
+    b.rounds[i].cards.forEach((c, k) => {
+      if (!mayTake(b, p, k)) return;
+      const l = lineOf(b, i, k), on = !!aim && aim.includes(l), first = on && have[l] === low;
+      const v = aim ? (first ? 12 : on ? 8 : 0) - 0.7 * Math.abs(c.ovr - fair - (first ? bold : -5)) : 0.3 * statsAt(b, `${p}${k}`).chem - Math.abs(c.ovr - fair);
+      if (v > top) { top = v; best = k; }
+    });
+    p += best;
+  }
+  return p;
+}
 const coachPicks = new Map();
 /** [{ uid: 'lab-KH', lab, name, way, p }] */
 export function labTeams(b) {
   let l = coachPicks.get(b.d);
   if (!l) {
-    l = WAYS.map((w) => ({ uid: `lab-${w.lab}`, lab: w.lab, name: LAB[w.lab].mark, way: w.way, p: pickBy(b, w.worth) }));
+    const aims = hasLines(b.d) ? planOf(b) : null;
+    const taken = new Set(), draft = (a) => { let p = ''; for (let k = 0; k < 6; k++) { p = pickLines(b, { ...a, bold: a.bold + 3 * k }); if (!taken.has(p)) break; } taken.add(p); return p; };     // (never twice the same seven)
+    l = WAYS.map((w, i) => ({ uid: `lab-${w.lab}`, lab: w.lab, name: LAB[w.lab].mark, way: aims ? '' : w.way, p: aims ? draft(aims[i]) : pickBy(b, w.worth) }));
     if (coachPicks.size > 24) coachPicks.clear();
     coachPicks.set(b.d, l);
   }
@@ -174,7 +202,7 @@ function side(b, p) {
   if (!t) {
     const ids = placed(b, p), stats = teamStats(b.form, ids);
     t = { ids, stats, sim: dreamTeam(ids, buildDB(), { chemBonus: stats.chemBonus }) };
-    t.str = strength(t.sim);
+    t.str = strength(t.sim); t.v = hasLines(b.d) ? sumLines(b, p, stats.chemBonus) : null; t.p = p;
     if (sides.size > 1200) sides.clear();
     sides.set(key, t);
   }
@@ -202,6 +230,17 @@ function playDay(s, t, seed) {
   });
   return { score: n, goals: goals.sort((x, y) => x.minute - y.minute) };
 }
+// Under the lines: the goals come from what the lines did, and so do the men who score them.
+function playLines(b, s, t, seed) {
+  const rng = mulberry32(seed), n = goalsOfLines(s.v, t.v, rng), free = Array.from({ length: MINUTES }, (_, i) => i + 1), goals = [];
+  [[s, t], [t, s]].forEach(([x, y], i) => {
+    const won = duel(x.v, y.v), line = new Map(Array.from(x.p, (k, q) => [b.rounds[q].slot, lineOf(b, q, +k)])), men = x.sim.players;
+    // whose line broke through scores most; the back line hardly ever, a keeper never
+    const w = men.map((m, slot) => (SCORES[m.pos] ? (1 + SCORES[m.pos] / 6) * [won[0] > 0 ? 6 : 2, won[1] > 0 ? 4 : 1.5, 0.3][line.get(slot)] * Math.max(1, m.ovr - 65) : 0)), sum = w.reduce((a, c) => a + c, 0);
+    for (let k = 0; k < n[i]; k++) { let z = rng() * sum, at = 0; while (at < men.length - 1 && (z -= w[at]) >= 0) at += 1; if (!w[at]) at = w.indexOf(Math.max(...w)); goals.push({ mine: !i, name: men[at].name, id: men[at].id, line: line.get(at), minute: free.splice(Math.floor(rng() * free.length), 1)[0] }); }
+  });
+  return { score: n, goals: goals.sort((x, y) => x.minute - y.minute) };
+}
 const played = new Map();
 /** A team as the match picture wants it (view/reel.js): the seven men and their formation. */
 export const squadOf = (b, p) => ({ players: side(b, p).sim.players, formation: b.form });
@@ -223,7 +262,7 @@ export function meeting(b, p, q) {
   const turned = p > q, [x, y] = turned ? [q, p] : [p, q], key = `day|${b.d}|${x}|${y}`;
   let g = played.get(key);
   if (!g) {
-    g = playDay(side(b, x), side(b, y), hashStr(key));
+    g = hasLines(b.d) ? playLines(b, side(b, x), side(b, y), hashStr(key)) : playDay(side(b, x), side(b, y), hashStr(key));
     if (played.size > 40000) played.clear();
     played.set(key, g);
   }
@@ -239,7 +278,7 @@ export function dayTable(b, people, only = null) {
   const seen = new Set();
   const rows = [...(Array.isArray(people) ? people : []).filter((x) => x && x.uid && isTeam(b, x.p) && !seen.has(x.uid) && seen.add(x.uid)).map((x) => ({ uid: x.uid, name: x.name, lab: '', way: '', face: x.face || '', me: !!x.me, p: x.p })),
     ...labTeams(b).map((x) => ({ ...x, face: '', me: false }))].filter((x) => !only || only.has(x.uid))
-    .map((x) => { const t = side(b, x.p); return { ...x, ids: t.ids, stats: t.stats, str: t.str, w: 0, e: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, k: 0 }; });
+    .map((x) => { const t = side(b, x.p); return { ...x, ids: t.ids, stats: t.stats, str: t.str, v: t.v, w: 0, e: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, k: 0 }; });
   for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
     const x = rows[i], y = rows[j], [g, h] = meeting(b, x.p, y.p).score;
     x.gf += g; x.ga += h; y.gf += h; y.ga += g;
@@ -252,6 +291,19 @@ export function dayTable(b, people, only = null) {
   return rows;
 }
 
+/** The stamp of day d: the old one for every day before the lines, so those days still meet on old and new pages. */
+export const stampOf = (d) => (hasLines(d) ? lineStamp() : dayStamp());
+/** Under whose rules a row of day d may stand in its table: the day's own; and one made on a page of before, for the cards, the limit and the task are the same and its seven picks say all. */
+export const reads = (d, s) => s === stampOf(d) || (hasLines(d) && s === dayStamp());
+let lined = '';
+function lineStamp() {
+  if (lined) return lined;
+  const seen = [dayStamp()];
+  // (four days far off, so that it stays the same whatever day the lines begin)
+  for (let d = 21000; d < 21004; d++) { const b = dayBoard(d); seen.push(dayTable(b, []).map((x) => [x.uid, x.p, x.v, x.pts, x.gd, x.gf])); }
+  lined = `${DAY_RULES + 1}-${hashStr(JSON.stringify(seen)).toString(36)}`;
+  return lined;
+}
 let mark = '';
 /** The rules in one word: a fingerprint of the cards' numbers, the deal, the lab teams and the match engine. Teams made under another one are not in the table. */
 export function dayStamp() {
@@ -277,25 +329,25 @@ const rowOf = (day, d) => day.got.find((g) => g.d === d) || null;
  *   last (the newest finished day whose final table I have not seen, or null), away (whole days since the last finished one, 0 without one), n, top }
  */
 export function dayStatus(save, ms) {
-  const day = normalizeDay(save && save.day), d = kstDay(ms), s = dayStamp(), mine = rowOf(day, d);
+  const day = normalizeDay(save && save.day), d = kstDay(ms), s = stampOf(d), mine = rowOf(day, d);
   const run = day.run && day.run.d === d && day.run.s === s ? day.run : null;
   const before = day.got.find((g) => g.d < d) || null;
-  const last = day.got.find((g) => !g.late && g.s === s && g.d < d && g.d > d - DAY_KEEP && g.d > seenTo(day, d) && ms >= dayClose(g.d)) || null;
+  const last = day.got.find((g) => !g.late && reads(g.d, g.s) && g.d < d && g.d > d - DAY_KEEP && g.d > seenTo(day, d) && ms >= dayClose(g.d)) || null;
   return { d, board: dayBoard(d), state: mine && mine.s === s ? 'done' : run ? 'run' : mine ? 'again' : 'new', at: run ? run.p.length : 0, mine, last, away: before ? d - before.d : 0, n: day.n, top: day.top };
 }
 
 /** Why day d cannot be drafted now, or ''. */
 export function whyNot(save, d, ms) {
-  const day = normalizeDay(save && save.day), today = kstDay(ms), s = dayStamp(), g = rowOf(day, d), r = day.run;
+  const day = normalizeDay(save && save.day), today = kstDay(ms), s = stampOf(d), g = rowOf(day, d), r = day.run;
   if (!(d <= today && d > today - DAY_KEEP)) return '지난 7일 것만 할 수 있어요';
   if (g && (g.s === s || d !== today)) return '이미 했어요';
-  if (r && r.s === s && r.d === today && d !== today && r.p.length) return '오늘 것부터 끝내요';
+  if (r && r.s === stampOf(r.d) && r.d === today && d !== today && r.p.length) return '오늘 것부터 끝내요';
   return '';
 }
 /** Begins the draft of day d or goes on with it: the run, or null when it may not be. */
 export function beginDay(save, d, ms) {
   if (whyNot(save, d, ms)) return null;
-  const day = own(save), s = dayStamp();
+  const day = own(save), s = stampOf(d);
   if (!day.run || day.run.d !== d || day.run.s !== s) day.run = { d, p: '', s };
   // picks that the rules do not allow (a save changed by hand): from the first round
   const b = dayBoard(d);
@@ -308,7 +360,7 @@ export function beginDay(save, d, ms) {
  */
 export function takeCard(save, d, p, k, ms) {
   const day = own(save), r = day.run, b = dayBoard(d);
-  if (!r || r.d !== d || r.p !== p || r.s !== dayStamp()) return { ok: false, done: null, why: 'moved' };
+  if (!r || r.d !== d || r.p !== p || r.s !== stampOf(d)) return { ok: false, done: null, why: 'moved' };
   if (!mayTake(b, p, k)) return { ok: false, done: null, why: 'limit' };
   r.p = `${p}${k}`;
   if (r.p.length < ROUNDS) return { ok: true, done: null, why: '' };
@@ -332,9 +384,9 @@ export function notePlace(save, d, k, of, final, ms = dayClose(d)) {
 }
 /** The seven days before today, the newest first: [{ d, row (mine or null), run (picks made so far) }]. It begins with the first day I did: before that nothing was missed. */
 export function pastDays(save, ms) {
-  const day = normalizeDay(save && save.day), today = kstDay(ms), s = dayStamp();
+  const day = normalizeDay(save && save.day), today = kstDay(ms);
   const first = day.got.length >= day.n ? Math.min(...day.got.filter((g) => !g.late).map((g) => g.d), today) : 0;
-  return Array.from({ length: DAY_KEEP - 1 }, (_, i) => today - 1 - i).filter((d) => d >= first || !!rowOf(day, d)).map((d) => ({ d, row: rowOf(day, d), run: day.run && day.run.d === d && day.run.s === s ? day.run.p.length : 0 }));
+  return Array.from({ length: DAY_KEEP - 1 }, (_, i) => today - 1 - i).filter((d) => d >= first || !!rowOf(day, d)).map((d) => ({ d, row: rowOf(day, d), run: day.run && day.run.d === d && day.run.s === stampOf(d) ? day.run.p.length : 0 }));
 }
 
 /**

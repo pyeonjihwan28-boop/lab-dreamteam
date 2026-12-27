@@ -2,6 +2,7 @@
 // as they were played (day-rules.js meeting) and from what the two teams brought; nothing is made up for the show.
 
 import { ROUNDS, meeting } from './day-rules.js';
+import { LINES, duel, whyLine } from './day-lines.js';
 
 const HALF = (of) => Math.ceil(of / 2);
 export const topHalf = (k, of) => k >= 1 && k <= HALF(of);
@@ -69,6 +70,19 @@ export function matchOfDay(b, me, rows, lines) {
     if (g + h && v > top) { top = v; best = r; }
   }
   return best;
+}
+
+/* Under the three lines (day-lines.js; rows with `v`): why a match went as it did, and what to think of tomorrow. The duels below them are for the days before. */
+
+/** One plain line, true beside the score [mine, theirs]. */
+export const whyOf = (me, r, score) => (me.p === r.p ? '나와 똑같은 일곱 장' : whyLine(me.v, r.v, score));
+/** For tomorrow: the line that gave way most often in the matches I lost, '' when I lost none, or no line stands out. */
+export function weakest(b, rows) {
+  const me = rows.find((r) => r.me), n = [0, 0, 0];
+  if (!me || !me.v) return '';
+  for (const r of rows) { if (r.me) continue; const [g, h] = meeting(b, me.p, r.p).score; if (g < h) duel(me.v, r.v).forEach((x, i) => { if (x < 0) n[i] += 1; }); }
+  const top = Math.max(...n), at = n.flatMap((x, i) => (x === top ? [i] : []));
+  return top && at.length === 1 ? `가장 자주 밀린 줄은 ${LINES[at[0]]}${at[0] === 2 ? '예요' : '이에요'}` : '';
 }
 
 /**

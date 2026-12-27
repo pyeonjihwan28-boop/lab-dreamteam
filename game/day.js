@@ -14,7 +14,8 @@ import { headHTML, secHead, ico } from './meta.js';
 import { takeNewest } from './hub.js';
 import { awayDoor, awayHTML, awayRows, loadAway, playAway, sawRows } from './away.js';
 import * as R from './day-rules.js';
-import { topHalf, linesOf, matchOfDay, duels, keyGoal, lesson, halves, sameCards } from './day-story.js';
+import { LINES, FACES, duel, planWord, richLine, lineOf } from './day-lines.js';
+import { topHalf, linesOf, matchOfDay, duels, keyGoal, lesson, halves, sameCards, weakest, whyOf } from './day-story.js';
 import { createReel } from './view/reel.js';
 
 const T = { root: null, app: null, gen: 0, mode: 'open', d: 0, sel: -1, selAt: 0, quietTo: 0, all: false, wait: false, rows: null, stale: false, from: 0, me: '', count: null, last: null, asked: 0, turn: '', tick: 0, show: null, late: 0, past: false, awAll: false, awTop: false, born: -Infinity };
@@ -44,22 +45,25 @@ export const placeText = (g) => (!g || !g.k ? '완료' : topHalf(g.k, g.of) ? `$
 
 /** The teams of day d out of the list the store gave, me from my own save (never from what was read). */
 export function peopleOf(rows, d, mine, myUid, myName) {
-  const b = R.dayBoard(d), s = R.dayStamp(), out = [];
+  const b = R.dayBoard(d), out = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r || !r.uid || r.uid === myUid) continue;
-    const g = (Array.isArray(r.got) ? r.got : []).find((x) => x && x.d === d && x.s === s);
+    const g = (Array.isArray(r.got) ? r.got : []).find((x) => x && x.d === d && R.reads(d, x.s));
     if (g && R.isTeam(b, g.p)) out.push({ uid: r.uid, name: L.cleanName(r.name) || '이름 없는 감독', face: r.face || '', p: g.p });
   }
-  if (mine && mine.s === s) out.unshift({ uid: myUid || 'me', name: myName || '나', me: true, p: mine.p });
+  if (mine && R.reads(d, mine.s)) out.unshift({ uid: myUid || 'me', name: myName || '나', me: true, p: mine.p });
   return out;
 }
 const tableOf = (d) => R.dayTable(R.dayBoard(d), peopleOf(T.rows, d, rowOf(d), T.me, L.profileName(T.app.save)));
 /** What each match of day d tells, and our meeting of the day before with the same people. */
 function storyOf(d, rows) {
   const b = R.dayBoard(d), me = rows.find((r) => r.me), y = Array.isArray(T.rows) && d - 1 >= T.from ? new Map(peopleOf(T.rows, d - 1, null, T.me, '').map((r) => [r.uid, r.p])) : new Map(), g = rowOf(d - 1);
-  const mine = g && !g.late && g.s === R.dayStamp() ? g.p : '';
+  const mine = g && !g.late && R.reads(d - 1, g.s) ? g.p : '';
   const lines = linesOf(b, me, rows, (r) => (mine && y.has(r.uid) ? R.meet(R.dayBoard(d - 1), mine, y.get(r.uid)) : null));
-  return { lines, best: matchOfDay(b, me, rows, lines) };
+  const best = matchOfDay(b, me, rows, lines);
+  // (under the three lines a row says why; which match is the one of the day still goes by the tale)
+  if (me && me.v) for (const r of rows) if (!r.me) lines.set(r.uid, { ...lines.get(r.uid), text: whyOf(me, r, R.meet(b, me.p, r.p)) });
+  return { lines, best };
 }
 const countOn = (d) => (Array.isArray(T.rows) ? peopleOf(T.rows, d, null, T.me, '').length : null);
 
@@ -90,7 +94,7 @@ function note() {
   let news = false;
   for (const d of new Set([T.mode === 'table' ? T.d : 0, T.last ? T.last.d : 0])) {
     const g = d && rowOf(d);
-    if (!g || d < T.from || g.s !== R.dayStamp()) continue;
+    if (!g || d < T.from || !R.reads(d, g.s)) continue;
     const rows = tableOf(d), me = rows.find((r) => r.me);
     if (me && R.notePlace(T.app.save, d, me.k, rows.length, nowMs() >= R.dayClose(d), nowMs())) news = true;
   }
@@ -123,9 +127,19 @@ function lastHTML(last) {
   </section>`;
 }
 
+/** What is known of the others before I pick: the four lab teams and where each is weak; and the line in which people are strong most often. */
+function foesHTML(b) {
+  if (!R.hasLines(b.d)) return '';
+  return `<div class="td-foes"><h3>오늘의 네 팀 <small>컴퓨터</small></h3><ul>${R.labTeams(b).map((t) => `<li><span class="td-em" aria-hidden="true">${emblemSVG(t.lab, { size: 26 })}</span><b>${esc(t.name)}</b> <span>${planWord(R.linesAt(b, t.p))}</span></li>`).join('')}</ul>
+    <p class="td-sub">센 카드는 ${LINES[richLine(b)]}에 많아요</p></div>`;
+}
+/** The three sentences of the rules: the first time, and on the first days under the lines. */
+const HOW = ['카드마다 오늘 힘을 보태는 줄이 하나 있어요: 공격, 중앙, 수비', '내 공격은 상대 수비와, 중앙은 중앙과, 내 수비는 상대 공격과 붙어요', '세 줄 가운데 두 줄을 이기면 거의 이겨요'];
+const newRules = (st) => R.hasLines(st.d) && !(T.app.save.day && Array.isArray(T.app.save.day.got) ? T.app.save.day.got : []).some((g) => R.hasLines(g.d) && g.s === R.stampOf(g.d));
+
 function todayHTML(st) {
   const b = st.board, done = st.state === 'done';
-  const first = !st.n && !done;
+  const first = !done && (R.hasLines(st.d) ? newRules(st) : !st.n);
   const g = st.mine;
   const say = done ? `${placeText(g)} · 0시에 새 카드` : st.state === 'again' ? '새 판에서 한 번 더 할 수 있어요' : st.away > 7 ? '다시 반가워요 · 오늘 것부터 해요' : '';
   const n = T.rows ? countOn(st.d) : T.count;
@@ -134,7 +148,8 @@ function todayHTML(st) {
     <div class="td-today-tx">
       <h2 id="td-today-h">${R.dayText(st.d)} 드래프트</h2>
       <dl class="td-facts"><div class="td-task"><dt>오늘의 조건</dt><dd>${esc(b.twist.text)}</dd></div><div><dt>포메이션</dt><dd class="num">${esc(b.name)}</dd></div><div><dt>OVR 합계 한도</dt><dd class="num">${b.limit}</dd></div></dl>
-      ${first ? `<ol class="td-how"><li>카드 넷 중 하나씩, 일곱 번</li><li>OVR 합계는 한도 안에서, 오늘의 조건대로</li><li>오늘 한 모두의 팀과 저절로 한 번씩 경기</li></ol>` : '<p class="td-sub">모두 같은 카드 · 하루 한 번</p>'}
+      ${done ? '' : foesHTML(b)}
+      ${first ? `<ol class="td-how">${(R.hasLines(st.d) ? [...(st.n ? [] : ['카드 넷 중 하나씩 일곱 번, 그다음 오늘 한 모두와 저절로 경기해요']), ...HOW] : ['카드 넷 중 하나씩, 일곱 번', 'OVR 합계는 한도 안에서, 오늘의 조건대로', '오늘 한 모두의 팀과 저절로 한 번씩 경기']).map((x) => `<li>${x}</li>`).join('')}</ol>` : '<p class="td-sub">모두 같은 카드 · 하루 한 번</p>'}
       ${say ? `<p class="td-say">${esc(say)}</p>` : ''}
       ${done ? `<button type="button" class="btn btn-primary btn-lg" data-act="table" data-d="${st.d}">표 보기</button>`
         : `<button type="button" class="btn btn-primary btn-lg" id="td-start" data-act="start" data-d="${st.d}">${st.state === 'run' ? `이어서 ${st.at} / ${R.ROUNDS}` : '시작'}</button>`}
@@ -149,7 +164,7 @@ function pastHTML(st) {
   // after a long pause no row of empty boxes: one button
   if (!T.past && !days.some((x) => x.row || x.run)) return '<p class="td-btns"><button type="button" class="btn btn-ghost" data-act="past">지난 카드도 해 보기</button></p>';
   const cells = days.map((x) => {
-    const old = x.row && x.row.s !== R.dayStamp();
+    const old = x.row && !R.reads(x.d, x.row.s);
     const word = x.row ? (x.row.late && x.row.k ? (topHalf(x.row.k, x.row.of) ? `했다면 ${x.row.k}위` : '완료') : x.row.k && topHalf(x.row.k, x.row.of) ? `${x.row.k}위 / ${x.row.of}팀` : '완료') : x.run ? `이어서 ${x.run} / ${R.ROUNDS}` : '해 보기';
     return `<li><button type="button" class="td-day${x.row ? ' is-done' : ''}" data-act="${x.row ? 'table' : 'start'}" data-d="${x.d}"${old ? ' disabled' : ''}><b class="num">${R.dayText(x.d)}</b><span>${esc(word)}</span></button></li>`;
   }).join('');
@@ -191,11 +206,34 @@ const whole = (x) => (x === null ? '–' : Math.round(x));
 /** What decides the matches stands here as the team grows: attack and defence, 케미 in them already. */
 function factsHTML(b, p) {
   const on = T.sel >= 0, q = on ? `${p}${T.sel}` : p, seen = R.roomOf(b, q), st = R.statsAt(b, q), w = R.powerOf(b, q);
-  const cell = (k, v, small = '', next = on) => `<div${next ? ' class="is-next"' : ''}><dt>${k}</dt><dd><b class="num">${v}</b>${small ? `<small>${small}</small>` : ''}</dd></div>`;
+  const lines = R.hasLines(b.d), cell = (k, v, small = '', next = on) => `<div${next ? ' class="is-next"' : ''}><dt>${k}</dt><dd><b class="num">${v}</b>${small ? `<small>${small}</small>` : ''}</dd></div>`;
   return cell('라운드', `${p.length + 1} / ${R.ROUNDS}`, '', false)
     + cell('남은 한도', seen.left, seen.rest ? `한 장에 ${Math.floor(seen.mean)}` : '')
-    + cell('공격 · 수비', `${whole(w.atk)} · ${whole(w.def)}`)
+    + (lines ? '' : cell('공격 · 수비', `${whole(w.atk)} · ${whole(w.def)}`))
     + cell('케미', st.chem, st.chemBonus ? `OVR +${st.chemBonus}` : '');
+}
+/** The most any lab team has in a line: the length of the bars, the same for all three. */
+const fullLine = (b) => 1.12 * Math.max(...R.labTeams(b).flatMap((t) => R.linesAt(b, t.p)), 50);
+/**
+ * My three lines as they grow. A stroke stands where a lab team's opposite line ends; its badge is lit once mine is longer. With a card looked at: what it adds, in the lighter part of the bar.
+ */
+function linesHTML(b, p) {
+  if (!R.hasLines(b.d)) return '';
+  const now = R.linesAt(b, p), v = T.sel >= 0 ? R.linesAt(b, `${p}${T.sel}`) : now, foes = R.labTeams(b).map((t) => ({ ...t, v: R.linesAt(b, t.p) })), full = fullLine(b), at = (x) => `${Math.min(100, (100 * x) / full).toFixed(1)}%`;
+  return LINES.map((k, i) => {
+    const won = foes.filter((t) => v[i] > t.v[FACES[i]]).length, more = v[i] !== now[i];
+    return `<div class="td-line${more ? ' is-next' : ''}"><dt><b>${k}</b><small>상대 ${LINES[FACES[i]]}</small></dt>
+      <dd><span class="td-bar" aria-hidden="true"><i class="is-more" style="width:${at(v[i])}"></i><i style="width:${at(Math.min(v[i], now[i]))}"></i>${foes.map((t) => `<u style="left:${at(t.v[FACES[i]])}"></u>`).join('')}</span><b class="num">${v[i]}</b>
+      <span class="td-beat" aria-hidden="true">${foes.map((t) => `<span class="td-em${v[i] > t.v[FACES[i]] ? ' is-on' : ''}${v[i] > t.v[FACES[i]] && !(now[i] > t.v[FACES[i]]) ? ' is-new' : ''}">${emblemSVG(t.lab, { size: 20 })}</span>`).join('')}</span><span class="sr-only">컴퓨터 네 팀 가운데 ${won}팀을 이겨요</span></dd></div>`;
+  }).join('');
+}
+/** What card k adds to its line, 케미 of the others in it: '수비 +29'. */
+function giveText(b, p, k) { const i = lineOf(b, p.length, k), a = R.linesAt(b, p), z = R.linesAt(b, `${p}${k}`), n = z[i] - a[i]; return `${LINES[i]} ${n < 0 ? `−${-n}` : `+${n}`}`; }
+/** The four cards of the round to come, small: whether to spend now or to keep is asked here. */
+function soonHTML(b, p) {
+  const i = p.length + 1, r = b.rounds[i];
+  if (!R.hasLines(b.d)) return '';
+  return r ? `<p class="td-soon"><span>다음 ${r.pos}</span>${r.cards.map((c, k) => [c, LINES[lineOf(b, i, k)]]).sort((x, y) => y[0].ovr - x[0].ovr).map(([c, l]) => `<span><b class="num">${c.ovr}</b> ${l}</span>`).join('')}</p>` : '<p class="td-soon"><span>마지막 카드예요</span></p>';
 }
 function fieldHTML(b, p) {
   const seen = T.sel >= 0 ? `${p}${T.sel}` : p, ids = R.placed(b, seen);
@@ -209,18 +247,20 @@ function pickHTML() {
     const over = R.whyCard(b, p, k), me = T.sel === k;
     const html = cardHTML(c, { size: 'sm', button: true, state: over ? 'disabled' : '', cls: me ? 'is-selected' : '' })
       .replace('<button type="button"', `<button type="button" role="radio" aria-checked="${me}" data-k="${k}"`);
-    return `<div class="td-c${over ? ' is-over' : ''}">${html}${over ? `<span class="td-over">${over === 'limit' ? '한도 초과' : esc(b.twist.no)}</span>` : ''}</div>`;
+    return `<div class="td-c${over ? ' is-over' : ''}">${html}${over ? `<span class="td-over">${over === 'limit' ? '한도 초과' : esc(b.twist.no)}</span>` : ''}${R.hasLines(b.d) ? `<span class="td-give">${giveText(b, p, k)}</span>` : ''}</div>`;
   }).join('');
   return `<div class="td-top">
       <button type="button" class="td-back" data-act="home" aria-label="로비로">${ico('back', 22)}</button>
       <h1 class="sr-only">오늘의 드래프트 ${esc(R.dayText(T.d))}</h1>
       <dl class="td-facts td-now" id="td-now" aria-live="polite">${factsHTML(b, p)}</dl>
     </div>
-    <div class="td-play">
+    <div class="td-play${R.hasLines(b.d) ? ' has-lines' : ''}">
+      ${R.hasLines(b.d) ? `<dl class="td-lines" id="td-lines" aria-label="내 세 줄">${linesHTML(b, p)}</dl>` : ''}
       <div class="td-field" id="td-field">${fieldHTML(b, p)}</div>
       <div class="td-side">
         <p class="td-rule"><span>오늘의 조건</span> <b>${esc(b.twist.text)}</b></p>
         <div class="td-hand" id="td-hand" role="radiogroup" aria-label="${esc(`${p.length + 1}번째 카드, ${r.pos}`)}">${cards}</div>
+        ${soonHTML(b, p)}
         <button type="button" class="btn btn-primary btn-lg btn-block" id="td-go" data-act="take"${T.sel >= 0 ? '' : ' disabled'}>${esc(goText(b, p))}</button>
       </div>
     </div>`;
@@ -234,6 +274,7 @@ function look(k) {
   const q = (s) => T.root.querySelector(s);
   T.root.querySelectorAll('#td-hand [data-k]').forEach((el) => { const me = Number(el.dataset.k) === k; el.classList.toggle('is-selected', me); el.setAttribute('aria-checked', String(me)); });
   q('#td-now').innerHTML = factsHTML(b, p);
+  if (R.hasLines(b.d)) q('#td-lines').innerHTML = linesHTML(b, p);
   q('#td-field').innerHTML = fieldHTML(b, p);
   const go = q('#td-go'); go.disabled = false; go.textContent = goText(b, p);
 }
@@ -401,13 +442,15 @@ function showStep(rows = true) {
 
 const teamIcon = (r) => (r.lab ? `<span class="td-em" aria-hidden="true">${emblemSVG(r.lab, { size: 30 })}</span>` : r.me ? myHTML(T.app, r.name, { size: 'sm' }) : avatarHTML(r.name, { size: 'sm', face: T.app.db.byId[r.face] || null }));
 
+/** What my team brings, in numbers: '공격 45 · 중앙 55 · 수비 30'. */
+const mineText = (r) => (r.v ? LINES.map((k, i) => `${k} ${r.v[i]}`).join(' · ') : `공격 ${Math.round(r.str.atk)} · 수비 ${Math.round(r.str.def)}`);
 /** A row; `low`: in the lower half, where neither place nor points are told but my own points. tale: what our match was like. */
 function rowHTML(b, r, me, low = false, tale = '') {
   const s = me && !r.me ? R.meet(b, me.p, r.p) : null;
   const won = !s ? '' : s[0] > s[1] ? ' is-won' : s[0] < s[1] ? ' is-lost' : ' is-even', pts = !low || r.me;
   return `<li><button type="button" class="td-row${r.me ? ' is-me' : r.lab ? ' is-lab' : ''}${low ? ' is-low' : ''}" data-act="team" data-uid="${esc(r.uid)}">
     <span class="td-k num">${low ? '' : `${r.k}<span class="sr-only">위</span>`}</span>${teamIcon(r)}
-    <span class="td-nm"><b>${esc(r.name)}${r.lab ? ' <i>컴퓨터</i>' : ''}</b><small>${esc(r.me ? `공격 ${Math.round(r.str.atk)} · 수비 ${Math.round(r.str.def)}` : tale)}</small></span>
+    <span class="td-nm"><b>${esc(r.name)}${r.lab ? ' <i>컴퓨터</i>' : ''}</b><small>${esc(r.me ? mineText(r) : tale)}</small></span>
     <span class="td-vs num${won}">${s ? `<span class="sr-only">나와의 경기 </span>${s[0]} : ${s[1]}` : ''}</span>
     <span class="td-gd num">${pts ? `<span class="sr-only">골득실 </span>${r.gd > 0 ? `+${r.gd}` : r.gd < 0 ? `−${-r.gd}` : 0}` : ''}</span>
     <span class="td-pt num">${pts ? `<b>${r.pts}</b><span class="sr-only">점</span>` : ''}</span>
@@ -431,7 +474,7 @@ function listHTML(b, rows, me, lines = null, all = true) {
 function tableHTML() {
   const b = R.dayBoard(T.d), g = rowOf(T.d), st = status(), today = T.d === st.d;
   const head = headHTML(today ? '오늘의 드래프트' : T.d === st.d - 1 ? '어제의 드래프트' : `${R.dayText(T.d)} 드래프트`, 'DAILY DRAFT');
-  if (!g || g.s !== R.dayStamp()) return `${head}<p class="td-say">판이 바뀌어서 이 표는 볼 수 없어요</p><p><button type="button" class="btn btn-primary" data-act="open">오늘의 드래프트</button></p>`;
+  if (!g || !R.reads(T.d, g.s)) return `${head}<p class="td-say">판이 바뀌어서 이 표는 볼 수 없어요</p><p><button type="button" class="btn btn-primary" data-act="open">오늘의 드래프트</button></p>`;
   if (T.show) {
     const t = metRows();
     return `${head}
@@ -449,7 +492,7 @@ function tableHTML() {
   const rows = tableOf(T.d), me = rows.find((r) => r.me), final = nowMs() >= R.dayClose(T.d), blank = T.wait === true;
   const { lines, best } = storyOf(T.d, rows), shown = shownRows(rows, T.all), some = shown.up.length + shown.low.length < rows.length;
   const tail = T.wait ? (blank ? '' : '다른 팀을 불러와요') : !T.rows ? '지금은 연구실 팀과만 견줘요' : g.late ? '나중에 한 것은 나만 봐요' : final ? '최종 순위' : today ? '내일 0시에 최종 순위와 새 카드' : '곧 최종 순위';
-  const again = st.state !== 'done', next = R.twistOf(st.d + 1), why = g.late ? '' : lesson(rows);
+  const again = st.state !== 'done', next = R.twistOf(st.d + 1), why = g.late ? '' : R.hasLines(T.d) ? weakest(b, rows) : lesson(rows);
   const [x, y] = best ? R.meet(b, me.p, best.p) : [0, 0];
   return `${head}${T.awTop ? awayPart() : ''}
     <div class="td-res">
@@ -473,12 +516,12 @@ function tableHTML() {
 
 /** Our matches of the last seven days up to day d: '최근 맞대결 2승 1무', '' with fewer than two. Read from the list that is there already. */
 function lately(uid, d) {
-  const them = Array.isArray(T.rows) ? T.rows.find((r) => r && r.uid === uid) : null, s = R.dayStamp();
+  const them = Array.isArray(T.rows) ? T.rows.find((r) => r && r.uid === uid) : null;
   if (!them) return '';
   let n = 0; const c = [0, 0, 0];
   for (const x of Array.isArray(them.got) ? them.got : []) {
-    const g = x && x.s === s && x.d <= d ? rowOf(x.d) : null;
-    if (!g || g.late || g.s !== s || !R.isTeam(R.dayBoard(x.d), x.p)) continue;
+    const g = x && x.d <= d && R.reads(x.d, x.s) ? rowOf(x.d) : null;
+    if (!g || g.late || !R.reads(x.d, g.s) || !R.isTeam(R.dayBoard(x.d), x.p)) continue;
     const [a, z] = R.meet(R.dayBoard(x.d), g.p, x.p); n += 1; c[a > z ? 0 : a === z ? 1 : 2] += 1;
   }
   return n > 1 ? `최근 맞대결 ${['승', '무', '패'].map((w, i) => (c[i] ? `${c[i]}${w}` : '')).filter(Boolean).join(' ')}` : '';
@@ -487,19 +530,21 @@ function lately(uid, d) {
 function showTeam(uid) {
   const b = R.dayBoard(T.d), rows = tableOf(T.d), r = rows.find((x) => x.uid === uid), me = rows.find((x) => x.me);
   if (!r || !me) return;
-  const m = r.me ? null : R.meeting(b, me.p, r.p), k = m ? duels(me, r, m.score) : null, same = m ? sameCards(me.p, r.p) : 0;
+  const m = r.me ? null : R.meeting(b, me.p, r.p), k = m && !me.v ? duels(me, r, m.score) : null, same = m ? sameCards(me.p, r.p) : 0;
   const goals = (mine) => m.goals.filter((x) => x.mine === mine).map((x) => `<li><b class="num">${x.minute}분</b> ${esc(x.name)}</li>`).join('');
-  const duel = (l, w, [x, y]) => `<div><dt>${l}</dt><dd class="num${x > y ? ' is-up' : ''}">${x}</dd><dd class="num${y > x ? ' is-up' : ''}">${y}</dd><dt>${w}</dt></div>`;
+  const pair = (l, w, [x, y]) => `<div><dt>${l}</dt><dd class="num${x > y ? ' is-up' : ''}">${x}</dd><dd class="num${y > x ? ' is-up' : ''}">${y}</dd><dt>${w}</dt></div>`;
+  // under the lines: mine and the one that stands against it, face to face, and what they say together
+  const face = () => { const l = duel(me.v, r.v); return `<dl class="td-duel is-lines">${LINES.map((x, i) => `<div class="${l[i] > 0 ? 'is-won' : l[i] < 0 ? 'is-lost' : ''}"><dt>내 ${x}</dt><dd class="num${l[i] > 0 ? ' is-up' : ''}">${me.v[i]}</dd><dd class="num${l[i] < 0 ? ' is-up' : ''}">${r.v[FACES[i]]}</dd><dt>상대 ${LINES[FACES[i]]}</dt></div>`).join('')}</dl><p class="td-say">${esc(whyOf(me, r, m.score))}</p>`; };
   const door = r.lab || r.me ? null : awayDoor(T.app, r.uid);     // what is drawn here is his team of that day; the match is against his best seven, and the button says so
   sfx('click');
   const answer = T.app.dialog({
     title: r.lab ? `${r.name} · 컴퓨터` : r.name,
     body: `<div class="td-team">${m ? `<p class="td-score"><span>나</span><b class="num">${m.score[0]} : ${m.score[1]}</b><span>${esc(r.name)}</span></p>
       ${m.goals.length ? `<div class="td-goals"><ul aria-label="내 골">${goals(true)}</ul><ul aria-label="상대 골">${goals(false)}</ul></div>` : ''}
-      <dl class="td-duel">${duel('내 공격', '상대 수비', k.atk)}${duel('내 수비', '상대 공격', k.def)}</dl>
-      <p class="td-say">${esc(k.word)}</p>
-      <p class="td-sub">${[lately(r.uid, T.d), same ? `같은 카드 ${same}장` : '다른 카드 일곱 장', r.lab ? esc(r.way) : ''].filter(Boolean).join(' · ')}</p>`
-    : `<p class="td-sub">공격 <b class="num">${Math.round(r.str.atk)}</b> · 수비 <b class="num">${Math.round(r.str.def)}</b> · 케미 <b class="num">${esc(r.stats.chem)}</b></p>`}
+      ${k ? `<dl class="td-duel">${pair('내 공격', '상대 수비', k.atk)}${pair('내 수비', '상대 공격', k.def)}</dl>
+      <p class="td-say">${esc(k.word)}</p>` : face()}
+      <p class="td-sub">${[lately(r.uid, T.d), same ? `같은 카드 ${same}장` : '다른 카드 일곱 장', r.v ? planWord(r.v) : r.lab ? esc(r.way) : ''].filter(Boolean).join(' · ')}</p>`
+    : r.v ? `<p class="td-sub">${LINES.map((x, i) => `${x} <b class="num">${r.v[i]}</b>`).join(' · ')} · 케미 <b class="num">${esc(r.stats.chem)}</b></p>` : `<p class="td-sub">공격 <b class="num">${Math.round(r.str.atk)}</b> · 수비 <b class="num">${Math.round(r.str.def)}</b> · 케미 <b class="num">${esc(r.stats.chem)}</b></p>`}
       <div class="td-team-pitch">${pitchHTML(b.form, r.ids, { db: T.app.db, links: r.stats.links })}</div>${door ? `<p class="td-sub">베스트 VII 경기력 나 <b class="num">${door.mine}</b> · 상대 <b class="num">${door.theirs}</b></p>` : ''}</div>`,
     actions: door ? [{ label: '닫기', kind: 'ghost', value: true }, { label: '베스트 VII로 한 판', kind: 'primary', value: 'play' }] : [{ label: '닫기', kind: 'primary', value: true }],
   });

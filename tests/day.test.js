@@ -72,7 +72,7 @@ await test('a first day: one count, seven rounds without a word to the store, th
   const root = fakeRoot(), app = fakeApp({ people: () => [person('a', '가온', [8], (c) => c.ovr), person('b', '나래', [8, 7])] }), before = JSON.parse(JSON.stringify(app.save));
   dayView.render(root, {}, app); await wait();
   assert.deepEqual(app.calls, ['commit', 'count 8']); assert.equal(app.save.day.met, 1);
-  assert.match(text(root), /1\/4 드래프트/); assert.match(text(root), /카드 넷 중 하나씩, 일곱 번/); assert.ok(!/지난 7일/.test(text(root)), 'the first time there is one thing to do');
+  assert.match(text(root), /1\/4 드래프트/); assert.match(text(root), /카드 넷 중 하나씩 일곱 번/); assert.match(text(root), /세 줄 가운데 두 줄을 이기면/); assert.match(text(root), /오늘의 네 팀/); assert.ok(!/지난 7일/.test(text(root)), 'the first time there is one thing to do');
   assert.ok(!/가온|나래/.test(root.innerHTML)); assert.equal(root.parts['#td-count'].textContent, '오늘 2명이 했어요');
   root.press({ act: 'start', d: String(D0 + 8) }); app.calls.length = 0;
   const p = draft(root, app);
