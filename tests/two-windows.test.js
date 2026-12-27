@@ -215,9 +215,13 @@ test('calmHands: Space and Enter wait until they have been still, a click only f
   on.calm();   // a gamepad's A
   await wait(150);
   assert.equal(send('keydown', { code: 'Space' }), false);
-  assert.deepEqual([Object.keys(on), attrs.size], [[], 0]);
+  assert.equal(attrs.size, 0);
   calmHands(root, 60);
   await wait(40); assert.equal(send('click'), true); await wait(60); assert.equal(send('click'), false, 'a dropped click starts nothing again');
+  // the first drawing of a screen can take longer than the moment: a press made in time and handled late is still the second half of a double press
+  const at = performance.now(); calmHands(root, 60); await wait(120); assert.equal(attrs.size, 0);
+  assert.deepEqual([send('click', { timeStamp: at + 20 }), send('click', { timeStamp: performance.now() }), send('click', { timeStamp: Date.now() })], [true, false, false]);
+  await wait(2100); assert.deepEqual(Object.keys(on), [], 'and nothing stays behind');
 });
 
 let failed = 0;

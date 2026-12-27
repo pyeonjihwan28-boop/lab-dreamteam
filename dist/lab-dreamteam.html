@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-27 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
+<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-28 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10251,8 +10251,8 @@ const { warmMen, watchMen } = __req("./card-men.js");
 const LB = __req("./lobby.js");
 const { buyDue, look } = __req("./next-line.js");
 const { awayRows } = __req("./away.js");
-const { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice } = __req("./ui.js");
-const { syncSeason, seasonEndText } = __req("./league.js");
+const { choiceHTML, choose, installKeys, installFocus, holdFocus, device, setDevice, applyDevice, calmHands } = __req("./ui.js");
+const { syncSeason, seasonEndText, draftCupWaits } = __req("./league.js");
 const { startPresence } = __req("./presence.js");
 const { createProfiles, SEEN_BEAT_MS } = __req("./profile.js");
 const { watchFaces } = __req("./avatar.js");
@@ -10830,6 +10830,8 @@ function go(viewId, params = {}) {
     try { current.leave(app); } catch (err) { console.error('[shell] leave()', err); }
   }
   const id = VIEW_IDS.includes(viewId) ? viewId : 'lobby';
+  // back in the lobby: the second half of a double press on the arrow chose what lay there (기록실, 경기장)
+  if (id === 'lobby' && app.viewId && app.viewId !== 'lobby' && !app.fast) calmHands(host, 400);
   const view = views[id] || null;
   try { closeSelectMenu(false); } catch (err) { /* ignore */ }
   clearTimeout(redrawT);
@@ -11339,7 +11341,8 @@ function lobbyCtx() {
     hand: () => handDone(safe(() => window.localStorage, null)),
     cta: ctaState(),
     start() {
-      if (save.lastResult || save.current) go('draft');
+      // (a 드래프트 대회 in its play-offs waits on the draft screen: only the picker came up, and a 드래프트 티켓 went for the way back)
+      if (save.lastResult || save.current || safe(() => draftCupWaits(save), false)) go('draft');
       else openModal('formation');
     },
   };
@@ -21935,6 +21938,7 @@ const dayNews = (app) => dayOf(app).news;
 /** A press on the 다음 line: there it goes, and what is known by that does not come again. */
 function goNext(app, x, line) {
   const a = line.action;
+  if (line.id === 'level' && a.params) safe(() => L.setGroundLevel(app.save, a.params.id, 1));   // (it says 보통: that is what stands chosen on the ground's card)
   if (opened(app.save, line.id)) app.commit();
   if (line.id === 'pack') { openSlot(app, x, a.params.pack); return; }
   app.sfx('click');
@@ -22095,7 +22099,7 @@ function onLobbyClick(e, app, x) {
   if (more && more.hidePopover) safe(() => more.hidePopover());
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
-    case 'btn-start': app.sfx('click'); x.start(); break;
+    case 'btn-start': app.sfx('click'); x.start(); if (app.viewId !== 'lobby') rest(); break;   // (a card of the draft lies there on a narrow phone)
     // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
     // the "+" beside the coins leads to where coins are won (the user's "+누르면 상점 말고 경기장 메뉴 가게", 2026-12-21)
     case 'lob-track': { if (drawn) { goNext(app, x, drawn); if (app.viewId !== 'lobby') rest(); } else go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break; }
@@ -22121,7 +22125,7 @@ function onLobbyClick(e, app, x) {
       const daily = safe(() => L.dailyStatus(app.save, app.now()), null);
       app.sfx('click');
       if (daily && daily.canClaim) app.openModal('daily');
-      else app.go('missions');
+      else { app.go('missions'); rest(); }
       break;
     }
     case 'tile-daily': app.sfx('click'); app.openModal('daily'); break;
@@ -24692,6 +24696,8 @@ function draftCup(save) {
   }
   return { ...v, fav: dc.fav || null, group, needDraft: !v.done && group && !team, team, fresh: !!fresh, spent: dc.spent || 0 };
 }
+/** A run that can be gone on with as it stands, without a new draft: the play-offs, or a draft of the 예선 not yet played with. */
+const draftCupWaits = (save) => { const v = draftCup(save); return !!v && !v.done && !v.needDraft; };
 /** Begins a run with the draft that has just been finished (save.lastResult): { ok: true } or { ok: false, reason }. A finished run is replaced. */
 function startDraftCup(save, rng = Math.random) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
@@ -24756,7 +24762,7 @@ function playDraftCup(save, rng = Math.random) {
   };
 }
 
-return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, noTicket, playStadium, atLevel, placeName, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutDive, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, AWAY_GAP, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText, ARENA, arenaDay, arenaRounds, arenaRun, arenaInfo, arenaRival, ARENA_DAY_MSG, playArena, arenaLiveBegin, arenaLiveLost, arenaLiveEnd, arenaCashOut, LABCUP, lcNew, lcTable, lcView, lcPrize, lcPlay, labCupOffer, labCup, startLabCup, playLabCup, DRAFTCUP, draftCup, startDraftCup, quitDraftCup, draftCupEnhance, playDraftCup };
+return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, noTicket, playStadium, atLevel, placeName, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutDive, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, AWAY_GAP, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText, ARENA, arenaDay, arenaRounds, arenaRun, arenaInfo, arenaRival, ARENA_DAY_MSG, playArena, arenaLiveBegin, arenaLiveLost, arenaLiveEnd, arenaCashOut, LABCUP, lcNew, lcTable, lcView, lcPrize, lcPlay, labCupOffer, labCup, startLabCup, playLabCup, DRAFTCUP, draftCup, draftCupWaits, startDraftCup, quitDraftCup, draftCupEnhance, playDraftCup };
 });
 
 // ---- ./sim.js ----
@@ -40284,18 +40290,23 @@ function holdFocus(doc) {
 
 /* ------------------------------------------------------------------ hands that still play */
 
+const QUEUE_MS = 2000;   // so long a press may wait in the queue of a slow phone
 /**
  * What comes up when a match played by hand is over takes no press at first: who taps at the whistle would press its button before
  * having seen the score. Space and Enter are dropped until they have been still for `ms`, a finger or the mouse for the first
  * `ms`; a gamepad asks for [data-calm] (live-pad.js) and says 'calm' for a press it dropped. A click made by a script goes through.
  * still: a finger or the mouse has to rest for `ms` as well. For one button that comes up where the hand is already pressing (리롤 in the
  * place of 스핀, the second press of 자동 판매): a double press, or somebody who taps while waiting, does not set it off.
+ * What counts is when the finger pressed, not when the page got round to it: while a new screen is drawn for the first time a press waits in
+ * the queue, and came through after the moment was over.
  */
 function calmHands(root, ms = 600, { still = false } = {}) {
   let until = performance.now() + ms;
   const more = () => { until = performance.now() + ms; };
   const drop = (e) => {
     if (e.type === 'click' ? !e.isTrusted : e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+    const now = performance.now();
+    if ((e.timeStamp > 0 ? Math.min(e.timeStamp, now) : now) >= until) return;
     if (still || e.type !== 'click') more();
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -40304,9 +40315,9 @@ function calmHands(root, ms = 600, { still = false } = {}) {
   const look = () => {
     const left = until - performance.now();
     if (left > 0) { setTimeout(look, left); return; }
-    for (const k of kinds) root.removeEventListener(k, drop, true);
     root.removeEventListener('calm', more);
     root.removeAttribute('data-calm');
+    setTimeout(() => { for (const k of kinds) root.removeEventListener(k, drop, true); }, QUEUE_MS);
   };
   for (const k of kinds) root.addEventListener(k, drop, true);
   root.addEventListener('calm', more);
@@ -53380,7 +53391,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'c3f43d6241ec';
+const VERSION = '7a83be117473';
 
 return { VERSION };
 });
@@ -58168,7 +58179,7 @@ class DraftScreen {
         </section>
       </div>`;
     // (a 드래프트 대회 in its play-offs needs no new draft: the picker waits for its button)
-    const cup = G.draftCup(this.app.save), playoff = !!cup && !cup.done && !cup.needDraft;
+    const playoff = G.draftCupWaits(this.app.save);
     this.later(() => { if (this.mode === 'empty' && !playoff) openFormationPicker(this.app); }, 0);
   }
 

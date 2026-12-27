@@ -81,18 +81,23 @@ export function holdFocus(doc) {
 
 /* ------------------------------------------------------------------ hands that still play */
 
+const QUEUE_MS = 2000;   // so long a press may wait in the queue of a slow phone
 /**
  * What comes up when a match played by hand is over takes no press at first: who taps at the whistle would press its button before
  * having seen the score. Space and Enter are dropped until they have been still for `ms`, a finger or the mouse for the first
  * `ms`; a gamepad asks for [data-calm] (live-pad.js) and says 'calm' for a press it dropped. A click made by a script goes through.
  * still: a finger or the mouse has to rest for `ms` as well. For one button that comes up where the hand is already pressing (리롤 in the
  * place of 스핀, the second press of 자동 판매): a double press, or somebody who taps while waiting, does not set it off.
+ * What counts is when the finger pressed, not when the page got round to it: while a new screen is drawn for the first time a press waits in
+ * the queue, and came through after the moment was over.
  */
 export function calmHands(root, ms = 600, { still = false } = {}) {
   let until = performance.now() + ms;
   const more = () => { until = performance.now() + ms; };
   const drop = (e) => {
     if (e.type === 'click' ? !e.isTrusted : e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+    const now = performance.now();
+    if ((e.timeStamp > 0 ? Math.min(e.timeStamp, now) : now) >= until) return;
     if (still || e.type !== 'click') more();
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -101,9 +106,9 @@ export function calmHands(root, ms = 600, { still = false } = {}) {
   const look = () => {
     const left = until - performance.now();
     if (left > 0) { setTimeout(look, left); return; }
-    for (const k of kinds) root.removeEventListener(k, drop, true);
     root.removeEventListener('calm', more);
     root.removeAttribute('data-calm');
+    setTimeout(() => { for (const k of kinds) root.removeEventListener(k, drop, true); }, QUEUE_MS);
   };
   for (const k of kinds) root.addEventListener(k, drop, true);
   root.addEventListener('calm', more);
