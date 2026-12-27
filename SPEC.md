@@ -1572,6 +1572,8 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   `lab-dreamteam:world-hide`; the same list silences that account's match calls and friend requests; 숨김 해제 on its
   profile takes it back). Where two accounts in the talk wear one name, or somebody wears mine or a friend's, the friend
   code stands beside it (`world.doubtful`; both: pass-1 fix, 2026-12-22).
+  Over the first line of each day stands the day, as in a friend's chat (`world.js dayText`, `.so-chat-day`; 2026-12-27: a line of five days ago
+  said only its hour); a chat's row in the 우편함 says the hour of today's last message and the day of an older one (`social.js whenText`).
   The talk says at its top that everybody in the game reads it and that private details do not belong there.
   With no store, or a store that refuses the path, the watch asks again by itself (every `WORLD_RETRY_QUICK_MS`
   for the first `WORLD_QUICK_TRIES` times: "연결하는 중이에요"; then every `WORLD_RETRY_MS`: "아직 연결되지 않았어요"),

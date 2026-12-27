@@ -23,7 +23,7 @@ import { leagueBadgeSVG } from './art.js';
 import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState, FRIEND_LOOK_MS } from './profile.js';
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
-import { hiddenAccounts, hideAccount } from './world.js';
+import { dayText, hiddenAccounts, hideAccount } from './world.js';
 import { awayCount, awayDoor, awayMailHTML, mailAway, openMail, playAway, sawMail } from './away.js';
 import { avatarHTML, accountHTML, myHTML } from './avatar.js';
 import { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
@@ -757,7 +757,8 @@ const M = { root: null, app: null, off: null, fresh: new Set(), awTop: false, aw
 /** What is unread in the 우편함: the number on its button. */
 export const mailCount = (app) => hubState(app.save).unread.total + safe(() => awayCount(app), 0);
 const timeText = (t) => { try { return new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }); } catch (err) { return ''; } };
-const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); } catch (err) { return ''; } };
+/** The end of a chat's row: the hour of a message of today, the day of an older one. */
+const whenText = (t, now) => (dayText(t) === dayText(now) ? timeText(t) : dayText(t));
 
 function mailHTML(app) {
   const st = hubState(app.save);
@@ -775,7 +776,7 @@ function mailHTML(app) {
     ? `<ul class="so-list">${st.threads.map((t) => `<li class="so-li"><button type="button" class="so-row" data-act="chat" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과 채팅${t.unread ? `, 새 메시지 ${t.unread}개` : ''}`)}">
         ${accountHTML(t.peer, t.name, { friend: true })}
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
-        <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
+        <span class="so-row-end"><small>${esc(whenText(t.last.t, Date.now()))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
       </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
     : st.ok ? '<p class="so-none">메시지 없음 · 친구 화면에서 채팅 시작</p>' : wait;
   const notices = st.notices.length

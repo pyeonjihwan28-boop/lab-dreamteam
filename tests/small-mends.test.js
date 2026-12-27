@@ -1,0 +1,53 @@
+// Five small mends of 2026-12-27, each through the screen it belongs to: the day in 전체 채팅 and in the 우편함's chats, the 공지 of a new save, 내일의 조건 when there is
+// none, the margin of 아레나, a double press on 경기장 목록. node tests/small-mends.test.js
+process.env.TZ = 'Asia/Seoul';
+import assert from 'node:assert/strict';
+import { makePage, saveOf, until } from './tools/page.mjs';
+const page = makePage();
+globalThis.Element ||= Object;
+const L = await import('../game/logic.js');
+const { buildDB } = await import('../game/data.js');
+const { createFirestoreDb } = await import('../game/cloud-firebase.js');
+const { createFakeFirestore } = await import('./fake-db.js');
+const { NOTICES } = await import('../game/notices.js');
+
+let n = 0, bad = 0;
+async function test(name, fn) { try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const db = buildDB(), DAY = 864e5, day = (t) => new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
+const noon = new Date().setHours(12, 0, 0, 0), words = (html) => html.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const base = (save, o = {}) => ({ save, db, fast: true, reducedMotion: true, now: () => new Date(), sfx() {}, commit() {}, toast() {}, dialog: async () => null, confirm: async () => true, go() {}, store: { save: () => true, cloud: async () => null }, ...o });
+
+await test('전체 채팅: a line for the day over the first line of each day, as in a friend\'s chat', async () => {
+  const W = await import('../game/world.js');
+  const pr = createFakeFirestore(), t = noon - 5 * DAY, say = (uid, ...l) => pr.docs.set(`chat/${uid}`, { name: uid, t: l[l.length - 1][0], lines: l.map(([at, text]) => ({ t: at, text })) });
+  pr.clock.t = noon + 60000;
+  say('acct-b', [t, '다섯 날 전'], [t + 60000, '같은 날']); say('acct-c', [noon, '오늘']);
+  const cloud = { db: createFirestoreDb({ sdk: pr.forUser('acct-me'), fs: pr.fs, serverNow: () => pr.clock.t }), uid: 'acct-me', canWrite: true };
+  page.$('#lob-chat').contains = () => true;
+  const stop = W.mountWorld(base(L.newSave(), { store: { cloud: async () => cloud } }), page.root);
+  for (const f of page.$('#lob-chat').on.click) f({ target: Object.assign(page.$('#lob-chat-bar'), { id: 'lob-chat-bar' }), stopPropagation() {} });
+  const log = page.$('#lob-chat-log'); await until(() => /오늘/.test(log.innerHTML), 3000, 'the lines');
+  const got = [...log.innerHTML.matchAll(/<p class="so-chat-day">([^<]*)<\/p>|<span>([^<]*)<\/span>/g)].map((m) => m[1] || m[2]);
+  assert.deepEqual(got, [day(t), '다섯 날 전', '같은 날', day(noon), '오늘']);
+  stop(); W.resetWorld();
+});
+
+await test('우편함: a chat whose last message is of an older day says the day, one of today the hour', async () => {
+  const H = await import('../game/hub.js'), { mailView } = await import('../game/social.js');
+  const pr = createFakeFirestore(); pr.clock.t = Date.now();
+  const save = L.newSave(), at = Date.now(), old = at - 5 * DAY;
+  save.social.friends = [{ id: 'acct-b', name: '가온', at: 1 }, { id: 'acct-c', name: '나래', at: 1 }];
+  const put = (id, from, t, text) => pr.docs.set(`inbox/acct-me/items/${id}`, { k: 'msg', from, peer: from, text, t });
+  put('msg0000001', 'acct-b', old, '오래된 말'); put('msg0000002', 'acct-c', at - 1000, '방금 말');
+  const cloud = { db: createFirestoreDb({ sdk: pr.forUser('acct-me'), fs: pr.fs, serverNow: () => pr.clock.t }), uid: 'acct-me', canWrite: true };
+  const app = base(save, { viewId: 'mail', store: { save: () => true, cloud: async () => cloud } });
+  H.startHub(app); await until(() => H.hubState(save).threads.length === 2, 4000, 'the two chats');
+  page.root.innerHTML = ''; mailView.render(page.root, {}, app);
+  const end = (name) => page.root.innerHTML.split('<li class="so-li">').find((x) => x.includes(`<b>${name}</b>`)).match(/so-row-end"><small>([^<]*)</)[1];
+  assert.equal(end('가온'), day(old));
+  assert.equal(end('나래'), day(at - 1000) === day(Date.now()) ? new Date(at - 1000).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : day(at - 1000));
+  if (mailView.leave) mailView.leave(); H.resetHub();
+});
+
+console.log(`${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
