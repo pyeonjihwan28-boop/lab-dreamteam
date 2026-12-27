@@ -36,18 +36,32 @@ await test('전체 채팅: a line for the day over the first line of each day, a
 await test('우편함: a chat whose last message is of an older day says the day, one of today the hour', async () => {
   const H = await import('../game/hub.js'), { mailView } = await import('../game/social.js');
   const pr = createFakeFirestore(); pr.clock.t = Date.now();
-  const save = L.newSave(), at = Date.now(), old = at - 5 * DAY;
+  const save = (await import('../game/store.js')).beginSave(), at = Date.now(), old = at - 5 * DAY;
   save.social.friends = [{ id: 'acct-b', name: '가온', at: 1 }, { id: 'acct-c', name: '나래', at: 1 }];
   const put = (id, from, t, text) => pr.docs.set(`inbox/acct-me/items/${id}`, { k: 'msg', from, peer: from, text, t });
   put('msg0000001', 'acct-b', old, '오래된 말'); put('msg0000002', 'acct-c', at - 1000, '방금 말');
   const cloud = { db: createFirestoreDb({ sdk: pr.forUser('acct-me'), fs: pr.fs, serverNow: () => pr.clock.t }), uid: 'acct-me', canWrite: true };
   const app = base(save, { viewId: 'mail', store: { save: () => true, cloud: async () => cloud } });
-  H.startHub(app); await until(() => H.hubState(save).threads.length === 2, 4000, 'the two chats');
+  H.startHub(app); await until(() => H.hubState(save).threads.length === 2, 4000, 'the two chats'); assert.equal(H.hubState(save).unread.total, 2, 'in a new save the letters are all that is news');
   page.root.innerHTML = ''; mailView.render(page.root, {}, app);
   const end = (name) => page.root.innerHTML.split('<li class="so-li">').find((x) => x.includes(`<b>${name}</b>`)).match(/so-row-end"><small>([^<]*)</)[1];
   assert.equal(end('가온'), day(old));
   assert.equal(end('나래'), day(at - 1000) === day(Date.now()) ? new Date(at - 1000).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : day(at - 1000));
   if (mailView.leave) mailView.leave(); H.resetHub();
+});
+
+await test('a save that begins now counts no 공지, all can be read; a stored one counts what it counted', async () => {
+  const S = await import('../game/store.js'), H = await import('../game/hub.js');
+  page.box.clear();
+  const store = S.createStore(), fresh = store.load();
+  let m = H.hubState(fresh);
+  assert.deepEqual([m.unread.total, m.notices.length], [0, NOTICES.length]);
+  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(fresh))).social, fresh.social, 'kept by the next opening');
+  // stored before: nothing is marked for it, not even in a save that never had the list
+  const was = L.newSave(); was.rev = 3; assert.equal(H.hubState(was).unread.notices, NOTICES.length);
+  page.box.clear(); page.box.set(S.SAVE_KEY || 'lab-dreamteam-save-v1', JSON.stringify(was)); m = H.hubState(S.createStore().load()); assert.equal(m.unread.notices, NOTICES.length);
+  delete was.social; page.box.set(S.SAVE_KEY || 'lab-dreamteam-save-v1', JSON.stringify(was)); m = H.hubState(S.createStore().load()); assert.equal(m.unread.notices, NOTICES.length);
+  page.box.clear();
 });
 
 console.log(`${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

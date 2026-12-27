@@ -93,7 +93,7 @@ function loadLocal() {
     const s = store.load();
     if (s && typeof s === 'object') return s;
   } catch (err) { console.error('[shell] store.load', err); }
-  return L.newSave(new Date());
+  return S.beginSave(new Date());
 }
 function ensureSettings() {
   if (!save.settings || typeof save.settings !== 'object') save.settings = { sound: true, fast: false, formation: '321' };
@@ -1409,7 +1409,7 @@ async function askUnreadable() {
     if (v === 'new') {
       if (!await confirmDialog({ title: '새로 시작할까요?', text: '코인, 카드, 트로피 없이 처음부터', ok: '새로 시작하기', danger: true })) continue;
       if (!store.unreadable()) break;
-      save = store.startOver(L.newSave(new Date()));
+      save = store.startOver(S.beginSave(new Date()));
     } else if (v === 'backup' && old) save = store.startOver(old.save);
     else { save = loadLocal(); again = true; }
   }

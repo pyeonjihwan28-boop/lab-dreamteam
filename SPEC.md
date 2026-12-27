@@ -1400,7 +1400,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   버튼 만들어서 전달되게", 2026-12-20; how it is built is our call).
   - Save: `save.social` also holds `sent: [{ id, at }]` (requests I sent), `chatSeen: { uid: t }` and `noticeSeen:
     [id]` (`noteRequestSent`, `isRequested`, `clearRequest`, `chatSeenAt`, `markChatSeen`, `isNoticeSeen`,
-    `markNoticesSeen`). Profiles carry `r` (베스트 XI 평점) and `n` (도감 수) so the store can order by them.
+    `markNoticesSeen`). A save that begins now (`store.js beginSave`: a first visit, or 새로 시작하기 after a broken save) has every 공지 of that
+    version as read: they were written before it and are not counted; all can be read in the 우편함 (2026-12-27). A stored save counts as before.
+    Profiles carry `r` (베스트 XI 평점) and `n` (도감 수) so the store can order by them.
   - 순위표: `#lob-rank` ("플레이어 순위표") above the 대표 선수 box opens `rankView` (`go('rank')`): tabs 트로피 (`tr`) /
     베스트 XI 평점 (`r`) / 도감 (`n`), `createProfiles().top(field, { limit })`, rows open the profile and carry a
     quick 친구 요청 button (`friendBtnHTML`: 친구 요청 / 요청 수락 / 요청 보냄). The profile screen has the same button.
@@ -2169,7 +2171,7 @@ export const BACKUP_ID                             // the untouched copy is made
 export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID, debounceMs = 1200, timeoutMs = 10000, lockTtlMs = 8000, lockBeatMs = 2000 } = {})
                                                    // version: the game's, noted beside the backup; backupId and the rest are for tests
 export const LOCK_REASONS                          // { otherTab: '다른 탭에서 거래소가 열려 있어요', noStorage: '이 브라우저에 저장할 수 없어서 거래할 수 없어요' }
-// store.load()            sync: localStorage → migrate → else newSave(). (pass-1 fixes, 2026-12-22:) Before anything is written the
+// store.load()            sync: localStorage → migrate → else beginSave() (newSave with the 공지 of the version read). (pass-1 fixes, 2026-12-22:) Before anything is written the
 //                         stored text is copied untouched to <key>:backup:<BACKUP_ID> (<key>:backup-info:<BACKUP_ID> = { id, version, at,
 //                         rev }), once per BACKUP_ID; the copy of the builds up to 2026-12-22 (<key>:backup) stays beside it. A text that cannot be read stays where it is and is copied to <key>:unreadable; unreadable() is
 //                         then true and save() stores nothing until startOver(), or until a readable save comes from the account or
