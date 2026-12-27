@@ -1842,7 +1842,7 @@ export function spinCost(save) {
  * a MOM-ticket spin too (plus its ticket); what it paid goes to current.spinSpent and
  * metrics.spinCoins. Only a spin that shows cards pays: a refused spin (no draft, cards already
  * showing, a complete team, no MOM ticket, fewer coins than SPIN_COST - never free, the user's rule
- * of 2026-12-19) changes nothing. The charge never touches the draw (same rng calls, same odds).
+ * of 2026-12-19; the first spin of a draft without a 드래프트 티켓, 2026-12-27) changes nothing. The charge never touches the draw (same rng calls, same odds).
  */
 export function spin(save, opts = {}, rng = Math.random) {
   const cur = save && save.current;
@@ -1850,9 +1850,14 @@ export function spin(save, opts = {}, rng = Math.random) {
   const mom = !!(opts && opts.mom);
   if (mom && !((save.inv.mom | 0) > 0)) return null;
   const price = spinCost(save); // decided on the coins before this spin
+  const first = !(cur.spins | 0), free = first ? TK.freeDraft(save) : '';
+  if (first && !free && !TK.canDraft(save)) return null; // no 드래프트 티켓: nothing begins (tickets.js)
   if (price.short) return null;  // not enough coins: no spin (never a free one)
   const roll = doSpin(save, mom ? 'mom' : cur.charm ? 'charm' : 'normal', rng);
   if (!roll) return null;
+  // a draft costs one 드래프트 티켓 at its first spin, once: before it nobody has seen a card and leaving costs nothing
+  if (first && !free) TK.pay(save, 'd');
+  if (free === 'cup') { save.league.dc.f = (Math.trunc(Number(save.league.dc.f)) || 0) + 1; cur.cup = true; }
   const paid = price.cost;
   save.coins -= paid;
   bump(save, 'spinCoins', paid); // playtest data
@@ -1996,7 +2001,6 @@ function statsOf(formationId, slotIds, ovrOf, cap) {
 export function finishDraft(save, now, rng = Math.random) {
   const cur = save && save.current;
   if (!usable(cur) || !cur.slots.every((id) => cardOf(id))) return null;
-  const free = TK.freeDraft(save); // (asked before the team is counted)
   const at = toDate(now).getTime();
   const formation = cur.formation;
   const ids = cur.slots.slice();
@@ -2065,17 +2069,18 @@ export function finishDraft(save, now, rng = Math.random) {
   if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
   if (typeof cur.fav === 'string' && LAB[cur.fav]) result.fav = cur.fav;   // the 선호 연구실 of the draft (league.js startDraftCup)
-  const tickets = free ? null : TK.drafted(save, rng);
+  const tickets = cur.cup === true ? null : TK.drafted(save, rng);   // (the further drafts of a 드래프트 대회 cost none and bring none)
   if (tickets) result.tickets = tickets;
   save.lastResult = result;
   save.current = null;
   return result;
 }
 
-/** Drops the draft in progress (no rewards). */
+/** Drops the draft in progress (no rewards; its 티켓 stays spent once it has spun). Whoever has nothing left to go on with gets two 쉬움 티켓. */
 export function abandonDraft(save) {
   const had = !!(save && save.current);
   if (save) save.current = null;
+  if (had) TK.again(save);
   return had;
 }
 
@@ -3511,6 +3516,7 @@ function migrateCurrent(rc) {
     spins: int(get(rc, 'spins'), 0, 0, MAX),
   };
   { let fav = null; try { fav = get(rc, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) cur.fav = fav; }
+  if (get(rc, 'cup') === true) cur.cup = true;
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).

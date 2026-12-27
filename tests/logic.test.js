@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import './coin-legacy.js'; // before the game's modules: this file's amounts of coins are the first ones (COIN_SCALE 1)
 import { readFileSync } from 'node:fs';
 import * as D from '../game/data.js';
+import * as TK from '../game/tickets.js';
 import * as L from '../game/logic.js';
 import * as S from '../game/sim.js'; // the cup's save-level functions (sim.js imports logic.js, never the reverse)
 import { createStore } from '../game/store.js';
@@ -755,6 +756,7 @@ test('3,000 bot drafts over all formations and modes: valid rolls, no soft-lock,
         if (got[0]) SIM.repeats.offeredCard += 1;
         if (got[1]) SIM.repeats.offeredPerson += 1;
       };
+      TK.give(save, { d: 1 });   // (a draft costs a 드래프트 티켓 since 2026-12-27: tests/tickets.test.js; what is tested here are the rolls)
       for (let r = 0; r < 7; r++) {
         const useMom = r === momRound;
         const tickets = save.inv.mom;
@@ -1247,7 +1249,7 @@ test('free spins over a whole draft: a draft from 0 coins finishes, nothing is s
   assert.equal(z.coins, r.total, 'the reward is paid in full');
   assert.equal(z.stats.coinsEarned, earned + r.total);
   assert.equal(z.metrics.spinCoins, 0);
-  assert.equal(Object.keys(r).at(-1), 'spinSpent', 'the key stays last');
+  assert.equal(Object.keys(r).filter((k) => k !== 'tickets').at(-1), 'spinSpent', 'the key stays last (but for the 티켓 a draft may bring)');
   byteSame(L.migrate(clone(z)), z, 'a reload with the result');
   byteSame(L.importCode(L.exportCode(z)), z, 'a backup code with the result');
   const pk = L.penalty(z, 1, seq(0), TODAY); // the keeper dives left, the shot goes down the middle

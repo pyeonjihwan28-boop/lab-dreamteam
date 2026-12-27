@@ -23,6 +23,8 @@ import * as A from './art.js';
 import * as D from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
+import * as TK from './tickets.js';
+import { gotTicketsHTML, ticketIcon, ticketsHTML } from './ticket-view.js';
 import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 import { createReel } from './view/reel.js';
 import { calmHands } from './ui.js';
@@ -1162,7 +1164,7 @@ class DraftScreen {
     const price = spinPrice(save);
     if (price && price.short) { this.sfx('error'); this.app.toast(`코인이 모자라요. 스핀 1번에 ${fmt(price.cost)}코인이에요`, { kind: 'bad' }); return; }
     const roll = L.spin(save, { mom });
-    if (!roll) { this.sfx('error'); this.app.toast('지금은 스핀할 수 없어요', { kind: 'bad' }); return; }
+    if (!roll) { this.sfx('error'); this.app.toast(!cur.spins && !TK.canDraft(save) ? NO_DRAFT_TICKET : '지금은 스핀할 수 없어요', { kind: 'bad' }); return; }
     if ((Number(save.coins) || 0) < coinsBefore) this.sfx('pay'); // the spin's coins leave (ui-sound 'pay')
     this.app.commit();
     this.playRoll(mom ? 'mom' : 'spin');
@@ -1534,7 +1536,7 @@ class DraftScreen {
     const ok = await this.app.confirm({
       title: '드래프트를 포기할까요?',
       // logic.abandonDraft refunds nothing: the coins already paid for spins (current.spinSpent) stay spent
-      text: '고른 카드는 도감에 남지만 이 팀은 기록도 보상도 없어요. 쓴 코인과 부적·티켓은 돌아오지 않아요.',
+      text: !this.app.save.current.spins ? '아직 스핀하지 않아서 드래프트 티켓은 그대로 있어요.' : '고른 카드는 도감에 남지만 이 팀은 기록도 보상도 없어요. 쓴 코인과 부적·티켓은 돌아오지 않아요.',
       ok: '포기하기',
       cancel: '계속하기',
       danger: true,
@@ -1675,6 +1677,7 @@ class DraftScreen {
           ${penLoss ? `<li class="is-pen is-lost"><span>페널티킥 실패</span><b>−${fmt(penLoss)}</b></li>` : ''}
           <li class="is-total"><span>${spent ? '보상 합계' : '합계'}</span><b>${C.coinHTML(grand)}</b></li>
           ${costRows}
+          ${res.tickets ? `<li class="is-tk"><span>티켓</span><b class="tk-row">${gotTicketsHTML(res.tickets)}</b></li>` : ''}
         </ul>
       </section>
       ${this.cupHTML()}
@@ -2027,6 +2030,18 @@ function animateShot(body, aim, out, reduced) {
 
 /* ---------- formation picker (modal) ---------- */
 
+/** What to do without a 드래프트 티켓 (tickets.js): a match always brings the next one. */
+const NO_DRAFT_TICKET = '경기 한 판 하면 드래프트 티켓 1장';
+async function noTicketDialog(app) {
+  const v = await app.dialog({
+    title: '드래프트 티켓이 없어요', en: 'TICKET',
+    body: `<p class="dlg-text">${NO_DRAFT_TICKET} · 져도 받아요</p><p class="tk-row is-mid">${ticketsHTML(app.save)}</p>`,
+    actions: [{ label: '닫기', kind: 'ghost', value: null }, { label: '경기장 가기', kind: 'primary', value: 'go', id: 'dr-tk-go' }],
+  });
+  if (v === 'go') app.go('stadium', { tab: 'stadium' });
+  return false;
+}
+
 // tag: "추천", "지난번", both ("추천 · 지난번") or ''
 function formationOptionHTML(app, fid, on, tag) {
   const f = formationOf(fid);
@@ -2085,6 +2100,7 @@ function startWith(app, fid, fav = null) {
 export function openFormationPicker(app) {
   const save = app.save;
   if (save.current) { app.go('draft'); return Promise.resolve(false); }
+  if (!TK.canDraft(save)) return noTicketDialog(app);
   const s = save.settings || {};
   const remembered = D.FORMATIONS[s.formation] ? s.formation : '321';
   // a formation other than the default is only remembered from a draft, one given up included
@@ -2103,6 +2119,7 @@ export function openFormationPicker(app) {
       ${D.FORMATION_IDS.map((fid) => formationOptionHTML(app, fid, fid === remembered, tagOf(fid))).join('')}
     </div>
     ${each > 0 ? `<p class="dr-fpick-cost">${ic('coin', 18)}<span>${esc(`스핀 1번에 ${fmt(each)}코인 · 한 판 ${fmt(each * SLOT_COUNT)}코인`)}${coinsNow < each * SLOT_COUNT ? ` <span class="dr-nowrap dr-fpick-short">(지금 코인으로는 스핀 ${fmt(Math.floor(coinsNow / each))}번)</span>` : ''}</span></p>` : ''}
+    ${TK.freeDraft(save) ? '' : `<p class="dr-fpick-note is-tk">${ticketIcon('d', 18)}<span>드래프트 티켓 1장 사용 (보유 ${esc(TK.shown(TK.count(save, 'd')))}장)</span></p>`}
     ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장 자동 사용 (보유 ${charm}장) · 강한 스쿼드 확률 상승</span></p>` : ''}`;
   let chosen = null;
   const p = app.dialog({

@@ -14,7 +14,7 @@ export const T = {
   old: { e: 100, n: 7, h: 3, d: 23 },            // a save from before the tickets, once (today's among them)
   day: { e: 50, n: 2, h: 1, d: 3 }, back: 3,     // every day by itself; after a pause at most so many days together
   free: 3,                                       // the first drafts need no ticket
-  match: { d: 1 }, draft: { e: 10 }, low: { e: 30, d: 3 },   // while there are fewer than `low`: every match one 드래프트, every draft (that cost one) some 쉬움
+  match: { d: 1 }, draft: { e: 10 }, low: { e: 30, d: 3 },   // while there are fewer than `low`: every match one 드래프트, every finished draft some 쉬움
   again: { e: 2 },                               // a draft given up and no 쉬움 and no 드래프트 left
   find: [['n', 1, 0.15], ['h', 1, 0.04]],        // on top of a finished draft, by chance (kind, how many, chance)
   // on top of a pack, by its grade: a pack that was won (승리 팩, a tournament's); `shop` one that was bought (no 보통, no 어려움: coins are no way to them)
@@ -140,7 +140,7 @@ export const canDraft = (save) => !!freeDraft(save) || count(save, 'd') > 0;
 
 /** A match was booked, however it ended. */
 export const played = (save) => (count(save, 'd') < T.low.d ? give(save, T.match) : null);
-/** A draft that cost a ticket was finished. */
+/** A draft was finished (not one of the further ones of a 드래프트 대회). */
 export function drafted(save, rng) {
   const low = count(save, 'e') < T.low.e ? give(save, T.draft) : null;
   return sum(low, roll(save, T.find, rng));

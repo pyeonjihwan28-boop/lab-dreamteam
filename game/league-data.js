@@ -721,6 +721,8 @@ export function normalizeLeague(raw, teamOk, note = null) {
         lc.enh = {};
         if (isObj(enh)) for (const id of Object.keys(enh).slice(0, 40)) { const n = int(enh[id], 0, 0, 5); if (n > 0 && /^[A-Za-z0-9_-]{1,24}$/.test(id)) lc.enh[id] = n; }
         lc.spent = int(get(x, 'spent'), 0, 0, 1e12);
+        const f = int(get(x, 'f'), 0, 0, 3);   // its further drafts that began without a 티켓
+        if (f) lc.f = f;
         return lc;
       },
       ar: (x) => (isObj(x) ? { k: int(get(x, 'k'), 0, 0, STADIUMS.length - 1), pot: int(get(x, 'pot'), 0, 0, 1e9), met: (Array.isArray(get(x, 'met')) ? get(x, 'met') : []).filter((u) => typeof u === 'string' && /^[A-Za-z0-9_\-.~:@+]{1,128}$/.test(u)).slice(0, STADIUMS.length), ...(get(x, 'live') ? { live: 1 } : {}) } : null),

@@ -1087,6 +1087,7 @@ function ctaState() {
 // '' with a pending result (no spins left) or a logic.js without a spin price.
 function ctaSubText() {
   if (save.lastResult || typeof L.spinCost !== 'function') return '';
+  if (!save.current && !TK.canDraft(save)) return '경기 한 판 하면 드래프트 티켓 1장';
   const p = safe(() => L.spinCost(save), null);
   const cost = Math.round(Number(p && p.cost));
   if (!(cost > 0)) return '';

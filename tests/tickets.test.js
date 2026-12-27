@@ -131,6 +131,78 @@ test('an older page beside this one drops the key, not the tickets: they stand i
   for (const bad of [{ e: 'x', n: -5, h: 1e12, d: NaN, day: 20814 }, 7, null, []]) { const r = clone(ready()); r.tk = bad; const m = L.migrate(r); assert.ok(TK.KINDS.every((k) => Number.isInteger(m.tk[k]) && m.tk[k] >= 0 && m.tk[k] <= TK.MAX)); }
 });
 
+/** Drafts as a player does: picks what fits; `stop` = given up after so many picks. */
+function draft(s, r, now, { formation = '321', stop = 9 } = {}) {
+  L.startDraft(s, formation, now);
+  for (let n = 0; s.current && n < stop; n++) {
+    if (!L.spin(s, {}, r)) return null;
+    let ok = false;
+    while (!ok) { const id = s.current.roll.cards.find((c) => L.openSlotsFor(s, c).length); if (id) ok = L.pick(s, id, L.openSlotsFor(s, id)[0]).ok; else if (!L.reroll(s, r, now)) { s.inv.reroll += 1; } }
+    if (s.current.slots.every(Boolean)) return L.finishDraft(s, now, r);
+  }
+  L.abandonDraft(s);
+  return null;
+}
+
+test('one whole draft, its picks, rerolls and a reload in the middle: one 드래프트 티켓, paid at the first spin; before it leaving costs nothing', () => {
+  let s = ready({ e: 100 }); const r = rng(2);
+  for (let i = 0; i < 5; i++) { L.startDraft(s, '321', at(0)); assert.equal(s.tk.d, 9); L.abandonDraft(s); } assert.equal(s.tk.d, 9, 'opened by mistake: still there');
+  L.startDraft(s, '321', at(0)); L.spin(s, {}, r); assert.equal(s.tk.d, 8); s = L.migrate(clone(s)); s.inv.reroll = 5; L.reroll(s, r); assert.equal(s.tk.d, 8);
+  while (s.current.slots.some((x) => !x)) { if (!s.current.roll) L.spin(s, {}, r); const id = s.current.roll.cards.find((c) => L.openSlotsFor(s, c).length); if (id) L.pick(s, id, L.openSlotsFor(s, id)[0]); else L.reroll(s, r); }
+  assert.ok(L.finishDraft(s, at(0), () => 0.99)); assert.equal(s.tk.d, 8);
+  // its match, by hand of the engine, costs none of any kind
+  const t = hold(s); end(s, G.playStadium(s, s.history[0].at, 's1', r, at(0)), at(0)); assert.deepEqual(hold(s), t);
+  // given up after the first look: gone, so the first cards cannot be looked at for nothing
+  L.clearResult(s); draft(s, r, at(0), { stop: 1 }); assert.equal(s.tk.d, 7);
+  // none left: nothing begins, no card is seen
+  s.tk.d = 0; L.startDraft(s, '321', at(0)); assert.equal(L.spin(s, {}, r), null); assert.equal(s.current.roll, null); assert.equal(TK.canDraft(s), false); L.abandonDraft(s);
+});
+
+test('a newcomer\'s first three drafts need none, and nobody without a 베스트 VII ever does', () => {
+  const s = L.newSave(at(0)), r = rng(8); s.tk.d = 0;
+  for (let i = 0; i < 3; i++) { assert.equal(TK.freeDraft(s), 'first'); assert.ok(draft(s, r, at(0))); assert.equal(s.tk.d, 0); L.clearResult(s); }
+  assert.equal(TK.freeDraft(s), ''); assert.equal(TK.canDraft(s), false);
+  s.bestXI = null; assert.equal(TK.freeDraft(s), 'first');
+});
+
+test('드래프트 대회: the first draft costs one, the next ones none, one for each 예선 that was played; no way to free first cards', () => {
+  const s = ready({ d: 3, e: 0 }), r = rng(4); let n = 0;
+  assert.ok(draft(s, r, at(0))); assert.equal(s.tk.d, 2); assert.equal(G.startDraftCup(s, r).ok, true);
+  while (!G.draftCup(s).done) {
+    if (G.draftCup(s).needDraft) { n += 1; assert.equal(TK.freeDraft(s), 'cup'); const e = s.tk.e, d = s.tk.d; L.clearResult(s); assert.ok(draft(s, r, new Date(at(0).getTime() + n * 6e4))); assert.deepEqual([s.tk.e, s.tk.d], [e, d], 'costs none, brings none'); assert.equal(TK.freeDraft(s), ''); s.league.dc = L.migrate(clone(s)).league.dc; assert.equal(TK.freeDraft(s), ''); }
+    assert.equal(G.playDraftCup(s, r).ok, true);
+  }
+  assert.equal(n, 2);
+  const g = ready({ d: 3 }); draft(g, r, at(0)); G.startDraftCup(g, r); G.playDraftCup(g, r); L.clearResult(g); const d = g.tk.d;
+  draft(g, r, at(0), { stop: 1 }); assert.equal(g.tk.d, d); assert.equal(TK.freeDraft(g), '', 'given up: the next one costs a ticket');
+});
+
+test('오늘의 드래프트 takes no ticket and brings none', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['day.js', 'day-rules.js', 'day-data.js']) assert.ok(!/tickets\.js|startDraft\(|L\.spin\(/.test(readFileSync(new URL(`../game/${f}`, import.meta.url), 'utf8')), f);
+});
+
+test('nobody is ever stopped, and nothing runs round for ever: 3,000 steps of weak, average and strong ones, of one who loses all, one without coins, one who gives every draft up', () => {
+  for (const [name, o] of Object.entries({ weak: { stars: 0 }, strong: { stars: 5 }, loses: { lose: true }, poor: { poor: true }, 'poor, loses, gives up': { lose: true, poor: true, quit: true }, 'only matches': { taste: 'm' }, 'only drafts': { taste: 'd' }, 'hard ones': { v: 2, taste: 'm' } })) {
+    const s = L.newSave(at(0)), r = rng(11); Object.assign(s.tk, { e: 1, n: 0, h: 0, d: 0 });
+    for (let i = 0; i < 3; i++) { draft(s, r, new Date(at(0).getTime() + i)); L.clearResult(s); }
+    if (o.stars) for (const id of Object.keys(s.copies)) s.enh[id] = o.stars;
+    Object.assign(s.tk, { e: 1, n: 0, h: 0, d: 0 });
+    let m = 0, d = 0, top = 0;
+    for (let k = 0; k < 3000; k++) {
+      if (o.poor) s.coins = 0;
+      s.league.packs = [];
+      const v = [o.v || 0, 1, 0, 2].find((x) => TK.canPlay(s, x)), canM = v !== undefined, canD = TK.canDraft(s);
+      assert.ok(canM || canD, `${name}: stopped at step ${k}, ${hold(s)}`);
+      if (canM && (o.taste !== 'd' || !canD) && (o.taste === 'm' || !canD || k % 3)) {
+        L.syncBestXI(s); const e = G.playStadium(s, G.BESTXI_AT, 's1', r, at(0), v); assert.equal(e.ok, true, `${name}: ${e.reason}`); end(s, e, at(0)); m += 1; if (o.lose) s.league.tr = 0;
+      } else { draft(s, r, new Date(at(0).getTime() + 1000 * (k + 9)), { stop: o.quit ? 1 : 9 }); L.clearResult(s); d += 1; }
+      top = Math.max(top, s.tk.e, s.tk.d);
+    }
+    assert.ok(m > 300 && d > 20 && top <= TK.T.low.e + TK.T.draft.e, `${name}: ${m} matches, ${d} drafts, most ${top}`);
+  }
+});
+
 test('no coins, no 쉬움: a draft is open, and it brings matches; the number a day has gone from every text', async () => {
   const { readFileSync, readdirSync } = await import('node:fs');
   const dir = new URL('../game/', import.meta.url);
