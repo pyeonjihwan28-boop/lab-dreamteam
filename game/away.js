@@ -77,12 +77,14 @@ export function awayRows(app) {
 /** Somebody played against my seven, and I have not read it yet. */
 export const awayNews = (app) => awayRows(app).some((r) => r.more);
 
+/** "1 : 0" and "내 팀" stay on one line. */
+const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀 /g, '내&nbsp;팀 ');
 /** The section of the 오늘의 드래프트 screen, '' where there is nobody. all = every row. */
 export function awayHTML(app, all = false) {
   const rows = awayRows(app), mine = myTeam(app);
   if (!rows.length || !mine) return '';
   const row = (r) => `<li class="td-row aw-row${r.told ? ' is-news' : ''}">${accountHTML(r.uid, r.name)}
-      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 <span class="num">${esc(r.power)}</span> · 나 <span class="num">${esc(mine.power)}</span></small>${r.text ? `<span class="aw-say">${esc(r.text)}</span>` : ''}</button>
+      <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}"><b>${esc(r.name)}</b><small>경기력 <span class="num">${esc(r.power)}</span> · 나 <span class="num">${esc(mine.power)}</span></small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
       <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
   const news = rows.slice(0, all ? ROWS_MAX : ROWS).some((r) => r.told);
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>

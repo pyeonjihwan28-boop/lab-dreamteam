@@ -1635,6 +1635,8 @@ class LiveScreen {
     const at = this.awayAt(full ? { ...this.last, score: r.score, goals: r.goals } : this.last || { score: [0, 0], goals: [], clock: 0 });
     const kept = this.onNewest((save) => (full ? finishAway(save, run, at, day) : noteAway(save, run, at) && leaveAway(save, day) === 'loss'));
     if (full && !kept) app.toast('이 경기는 기록되지 않음 · 다른 탭에서 이미 끝난 경기', { kind: 'bad' });
+    // the other one may look at once: not with the next beat of the profile (one write a match)
+    if (kept) { try { app.profiles.publish(app.save, { force: true }).catch(() => {}); } catch (err) { /* no store: it goes out with a later write */ } }
     return !!kept;
   }
 

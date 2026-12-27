@@ -50,6 +50,7 @@ Root = the folder that contains this SPEC.md. `package.json` there says `"type":
 | `game/hero.webp` (876×585, the poster's kicking-player art on green), `tests/shoot.py` | already there; do not modify |
 | `game/trade-net.js`, `tests/trade.test.js`, `tests/fake-db.js` | the 거래소 protocol (card trading, §3.20, §4.11; DEC-0011): no DOM, everything injected, tested alone. The approved rules live in `docs/02-systems/card-trading.md` |
 | `game/day-data.js`, `game/day-rules.js`, `game/day-story.js`, `game/day.js`, `game/day.css`, `tests/day-rules.test.js`, `tests/day.test.js` | 오늘의 드래프트: what is stored and shared, the rules (no DOM), what a match and a day were like in words (no DOM), the screen (classes `td-`) and its styles (the section at the end of this file) |
+| `game/away-data.js`, `game/away.js`, `tests/away.test.js`, `tests/away-match.test.js`, `tests/away-store.test.js`, `tests/tools/page.mjs` | 한 판: what is kept, shared and refused, and the words (no DOM); the ways in, the rows, the lobby's word (the last section of this file; classes `aw-` in day.css); a page for tests that go through a screen |
 | `game/trade.js`, `game/trade.css` | the 거래소 screen, its lobby tile and the background settle (§3.20, §4.11; classes `trd-`) |
 | `tools/build-single.mjs` → `dist/lab-dreamteam.html`, `tests/single_smoke.py` | the one-file build (below) |
 
@@ -868,6 +869,7 @@ real seven in its colours, on the stadium's own ground. **The played score is th
   Measured with real pairs of teams, mean 90, win / draw / loss % (shown → played, 160 matches): 4 points below 4/37/59 → 13/14/73, level
   24/51/25 → 31/27/43, 4 above 58/37/5 → 67/15/18, 8 above 87/12/0 → 89/6/5; with a winner needed (100 matches) 29 → 31, 49 → 51, 76 → 83. The
   hand matters more than the cards: level teams, the bot 'novice' 0/5/95, 'skilled' 74/13/14 (80 matches each).
+  Against the best seven of somebody who is not there the difference between the cards counts half (`AWAY_GAP`, 2026-12-27; **한 판** at the end of this file).
 - **Twists.** 5 대 5: the two of each team who do not play stand at the touchline (`createMatch({ bench })`). 케미 2배: in my men's OVR. 무승부 없음 and
   every tournament round: 연장전, then the 승부차기 of the match itself (`decide`). A save with a waiting `league.pk` still finishes it as before.
 
@@ -1140,7 +1142,7 @@ server for one)**.
   없어요" without the shared store, `#st-fr-reload` 새로 고침). A friend with a 베스트 XI has a "친선 경기" button
   (`[data-act="friendly"][data-id]`); it plays the chosen team (any team that can play) against that 베스트 XI at once.
   **Nothing is at stake and nothing is written**: no fee, no coins, no 트로피, no log row, and the team is not used up
-  (the save is byte-for-byte the same). A draw stays a draw (no 승부차기). The result says "친선 경기라서 코인과 트로피는
+  (the save is byte-for-byte the same; played by hand since 2026-12-27 it is a 한 판, which writes `save.away` and nothing else). A draw stays a draw (no 승부차기). The result says "친선 경기라서 코인과 트로피는
   그대로예요" and offers "친선 경기 목록" instead of "다시 드래프트". No friends: "아직 친구가 없어요" and `#st-fr-add` to the
   친구 screen.
 - **온라인 토너먼트** (`league-data.ONLINE`: fee 100 코인; winning the 8강 / 4강 / 결승 gives 100 / 200 / 400 코인 and 10 / 20 /
@@ -2678,8 +2680,9 @@ export function handKept(save)  /  handBack(save, kept)             // held by t
 export function resumeHandMatch(save)       // 이어서 하기, once
 export function finishHandMatch(save, live, now)                    // books it with { gf, ga, pk, scorers, mom }, once; playStadium's / playCupRound's result with hand: true
 export function forfeitHandMatch(save, now) // 0:3
-export function handFriendly(save, at, friend)  /  finishHandFriendly(save, at, friend, live)   // 친선 경기, nothing noted
-export function handEdge(mine, opp, ko)     // [mine, theirs]: points above the cards
+export function handFriendly(save, at, friend)  /  finishHandFriendly(save, at, friend, live)   // 친선 경기 and 한 판: no reward; what is kept is away-data.js
+export const AWAY_GAP = 0.5                 // so much of the difference between the cards counts there, and only there
+export function handEdge(mine, opp, ko, part = 1)   // [mine, theirs]: points above the cards
 export function cupRun(save)                // the run in progress, or null
 export function xiTeam(xi)                  // a profile's 베스트 XI { formation, ids, stars } as { team, power }, or null
 export function playFriendly(save, at, friend, rng = Math.random)   // 친선 경기: friend = { uid, name, xi }; changes nothing in the save; result kind 'f', friendly: true
@@ -3703,3 +3706,20 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - **셀 수 없는 것**: 사람이 아니라 계정이다(기기를 바꾸거나 브라우저 기록을 지우면 둘). 옛 판을 켜 둔 사람과 프로필을 못 쓰는 사람은 빠진다. 그래서 많을 수도 적을 수도 있고, 지난 날의 수도 조금 바뀔 수 있다(화면의 말도 그렇다). 세지 못하는 저장소에서는 `연결된 곳에서만 셀 수 있어요`.
 - 시험: `tests/profile.test.js`, `tests/goals.test.js`.
 - **직접 조작 연습이 세어진다** (2026-12-27): 목표 "직접 조작 연습 1경기", "보통 이상 연습 2승", "어려움 연습 1승"을 세는 `goal-rules.js noteHand`를 부르는 화면이 없어 끝낼 수 없었다. 이제 연습이 끝까지 가면(`live.js countPractice`, 나가면 아님) 세고 저장하며, 도전이 움직였으면 끝 화면이 "보상과 기록 없음" 대신 "이번 주 도전 1 / 1"이라고 한다. 감독 수첩의 "어려움 연습"과 "연습 과제", 그 칭호 둘도 이때부터 오른다. 코인과 트로피는 없다. 시험: `tests/practice-week.test.js`(화면을 여는 길 그대로).
+
+### 한 판: 없는 사람의 베스트 VII와 직접 하는 경기 (2026-12-27)
+
+내 베스트 VII를 내가 움직여, 지금 없는 사람의 베스트 VII(컴퓨터가 움직임)와 한다. 그 사람은 다음에 열 때 결과를 읽고 되갚을 수 있다. 세 명만 있어도 된다. 코인, 트로피, 카드, 하루 횟수는 없고 `save.away` 말고는 아무것도 바꾸지 않는다. 친구와의 "친선 경기 > 직접 하기"도 같은 경기다("자동 경기"는 전과 같고 기록이 없다).
+
+- **차이를 반만** (`league.js AWAY_GAP = 0.5`, 주인의 답 "2번으로 할게"): 카드 차이가 경기 안에서 하는 일(`handEdge`의 점수)이 같은 힘일 때에서 벗어난 만큼의 반. 카드 숫자에 곱하면 5점만 벌어져도 표의 끝에 닿아 거의 안 줄어든다. 쓰는 곳은 `handFriendly` 하나. 다른 경기는 끝자리까지 그대로(`tests/hand-match.test.js`).
+  잰 것(같은 시드, 승/무/패 %). 컴퓨터끼리 400판: 103 대 103 18/24/59 그대로, 103 대 108 4/11/85 → 8/17/75, 108 대 103 65/22/14 → 34/29/38, 83 대 108 0/5/96 → 4/8/88. 보통 손(흉내) 200판: 103 대 108 9/15/77 → 22/14/64, 108 대 103 96/3/1 → 73/16/12, 83 대 108 4/10/87 → 15/13/73. 서툰 손은 카드와 상관없이 거의 못 이긴다.
+- **시작 전**: 조작법 카드에 "경기력 나 103 · 하준 108 · 이 경기는 차이를 반만 쳐요"와 "결과는 하준 님도 볼 수 있어요"(`live.js gapHTML`).
+- **들어가는 곳** (`away.js`): 오늘의 드래프트 화면의 "한 판" 자리(처음과 표). 새 소식 먼저, 그다음 힘이 가까운 순으로 셋, "다른 팀 보기"로 열까지. 이미 아는 새 소식은 맨 위, 화면을 연 뒤에 온 것은 아래(누르려던 것이 움직이지 않게), 막 끝낸 드래프트의 결과 위에는 오지 않는다. 곁문 둘: 표에서 사람을 누른 창과 친구가 아닌 사람의 프로필의 "베스트 VII로 한 판".
+  내 베스트 VII가 없거나, 연결이 없거나, 나뿐이면 자리 자체가 없다. 이 브라우저에서 숨긴 사람은 어디에도 없다. 내 이름, 친구 이름, 다른 줄과 같은 이름에는 친구 코드가 붙는다.
+- **셈** (`away-data.js`): 끝까지 뛴 판은 한 번 센다. 지다가 나가면 그때 점수로 진 것이고 먼저 묻는다("지금 나가면 63분 0 : 1로 남아요"). 이기다 나가면 "지금 나가면 이 경기는 남지 않아요", 비기고 있으면 묻지 않는다. 둘 다 아무것도 안 남는다. 새로 고침이나 닫힘도 같다: 골마다 `away.run`에 적고 다음에 열 때 `lastMatch`가 정리하며 말한다. `fin`이 같은 판을 두 번 세지 않게 한다. 다른 탭에서 경기 중이면 시작하지 않는다.
+- **저장** `save.away` = `{ v, out, run, seen, fin }`: `out` 상대마다 한 줄(스물까지), `run` 하고 있는 판, `seen` 읽은 소식, `fin` 정리한 판 여덟. 옛 저장은 빈 것으로 열리고 깨진 줄은 그 줄만 버린다.
+- **나누기** (`profile.js`): 내 프로필에 `vs`(상대 계정)와 `vm`(한 줄씩), 14일, 여덟 상대. 남의 문서에는 아무것도 쓰지 않는다. 새 모음도 새 규칙도 없다. `rivals()`가 `vs`에 내가 있는 사람과 최근에 온 사람을 묻는다(물음 둘, 1분 기억, 로비는 10분에 한 번). 드래프트를 안 한 사람에게도 닿는다. 읽는 쪽이 모양, 날, 점수, 카드를 확인하고 어긋나면 버린다. 고친 게임이 거짓 점수를 쓰는 것은 막지 못한다: 걸린 것이 없다. 도구로 저장소를 읽는 사람은 누가 누구와 언제 몇 대 몇이었는지 볼 수 있다.
+- **읽는 말** (`newsText`): "하준 님이 1 : 0으로 이겼어요", "내 팀이 2 : 1로 이겼어요 · 전종우 2골", "하준 님과 3판 · 내 팀 2승 1패", 나간 판은 "내 팀이 63분까지 앞섰어요". 석 골부터는 누가 이겼는지만. 마지막에 졌으면 "되갚기". 화면에 보이면 읽은 것이고 다음부터는 "맞대결 2승 1패". 알림도, 며칠째도, 순위도 없다.
+- **로비**: `#lob-day` 아랫줄이 "내 팀이 한 판 했어요"와 초록 점("어제 결과 나왔어요"가 먼저). 좁은 폰(320)에는 점만.
+- **결과 화면** (`stadium.js`): "… 님이 다음에 열면 볼 수 있어요"(연결이 없으면 "연결되면 … 전해져요"), 비기거나 지면 "다음에는: …"(`match-facts.js handReport`), "한 번 더", 온 곳으로 "돌아가기".
+- 시험: `tests/away.test.js`(셈과 거짓 줄), `tests/away-match.test.js`(경기 화면의 길 그대로), `tests/away-store.test.js`(세 사람의 오감, 적힌 규칙의 흉내 저장소).

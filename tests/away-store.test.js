@@ -42,7 +42,7 @@ function world(count, clock = at(1)) {
   });
   return { pr, people };
 }
-const text = (h) => h.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const text = (h) => h.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const wait = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
 /** The section as he sees it on opening the screen now. */
 async function sees(p, all = false) { A.resetAway(); const app = p.app(); await A.loadAway(app, { fresh: true }); return { app, html: A.awayHTML(app, all), rows: A.awayRows(app) }; }

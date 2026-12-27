@@ -1,5 +1,5 @@
 {
- "v": "159c09bb6c80",
+ "v": "e394fb0eab2e",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -10,6 +10,8 @@
   "arena.js",
   "art.js",
   "avatar.js",
+  "away-data.js",
+  "away.js",
   "base.css",
   "bestxi.js",
   "bgm.js",

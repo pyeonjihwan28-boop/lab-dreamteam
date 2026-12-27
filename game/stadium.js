@@ -1628,7 +1628,7 @@ class Screen {
       ${over}${lg}${now}
       <div class="st-res-acts">
         ${next}
-        <button type="button" id="st-list" class="btn ${listBig ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>${r.away && r.away.from ? '돌아가기' : r.friendly ? '친구 목록' : lc ? (lc.draft ? '드래프트 화면' : '대회 순위표') : r.duel || r.online ? '온라인 대전 목록' : '경기장 목록'}</span></button>
+        <button type="button" id="st-list" class="btn ${listBig ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic(r.away && r.away.from ? 'back' : 'stadium', 20)}<span>${r.away && r.away.from ? '돌아가기' : r.friendly ? '친구 목록' : lc ? (lc.draft ? '드래프트 화면' : '대회 순위표') : r.duel || r.online ? '온라인 대전 목록' : '경기장 목록'}</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>
     </div>`;

@@ -170,9 +170,9 @@ function openHTML() {
 
 const awayPart = () => safe(() => awayHTML(T.app, T.awAll), '');
 /** News that is known already stands over the rest; what comes while the screen is open goes under it, so that nothing moves under a finger. */
-function askAway() {
+function askAway(table = false, show = false) {
   const gen = T.gen;
-  T.awTop = safe(() => awayRows(T.app).some((r) => r.told), false);
+  T.awTop = !show && safe(() => awayRows(T.app).some((r) => (table ? r.more : r.told)), false);     // (never over the results of the draft he has just finished)
   loadAway(T.app).then((ok) => { if (ok && gen === T.gen && T.root && T.mode !== 'pick' && !T.show) draw(); });
 }
 /** The rows are in the window: their news has been told. */
@@ -546,7 +546,7 @@ function stopShow() { if (T.show) { const me = T.show; clearTimeout(me.ms); T.sh
 function openTable(d, { ask = true, show = false } = {}) {
   stopShow();
   T.mode = 'table'; T.d = d; T.sel = -1; T.all = false;
-  T.wait = true; askAway();
+  T.wait = true; askAway(true, show);
   if (show && !isStill()) startShow();
   draw();
   if (ask) load(Math.min(d, status().d - 1));
