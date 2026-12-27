@@ -2719,7 +2719,7 @@ stood, the played card in the window and focused (not its button: a held Enter m
 after a promotion or relegation, and while a tournament is under way. For the first 0.4 s (`LIST_REST_MS`, `ui.js calmHands`) a finger,
 the mouse or Enter does nothing there, nor on the other screens this button leads back to (친구, 드래프트, 오늘의 드래프트): the second half of a
 double press on 경기장 목록 changed a level or opened the question of a match (2026-12-27). 로비로 under a result rests the same way: 플레이
-of the lobby comes up in its place. The same rest stands on a result that 건너뛰기 or the end
+of the lobby comes up in its place. So does the next round opened from a result: 결과 바로 보기 comes up under the button that started it. The same rest stands on a result that 건너뛰기 or the end
 of the film has just shown (`finishReveal`): the second press neither leaves it unseen nor takes a kick. `seeResult`: a result is scrolled so that its first
 button is in the window, clear of the song's name and the 랩 button; where 로비로 reaches into the 랩 button's corner (320 px wide) it is
 clear of it too, if the result still fits (2026-12-27; `seeResult` measures from `.st-res`, which slides in). A note longer than its box (`.is-note`) wraps. Also:

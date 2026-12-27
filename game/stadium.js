@@ -1344,7 +1344,8 @@ class Screen {
     const app = this.app;
     try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
     this.dirty = true;
-    if (!this.res) this.spot = { tab: this.tab, top: this.root.scrollTop || 0, id: res.def ? res.def.id : '' };   // (the next round starts on the result of the one before)
+    const next = !!this.res;
+    if (!next) this.spot = { tab: this.tab, top: this.root.scrollTop || 0, id: res.def ? res.def.id : '' };   // (the next round starts on the result of the one before)
     this.res = res;
     this.revealed = false;
     this.played = false;
@@ -1353,6 +1354,8 @@ class Screen {
     // a league and a 토너먼트 match show their 주요 장면 (the user's "일반 리그는 직접하기 전처럼", "토너먼트도 직접플레이하지마", 2026-12-23); 자동 경기
     // in a 친선 경기 gives the result at once, and so does a match that was given up: nobody played its 0:3
     if (!film || res.friendly || app.reducedMotion || app.fast === true) { this.finishReveal(); return; }
+    // the button for the next round stood where 결과 바로 보기 comes up: a double press would skip the whole match
+    if (next) calmHands(this.root, LIST_REST_MS);
     this.sfx('spin');
     this.film();
   }

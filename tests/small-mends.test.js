@@ -92,6 +92,10 @@ await test('경기장 목록: a second press in the first moment does nothing on
   const went = []; app.go = (v) => { went.push(v); };
   page.press('home'); assert.deepEqual(went, ['lobby']); assert.equal(tap(), true, 'the second press of 로비로 does nothing in the lobby');
   await wait(500); assert.equal(tap(), false);
+  // the next match opened from a result: 결과 바로 보기 comes up under the button of the next round; opened from the list it rests for nobody
+  app.reducedMotion = false; root.innerHTML = ''; stadiumView.render(root, {}, app);
+  for (const rest of [false, true]) { page.press('play', { id }); await until(() => /id="st-skip"/.test(root.innerHTML) && root.hasAttribute('data-calm') === rest, 3000, `a match that ${rest ? 'rests' : 'starts'}`); assert.equal(tap(), rest); }
+  await wait(500); assert.equal(tap(), false); app.reducedMotion = true;
   root.innerHTML = ''; stadiumView.render(root, {}, app); page.press('home'); assert.deepEqual(went, ['lobby', 'lobby']); assert.equal(tap(), false);
   stadiumView.leave();
 });
