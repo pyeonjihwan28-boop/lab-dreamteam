@@ -8548,6 +8548,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .aw-name { display: flex; align-items: center; gap: 8px; max-width: 100%; }
 .aw-name > b { min-width: 0; overflow: hidden; font: 900 calc(16px * var(--fz))/1.2 var(--f-display); text-overflow: ellipsis; white-space: nowrap; }
 .aw-pw { display: inline-block; }
+@media (max-width: 359px) { .aw-dot { display: block; height: 0; overflow: hidden; } }   /* the day has its own line there */
 .aw-name > .so-tag { flex: none; min-height: 20px; padding: 1px 7px; font-style: normal; }
 .so-notices { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .so-notice { padding: 14px 16px; border-radius: 8px; background: var(--panel); }
@@ -37479,7 +37480,7 @@ function awayMailHTML(app, all = false) {
   const rows = mailRows(app), mine = myTeam(app);
   if (!rows.length || !mine) return '';
   const n = all ? rows.length : ROWS, more = rows.slice(n).filter((r) => r.more).length;
-  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.line.d)} · <span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
+  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.line.d)}<span class="aw-dot"> · </span><span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
     <p class="td-sub">없는 동안 컴퓨터가 내 팀을 움직였어요</p>
     <ul class="aw-rows">${rows.slice(0, n).map(row).join('')}</ul>
@@ -51014,7 +51015,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '77208cfd77f8';
+const VERSION = '61a2da4c051e';
 
 return { VERSION };
 });

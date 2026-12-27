@@ -140,7 +140,7 @@ export function awayMailHTML(app, all = false) {
   const rows = mailRows(app), mine = myTeam(app);
   if (!rows.length || !mine) return '';
   const n = all ? rows.length : ROWS, more = rows.slice(n).filter((r) => r.more).length;
-  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.line.d)} · <span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
+  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.line.d)}<span class="aw-dot"> · </span><span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
     <p class="td-sub">없는 동안 컴퓨터가 내 팀을 움직였어요</p>
     <ul class="aw-rows">${rows.slice(0, n).map(row).join('')}</ul>
