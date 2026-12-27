@@ -104,10 +104,10 @@ export const LAB_RATE = Object.freeze({ way: 0.75, shot: 0.75 });
 export const AGAIN_S = Object.freeze({ top: 4.2 });
 /**
  * How the parts after a goal hang together (the owner, 2026-12-27: "세레머니랑 리플레이, 하이퍼랩이 들어갈때를 좀만 더 개선해줘"). The order and the lengths are as they were; this is only where the picture stands at the seams.
- * open: the blade leaves the replay from right to left, so the ball lies in the middle of the picture and nearer (zoom of the usual one) until `till` s, and the picture is in its usual place `s` s later.
+ * open: the blade leaves the replay from right to left, so the ball is no further from the middle of the picture than these parts of its width and height until `till` s, and the picture is in its usual place `s` s later.
  * into: before HYPERLAB the picture goes to the man whose eyes come next and near him: it sets off `at` s before the blade does and is there when the blade stands. w, h = so many metres round him, down = the middle of it so far below his head (he is seen from head to foot).
  */
-export const SEAM = Object.freeze({ open: Object.freeze({ zoom: 0.8, till: 0.6, s: 0.9 }), into: Object.freeze({ at: 0.3, w: 13, h: 10.5, down: 2 }) });
+export const SEAM = Object.freeze({ open: Object.freeze({ w: 0.24, h: 0.26, till: 0.6, s: 0.9 }), into: Object.freeze({ at: 0.3, w: 13, h: 10.5, down: 2 }) });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 export const RAMP_S = 0.24;
 export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
@@ -675,10 +675,8 @@ class Show {
     if (R.kind === 2) to = { x: mix(b.x + dir * far * near * 0.16, mouth, 0.35 + 0.65 * late), y: mix(b.y, FIELD.h / 2, 0.3 + 0.35 * late) - 2, zoom: near * mix(1.12, 0.92, late) };
     else if (R.kind === 1) to = { x: mix(b.x, mouth, 0.5 + 0.2 * late), y: mix(b.y, FIELD.h / 2, 0.3) - 2, zoom: near * mix(1.36, 1.02, late) };
     else to = { x: b.x + dir * far * near * mix(0.14, 0.06, late), y: b.y - 2, zoom: near * mix(1.2, 0.9, late) };
-    // (the first of it is seen from the ball outwards: SEAM.open. Only the replay that follows the large word)
-    const O = SEAM.open, first = R.on ? 1 - smooth((r - O.till) / O.s) : 0; if (first > 0) to = { x: mix(to.x, b.x, first), y: mix(to.y, b.y - 2, first), zoom: to.zoom * mix(1, O.zoom, first) };
-    // (nothing is cut off that matters: the ball stays in the picture)
-    const w = far * to.zoom * 0.42; to.x = lim(to.x, b.x - w, b.x + w);
+    // (nothing is cut off that matters: the ball stays in the picture. When the large word leaves, it is not under the last of the blade nor at the edge: SEAM.open)
+    const S = this.view.size(), O = SEAM.open, first = R.on ? 1 - smooth((r - O.till) / O.s) : 0, w = far * to.zoom * mix(0.42, O.w, first), h = S.h * to.zoom * mix(1, O.h, first); to.x = lim(to.x, b.x - w, b.x + w); to.y = lim(to.y, b.y - h, b.y + h);
     if (!R.eye) R.eye = new Glide(to);
     return { ...q, story: 1, score: f.score, cam: this.reduced() ? { x: mouth, y: FIELD.h / 2, zoom: big ? 0.7 : 0.95 } : R.eye.go(to, dt, 0.3), marks };
   }
