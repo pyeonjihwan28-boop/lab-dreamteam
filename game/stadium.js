@@ -741,7 +741,13 @@ class Screen {
     if (!b || !this.root.contains(b) || b.disabled) return;
     const act = b.dataset.act || b.id;
     switch (act) {
-      case 'home': this.sfx('click'); this.app.go('lobby'); return;
+      case 'home': {
+        const host = this.res && (this.root.parentElement || this.root);   // (플레이 of the lobby comes up where 로비로 of a result was)
+        this.sfx('click');
+        this.app.go('lobby');
+        if (host && !this.app.fast) calmHands(host, LIST_REST_MS);
+        return;
+      }
       case 'tab':
         this.sfx('click');
         this.tab = b.dataset.tab;

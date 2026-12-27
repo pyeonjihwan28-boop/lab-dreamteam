@@ -88,7 +88,24 @@ await test('경기장 목록: a second press in the first moment does nothing on
   page.press('play', { id }); await until(() => /id="st-skip"/.test(root.innerHTML), 3000, 'the next result');
   assert.equal(tap(), true, 'the second press of 건너뛰기 does nothing on the result');
   await wait(500); assert.equal(tap(), false);
+  // 로비로 under a result: 플레이 of the lobby comes up in its place; from the list itself nothing rests
+  const went = []; app.go = (v) => { went.push(v); };
+  page.press('home'); assert.deepEqual(went, ['lobby']); assert.equal(tap(), true, 'the second press of 로비로 does nothing in the lobby');
+  await wait(500); assert.equal(tap(), false);
+  root.innerHTML = ''; stadiumView.render(root, {}, app); page.press('home'); assert.deepEqual(went, ['lobby', 'lobby']); assert.equal(tap(), false);
   stadiumView.leave();
+});
+
+await test('the result on a narrow phone: a long line wraps in its box, and 로비로 is brought clear of the 랩 button while the box still slides in', async () => {
+  const css = (await import('node:fs')).readFileSync(new URL('../game/stadium.css', import.meta.url), 'utf8');
+  assert.match(css, /\.st-res-rows li\.is-note span \{ flex: 0 1 auto;/);
+  const { seeResult } = await import('../game/stadium.js'); let seen = '';
+  const el = (name, top, bottom, right = 288) => ({ name, getBoundingClientRect: () => ({ top, bottom, right }), scrollIntoView: () => { seen = name; } });
+  const see = (tall, slide) => {   // a result of 320x568: the box at 0, its inside `slide` px lower for a moment, 로비로 ending at `tall`
+    const kids = { '.st-res': el('res', slide, tall + 18 + slide), '.btn-lg': el('list', tall - 112 + slide, tall - 56 + slide), '.st-res-acts > :last-child': el('home', tall - 46 + slide, tall + slide) };
+    seeResult({ ...el('box', 0, tall + 18), querySelector: (q) => kids[q] }, { clientHeight: 524, clientWidth: 320 }); return seen;
+  };
+  assert.deepEqual([see(448, 0), see(448, 6), see(460, 0), see(530, 0)], ['home', 'home', 'list', 'box']);
 });
 
 console.log(`${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
