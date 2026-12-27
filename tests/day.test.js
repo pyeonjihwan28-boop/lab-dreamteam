@@ -89,6 +89,14 @@ await test('a first day: one count, seven rounds without a word to the store, th
   dayView.leave();
 });
 
+await test('the evening before a day without 조건: said as something one may do, not as "tomorrow: none"', async () => {
+  for (const [free, say] of [[true, /내일은 조건 없이 자유롭게 골라요/], [false, /내일의 조건 [^ ]/]]) {
+    let d = 8; while ((R.twistOf(D0 + d + 1).id === 'free') !== free) d += 1;
+    const root = fakeRoot(), app = fakeApp({ ms: at(d, 20) }); dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + d) }); draft(root, app); await wait(20);
+    assert.match(text(root), say); assert.ok(!/내일의 조건 없음/.test(text(root))); dayView.leave();
+  }
+});
+
 await test('a name is only text', async () => {
   const root = fakeRoot(), app = fakeApp({ people: () => [person('a', '<img src=x>', [8])] });
   dayView.render(root, {}, app); root.press({ act: 'start', d: String(D0 + 8) }); draft(root, app); await wait(20);
