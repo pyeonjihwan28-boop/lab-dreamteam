@@ -28,7 +28,8 @@ import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes } from './highlight.js';
 import { createReel } from './view/reel.js';
-import { inviteDuel, askBet, linkFailText, claimMatch, playedElsewhere } from './live.js';
+import { inviteDuel, askBet, linkFailText, claimMatch, playedElsewhere, awayBack } from './live.js';
+import { playAway } from './away.js';
 import { calmHands } from './ui.js';
 import { MATCH_SECONDS } from './live-sim.js';
 import { openCup4 } from './cup4.js';
@@ -727,6 +728,7 @@ class Screen {
       case 'practice': this.practice(); return;
       case 'oround': this.onlineRound(); return;
       case 'friendly': this.friendly(b.dataset.id); return;
+      case 'away-again': { const a = this.res && this.res.away; if (a) playAway(this.app, a.uid, { from: a.from, name: a.name, xi: a.xi }).catch((err) => console.error('[stadium] away', err)); return; }
       case 'friends': this.sfx('click'); this.flush(); this.app.go('friends'); return;
       case 'fr-reload': this.sfx('click'); this.loadFriends(true); this.draw(); return;
       case 'pk': this.kick(Number(b.dataset.aim)); return;
@@ -735,9 +737,11 @@ class Screen {
         this.sfx('click');
         this.flush();
         const last = this.res;
+        const away = this.res && this.res.away;
         const wasFriendly = !!(this.res && this.res.friendly), wasDraftCup = !!(this.res && this.res.labcup && this.res.labcup.draft);
         this.endFilm();
         this.res = null;
+        if (away && away.from) { this.app.go(...awayBack(away.from, away.uid)); return; }   // a 한 판 goes back to where it was opened
         if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
         if (wasDraftCup) { this.app.go('draft'); return; }      // a 드래프트 대회 match came from the draft screen
         this.draw();
@@ -1231,6 +1235,7 @@ class Screen {
       const way = await this.how(`${friend.name}의 팀과 친선 경기`, `컴퓨터가 움직이는 친구의 베스트 VII와 경기 · 코인과 트로피 변동 없음${x && x.power !== cur.power ? ` · 경기력 나 ${cur.power}, 친구 ${x.power}. 직접 하면 차이를 반만 쳐요` : ''}`);
       if (!way || !this.root.isConnected || this.dead) return;
       if (way === 'hand') {
+        if (playedElsewhere()) { this.sfx('error'); app.toast('다른 탭에서 진행 중인 경기', { kind: 'bad' }); return; }   // (two windows would book over each other)
         const h = G.handFriendly(app.save, cur.at, friend);
         if (!h.ok) { this.sfx('error'); app.toast(h.reason, { kind: 'bad' }); return; }
         app.go('live', { hand: true, at: cur.at, friend });
@@ -1548,6 +1553,11 @@ class Screen {
     }
   }
 
+  /** The shared store has this account, and there is a network: a result is with the other one as soon as he looks. */
+  told() {
+    try { return !!(this.app.profiles && this.app.profiles.mine()) && !(typeof navigator !== 'undefined' && navigator.onLine === false); } catch (err) { return false; }
+  }
+
   resultHTML() {
     const r = this.res;
     const cup = this.isCup();
@@ -1568,6 +1578,8 @@ class Screen {
       rows.push(`<li class="is-note"><span>${lc.done ? `대회 종료 · 최종 ${esc(LC_PLACE[lc.place] || '')}` : lc.draft ? (lc.needDraft ? '다음 예선은 새로 드래프트한 팀으로 해요' : '드래프트 화면에서 순위를 보고 카드를 강화할 수 있어요') : '연구실 대회 탭에서 순위와 다음 경기를 볼 수 있어요'}</span></li>`);
     } else if (r.friendly) {
       rows.push('<li class="is-note"><span>친선 경기 · 코인과 트로피 변동 없음</span></li>');
+      if (r.away && r.away.kept) rows.push(`<li class="is-note" id="st-away"><span>${esc(this.told() ? `${r.away.name} 님이 다음에 열면 볼 수 있어요` : `연결되면 ${r.away.name} 님에게 전해져요`)}</span></li>`);
+      if (r.away && r.away.tip) rows.push(`<li class="is-note" id="st-tip"><span>다음에는: ${esc(r.away.tip)}</span></li>`);
     } else if (cup) {
       if (r.prize) {
         rows.push(`<li><span>보상</span><b>${esc(r.prize.text)}</b></li>`);
@@ -1606,8 +1618,9 @@ class Screen {
       ? (r.online
         ? `<button type="button" id="st-on-next" class="btn btn-primary btn-lg" data-act="oround">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`
         : `<button type="button" id="st-cup-next" class="btn btn-primary btn-lg" data-act="round">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`)
+      : r.away ? `<button type="button" id="st-away-again" class="btn btn-primary btn-lg" data-act="away-again">${ic('play', 20)}<span>한 번 더</span></button>`
       : r.half || r.friendly ? '' : `<button type="button" id="st-again" class="btn btn-primary btn-lg">${ic('spin', 22)}<span>다시 드래프트</span></button>`;
-    const listBig = lc ? lc.done : !(cup && !r.done) && (r.half || r.friendly);
+    const listBig = lc ? lc.done : !(cup && !r.done) && !r.away && (r.half || r.friendly);
     return `<div class="st-res is-${key}">
       <p class="st-res-word">${esc(word)}</p>
       ${mom}
@@ -1615,7 +1628,7 @@ class Screen {
       ${over}${lg}${now}
       <div class="st-res-acts">
         ${next}
-        <button type="button" id="st-list" class="btn ${listBig ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>${r.friendly ? '친구 목록' : lc ? (lc.draft ? '드래프트 화면' : '대회 순위표') : r.duel || r.online ? '온라인 대전 목록' : '경기장 목록'}</span></button>
+        <button type="button" id="st-list" class="btn ${listBig ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>${r.away && r.away.from ? '돌아가기' : r.friendly ? '친구 목록' : lc ? (lc.draft ? '드래프트 화면' : '대회 순위표') : r.duel || r.online ? '온라인 대전 목록' : '경기장 목록'}</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>
     </div>`;

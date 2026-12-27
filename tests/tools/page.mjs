@@ -30,7 +30,7 @@ export function makePage() {
   document.body = new El(page, 'body'); document.documentElement = new El(page, 'html'); document.head = new El(page, 'head');
   const window = page.window = { document, localStorage, ...listen, fire: (k, e = {}) => { for (const f of on[k] || []) f({ type: k, ...e }); }, getComputedStyle: () => ({ display: 'none', getPropertyValue: () => '' }), requestAnimationFrame: () => 0, cancelAnimationFrame: noop, matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }), navigator: {}, setTimeout, clearTimeout, setInterval, clearInterval, performance, innerWidth: 390, innerHeight: 844, devicePixelRatio: 1 };
   document.defaultView = window;
-  page.root = new El(page, 'root');
+  page.root = new El(page, 'root'); page.root.contains = () => true;
   page.$ = (q) => page.root.querySelector(q);
   /** A press on what carries data-act (as the screens hear it: one listener on the root). */
   page.press = (x, data = {}) => { const el = x instanceof El ? x : new El(page); if (!(x instanceof El)) el.dataset = { act: x, ...data }; if (typeof page.root.onclick === 'function') return page.root.onclick({ type: 'click', target: el, isTrusted: false, detail: 0, preventDefault: noop, stopPropagation: noop }); return undefined; };

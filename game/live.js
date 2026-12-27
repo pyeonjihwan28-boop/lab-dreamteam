@@ -49,6 +49,9 @@ import { lineOf } from './view/reel.js';
 import { createMatchSound, sceneOf } from './snd/match-sound.js';
 import { AGAINST_S, FIRST_REST, Guide, endHTML, firstDone, firstMatch, firstOpen, noteOffer } from './first.js';
 import { noteHand, weekStatus } from './goal-rules.js';
+import { beginAway, finishAway, leaveAway, noteAway, scoreRo, topScorer } from './away-data.js';
+import { kstDay } from './day-data.js';
+import { handReport } from './match-facts.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -183,6 +186,7 @@ function lastMatch(app) {
       app.toast('지난 온라인 대전을 중간에 나가서 패배 처리', { kind: 'bad' });
     }
   } catch (err) { console.error('[live] forfeit', err); }
+  leftAway(app);
   // a stadium match that broke off waits on the 경기장 screen
   if (G.handMatch(app.save)) app.toast('끝나지 않은 경기 있음 · 경기장에서 이어서 하기', { kind: 'info', icon: 'info' });
   if (!b) return;
@@ -190,6 +194,18 @@ function lastMatch(app) {
   const n = Math.max(0, Math.floor(Number(b.n)) || 0);
   if (b.k === 'bet' && n) app.toast(`지난 코인 내기를 중간에 나가서 패배 · 코인 -${fmt(n)}`, { kind: 'bad' });
   else if (b.k === 'cup') app.toast(`지난 온라인 토너먼트를 중간에 나가서 탈락${n ? ` · 참가비 ${fmt(n)} 코인은 돌아오지 않음` : ''}`, { kind: 'bad' });
+}
+
+/** A 한 판 against the seven of somebody who is not there was closed in the middle: behind it is a defeat with that score, else nothing is kept (away-data.js). */
+function leftAway(app) {
+  try {
+    if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab();
+    const run = app.save.away && app.save.away.run;
+    if (!run) return;
+    const lost = leaveAway(app.save, kstDay(app.now())) === 'loss';
+    app.commit();
+    if (lost) app.toast(`지난 한 판은 ${Math.max(1, run.m)}분 ${scoreRo(run.s[0], run.s[1])} 남았어요`, { kind: 'info', icon: 'info' });
+  } catch (err) { console.error('[live] away', err); }
 }
 
 /**
@@ -242,7 +258,7 @@ export function callBusy(app) {
  * 토너먼트 (its 참가비 is paid) until the room is back. Whoever leads the player away from it asks first (askLeave).
  */
 export function liveBusy() {
-  return !!screen && (screen.counts ? !screen.ended : screen.cup ? !screen.ended || screen.cupOn() : screen.started && !screen.ended && screen.bet > 0);
+  return !!screen && (screen.asks() || screen.counts ? !screen.ended : screen.cup ? !screen.ended || screen.cupOn() : screen.started && !screen.ended && screen.bet > 0);
 }
 /**
  * The question of the match's own back button, for a way out that is not on the match screen (the logo in the top bar).
@@ -460,6 +476,9 @@ export function fairTeam(raw, power = 0) {
 /** How long a key's tag stays after the key is let go (ms). */
 export const KEY_SIG_MS = 900;
 
+/** The way back to the screen a 한 판 was opened on. */
+export const awayBack = (from, uid) => (from === 'day' ? ['day', { mode: 'away' }] : from === 'profile' ? ['profile', { uid, from: 'lobby' }] : ['stadium', { tab: 'friendly', at: G.BESTXI_AT }]);
+
 class LiveScreen {
   constructor(root, params, app) {
     this.root = root;
@@ -473,6 +492,8 @@ class LiveScreen {
     this.doneAt = 0;   // ... the step at which it had run its course (firstDone)
     this.letIn = [0, 0];   // ... the goal against that is told now: how many there were, and its first step
     this.friend = this.hand && params.friend ? params.friend : null;
+    // ... against the seven of somebody who is not there: no reward, but both can read how it ended (away-data.js). from = the screen it was opened on
+    this.away = this.friend && !this.first ? { run: null, from: typeof params.from === 'string' ? params.from : '' } : null;
     this.lost = false;       // the match is another window's by now (league.js handBack): its beat is left alone
     this.notedAt = -1;
     this.noted = '';
@@ -917,7 +938,7 @@ class LiveScreen {
   /** Against the seven of somebody who is not there: both teams' true strength, and that the difference counts half (league.js AWAY_GAP). */
   gapHTML() {
     const { team, opp } = this.hand, less = team.power !== opp.power;
-    return `<span class="lv-how-vs">경기력 나 <b class="num">${esc(team.power)}</b> · ${esc(opp.short)} <b class="num">${esc(opp.power)}</b>${less ? ' · 이 경기는 차이를 반만 쳐요' : ''}</span>`;
+    return `<span class="lv-how-vs">경기력 나 <b class="num">${esc(team.power)}</b> · ${esc(opp.short)} <b class="num">${esc(opp.power)}</b>${less ? ' · 이 경기는 차이를 반만 쳐요' : ''}</span><small>결과는 ${esc(this.friend.name)} 님도 볼 수 있어요</small>`;
   }
 
   /** live-net's word on the 확인 presses: { mine, theirs, go } (go = the match kicks off now). */
@@ -1032,7 +1053,7 @@ class LiveScreen {
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     // (a match of the 경기장 may be gone on with once: where it stands is noted, league.js handPlace)
-    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); if (!this.lost) writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
+    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); if (!this.lost) writeBeat(null); } if (this.away && this.started && !this.ended) { this.noteAway(true); writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
     this.win.addEventListener('pagehide', this.onHide);
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
@@ -1206,9 +1227,11 @@ class LiveScreen {
       if (!r.ok) { app.toast(r.reason, { kind: 'bad' }); this.arena = false; } else { try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); } }
     }
     this.started = true;
-    if (!this.practice || this.counts) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
+    if (!this.practice || this.counts || this.away) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
     this.teams = teams;
     this.names = names;
+    // (after the beat: another window settles a match nobody plays)
+    if (this.away) this.onNewest((save) => { this.away.run = beginAway(save, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, uid: this.friend.uid, day: kstDay(app.now()), power: [this.hand.team.power, this.hand.opp.power] }); });
     this.view.setTeams(teams);
     this.story.setTeams(teams, names);
     for (const side of [0, 1]) {
@@ -1238,6 +1261,7 @@ class LiveScreen {
     this.film.push(f, at);
     this.last = f;
     if (this.counts) this.note(false);
+    if (this.away) this.noteAway(false);
     if (this.first && this.firstGoes(f)) return;
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest one
   }
@@ -1255,6 +1279,38 @@ class LiveScreen {
     if (!this.owns(this.app.save) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
     try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
   }
+
+  /** do(save) on the newest save there is, kept and shared: a save that is refused is taken over, and it is done on that one. Returns what it returned at last. */
+  onNewest(fn) {
+    const app = this.app;
+    let out;
+    for (let k = 0; k < 3; k++) {
+      try { if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab(); } catch (err) { console.error('[live] sync', err); }
+      const save = app.save;
+      try { out = fn(save); app.commit(); } catch (err) { console.error('[live] away', err); }
+      if (app.save === save) return out;
+    }
+    return out;
+  }
+
+  /** Where a 한 판 stands at the frame f: the score, the minute, and which of their cards scored most. */
+  awayAt(f) {
+    const foe = this.hand.opp.players;
+    return { score: [f.score[0], f.score[1]], minute: Math.min(90, minuteOf(f.clock, this.seconds)), card: topScorer(f.goals.filter((g) => g.side === 1 && g.slot >= 0).map((g) => (foe[g.slot] || {}).id)) };
+  }
+  /** ... goes into the save at every goal, every NOTE_S seconds while I am behind (the minute is told), and when the page goes away. */
+  noteAway(now) {
+    const f = this.last, run = this.away.run;
+    if (!f || !run || this.ended) return;
+    const key = `${f.goals.length}`, behind = f.score[0] < f.score[1];
+    if (!now && key === this.noted && !(behind && f.clock - this.notedAt >= NOTE_S)) return;
+    if (!now && this.noted === '' && !f.goals.length) { this.noted = key; return; }   // (0 : 0 is what the beginning wrote)
+    this.noted = key; this.notedAt = f.clock;
+    if (!noteAway(this.app.save, run, this.awayAt(f))) return;
+    try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
+  }
+  /** Leaving now costs or loses something: a 한 판 under way that is not level. */
+  asks() { return !!this.away && this.started && !this.ended && !!this.last && this.last.score[0] !== this.last.score[1]; }
 
   /** One picture of the display: the match goes on to this moment, with what is pressed now, and this moment is shown. */
   frame() {
@@ -1339,6 +1395,7 @@ class LiveScreen {
   /** Off the match screen, back to where the match was asked. */
   home() {
     if (this.first) { this.app.go('lobby'); return; }
+    if (this.away && this.away.from) { this.app.go(...awayBack(this.away.from, this.friend.uid)); return; }
     if (this.hand) { this.app.go('stadium', { tab: TAB_OF[this.hand.kind] || 'stadium' }); return; }
     if (this.cup) this.app.go('cup4');
     else if (this.arena || this.arenaRes) this.app.go('arena', { shown: this.arenaRes });
@@ -1355,12 +1412,14 @@ class LiveScreen {
       return false;
     }
     if (this.leaveDlg) return false;
-    if ((!this.practice && (this.started || this.cup)) || this.counts) {
+    const mine = this.asks();
+    if ((!this.practice && (this.started || this.cup)) || this.counts || mine) {
       this.input.letGo();   // what is held now is let go over the question
-      const stood = this.counts && !this.stopped();
+      const stood = (this.counts || mine) && !this.stopped();
       if (stood) this.session.pause(true);
       const fee = this.cup ? this.stake()[1] : 0;
-      const text = this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
+      const at = mine ? this.awayAt(this.last) : null;
+      const text = mine ? (at.score[0] < at.score[1] ? `지금 나가면 ${at.minute}분 ${scoreRo(at.score[0], at.score[1])} 남아요` : '지금 나가면 이 경기는 남지 않아요') : this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
       const dlg = this.app.dialog({
         title: '경기를 나갈까요?',
         body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -1547,7 +1606,11 @@ class LiveScreen {
     if (this.settled) return;
     this.settled = true;
     const app = this.app, h = this.hand, full = r.reason === 'full', tab = TAB_OF[h.kind] || 'stadium';
-    let res = null;
+    let res = null, kept = false;
+    if (this.away) {
+      kept = this.awayOver(r, full);
+      if (!full) { this.later(() => { if (this.root.isConnected) this.home(); }, 0); return; }
+    }
     if (full || this.counts) {
       const live = { ...liveResult(r.teams, r.score, r.goals, 0), pk: r.pk, mom: null };
       const best = full && r.stats ? bestPlayer(r.stats) : -1, man = best >= 0 ? r.teams[best < N ? 0 : 1].players[best % N] : null;
@@ -1555,6 +1618,7 @@ class LiveScreen {
       res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : this.book((save) => (full ? G.finishHandMatch(save, live, app.now()) : G.forfeitHandMatch(save, app.now())));
       if (this.counts && !res.ok) app.toast(`이 경기는 기록되지 않음 · 다른 탭에서 ${G.handMatch(app.save) ? '이어서 한' : '이미 끝난'} 경기`, { kind: 'bad' });
       else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
+      if (this.away && res.ok) res.away = { uid: this.friend.uid, name: this.friend.name, xi: this.friend.xi, from: this.away.from, kept, tip: res.result === 'W' ? '' : (handReport(r).tip || { text: '' }).text };
     }
     const banner = this.$('#lv-banner');
     this.pkPaint(null);
@@ -1562,6 +1626,16 @@ class LiveScreen {
     const go = (ms) => this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, ms), at = this.clock();
     // (booked above, before the story: whoever leaves in it loses nothing. Where there is no picture: 1.6 s with the word, as before)
     this.lastStory(r, () => { const told = this.clock() - at > 200; if (banner && full && !told) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; } go(full && !app.fast && !told ? 1600 : 0); });
+  }
+
+  /** The end of a 한 판: played to its end it counts once; left, only a defeat stays (away-data.js). Nothing else of the save is touched. Returns whether the result is kept. */
+  awayOver(r, full) {
+    const run = this.away.run, app = this.app, day = kstDay(app.now());
+    if (!run) return false;   // it never kicked off
+    const at = this.awayAt(full ? { ...this.last, score: r.score, goals: r.goals } : this.last || { score: [0, 0], goals: [], clock: 0 });
+    const kept = this.onNewest((save) => (full ? finishAway(save, run, at, day) : noteAway(save, run, at) && leaveAway(save, day) === 'loss'));
+    if (full && !kept) app.toast('이 경기는 기록되지 않음 · 다른 탭에서 이미 끝난 경기', { kind: 'bad' });
+    return !!kept;
   }
 
   /**
