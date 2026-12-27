@@ -402,7 +402,7 @@ function winPackModal(app, res) {
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
-    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>${res.tickets ? `<p class="dlg-text tk-row is-mid">${gotTicketsHTML(res.tickets)}</p>` : ''}`,
+    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>${res.tickets ? `<p class="dlg-text tk-row is-mid">${gotTicketsHTML(res.tickets, 132)}</p>` : ''}`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();
@@ -470,7 +470,7 @@ function codesModal(app) {
 /** The 티켓 that come on top of the cards, with their chances (tickets.js). */
 function packTicketsLine(grade) {
   const own = ticketChances(TK.T.shop), won = ticketChances(TK.T.pack[grade]);
-  return own ? `<p class="mt-odds-desc mt-pkstars" id="mt-pktickets"><b>상점 팩</b> · ${esc(own)}<br><b>승리 팩, 토너먼트 팩</b> · ${esc(won)}</p>` : '';
+  return own ? `<p class="mt-odds-desc mt-pkstars" id="mt-pktickets"><b>상점 팩</b> · ${own}<br><b>승리 팩, 토너먼트 팩</b> · ${won}</p>` : '';
 }
 
 function packStarsLine() {
@@ -503,7 +503,7 @@ function oddsModal(app, mode = 'base') {
     <p class="mt-odds-desc" id="mt-odds-desc"></p>
     <ul class="mt-odds-bars" id="mt-odds-bars" aria-live="polite"></ul>
     <div class="mt-odds-lg" id="mt-odds-lg" hidden></div>
-    ${TK.ON ? `<p class="mt-odds-desc" id="mt-odds-tk">${esc(`${ticketChances(TK.T.find)} · 드래프트를 끝낼\u00a0때`)}</p>` : ''}
+    ${TK.ON ? `<p class="mt-odds-desc" id="mt-odds-tk">${ticketChances(TK.T.find)} · 드래프트를 끝낼\u00a0때</p>` : ''}
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];

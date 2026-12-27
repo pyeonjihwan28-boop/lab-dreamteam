@@ -27,7 +27,7 @@ import { accountHTML, avatarHTML } from './avatar.js';
 import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import * as TK from './tickets.js';
-import { ticketsHTML, gotTicketsHTML, ticketDayHTML } from './ticket-view.js';
+import { ticketsHTML, gotTicketsHTML, ticketCellHTML, ticketIcon, withTickets } from './ticket-view.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes } from './highlight.js';
 import { createReel } from './view/reel.js';
@@ -170,7 +170,7 @@ function oppHTML({ lo, hi, up }) {
  */
 const levelsHTML = (rows, on, act, id = '', save = null) => `<div class="seg st-lv" role="group" aria-label="난이도">${rows.map((x) => `<button type="button" data-act="${act}"${id ? ` data-id="${esc(id)}"` : ''} data-v="${esc(x.v)}" aria-pressed="${x.v === on}">${esc(x.name)}${save ? ticketNo(save, x.v) : ''}</button>`).join('')}</div>`;
 /** The tickets of a 난이도 on its button, where a match costs one. */
-const ticketNo = (save, v) => { const n = TK.count(save, TK.kindOf(v)); return `<small class="num${n ? '' : ' is-out'}"><span class="sr-only">티켓 </span>${TK.shown(n)}</small>`; };
+const ticketNo = (save, v) => { const n = TK.count(save, TK.kindOf(v)); return `${ticketIcon(TK.kindOf(v), 14)}<small class="num${n ? '' : ' is-out'}"><span class="sr-only">티켓 </span>${TK.shown(n)}</small>`; };
 const GROUND_ROWS = LEVEL_NAMES.map((name, v) => ({ v, name }));
 const HAND_ROWS = LEVELS.map((l) => ({ v: l.id, name: l.name }));
 /** Over a button that nobody can press without a team: why, and the way out of it. */
@@ -181,8 +181,8 @@ function goHTML(s, hasTeam, save = null) {
   const fee = s.free ? '무료' : coinHTML(s.fee);
   if (!hasTeam) return `${NO_TEAM}<button type="button" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
   if (save && !TK.canPlay(save, s.level || 0)) return s.level
-    ? `<button type="button" class="btn st-go" disabled><span>${esc(G.noTicket(TK.kindOf(s.level)))}</span></button>`
-    : `<button type="button" class="btn btn-primary st-go" data-act="draft"><span>드래프트하고 쉬움 티켓 ${esc(TK.T.draft.e)}장 받기</span></button>`;
+    ? `<button type="button" class="btn st-go" disabled><span>${withTickets(G.noTicket(TK.kindOf(s.level)), 17)}</span></button>`
+    : `<button type="button" class="btn btn-primary st-go" data-act="draft"><span>${withTickets(`드래프트하고 쉬움 티켓 ${TK.T.draft.e}장 받기`, 17)}</span></button>`;
   if (!s.canPay) return `<button type="button" class="btn st-go" disabled><span>코인 부족</span><i aria-hidden="true">·</i>${fee}</button>`;
   return `<button type="button" class="btn btn-primary st-go" data-act="play" data-id="${esc(s.id)}"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
 }
@@ -284,7 +284,7 @@ function offersHTML(offers, won = -1, byId = null, cupId = '') {
       <span class="st-of-rd">${esc(CUP_ROUNDS[i])} 승리</span>
       ${offerPicHTML(o, byId)}
       <span class="st-of-tx">${esc(o.text)}</span>
-      <span class="st-of-mile">${trophyHTML(o.gain, '+')}${i === CUP_ROUNDS.length - 1 && TK.ON && TK.T.cup[cupId] ? ticketDayHTML(TK.T.cup[cupId]) : ''}</span>
+      <span class="st-of-mile">${trophyHTML(o.gain, '+')}${i === CUP_ROUNDS.length - 1 && TK.ON && TK.T.cup[cupId] ? ticketCellHTML(TK.T.cup[cupId]) : ''}</span>
     </li>`).join('')}</ol>`;
 }
 
@@ -330,7 +330,7 @@ const LC_PLACE = ['', '우승', '준우승', '3위', '4위'];
 function labCupHTML(run, offer) {
   const prizes = `<ul class="st-lc-prizes"><li><span>예선 승리</span>${coinHTML(offer.prizes.group)}</li><li><span>예선 무승부</span>${coinHTML(offer.prizes.draw)}</li>
     <li><span>3·4위전 승리</span>${coinHTML(offer.prizes.po[0])}</li><li><span>2·3위전 승리</span>${coinHTML(offer.prizes.po[1])}</li><li><span>결승 승리</span>${coinHTML(offer.prizes.po[2])}</li></ul>`;
-  const rules = '<p class="st-hint">연구실 세 팀과 예선 세 경기 · 순위에 따라 4위와 3위가 3·4위전, 이긴 팀이 2위와 2·3위전, 이긴 팀이 1위와 결승 · 크게 이기면 상금이 조금 더 많아요 · 쉬움 티켓 1장으로 결승까지 가요</p>';
+  const rules = '<p class="st-hint">연구실 세 팀과 예선 세 경기 · 순위에 따라 4위와 3위가 3·4위전, 이긴 팀이 2위와 2·3위전, 이긴 팀이 1위와 결승 · 크게 이기면 상금이 조금 더 많아요 · ' + withTickets('쉬움 티켓 1장으로 결승까지 가요') + '</p>';
   if (!run || run.done) {
     const last = run && run.done ? `<p class="st-lc-last">지난 대회 <b>${esc(LC_PLACE[run.place] || '')}</b> · 받은 상금 ${coinHTML(run.won)}</p>` : '';
     const why = !offer.team ? '베스트 VII가 아직 없어요. 카드를 7장 모아 주세요' : !offer.ticket ? `쉬움 티켓이 없어요. 드래프트하면 ${TK.T.draft.e}장 받아요` : !offer.canPay ? '코인이 부족해요' : '';
@@ -340,7 +340,7 @@ function labCupHTML(run, offer) {
       <p class="st-lc-fee">참가비 ${coinHTML(offer.fee)}${offer.team ? ` · 베스트 VII 경기력 <b class="num">${esc(offer.team.power)}</b>` : ''}</p>
       ${prizes}${rules}
       <button type="button" id="st-lc-start" class="btn btn-primary btn-lg btn-block" data-act="lc-start"${why ? ' disabled' : ''}>${ic('play', 20)}<span>대회 참가</span></button>
-      ${why ? `<p class="st-hint" id="st-lc-why">${esc(why)}</p>` : ''}
+      ${why ? `<p class="st-hint" id="st-lc-why">${withTickets(why)}</p>` : ''}
     </section>`;
   }
   const table = `<table class="st-lc-table"><thead><tr><th>순위</th><th>팀</th><th>경기</th><th>승</th><th>무</th><th>패</th><th>득실</th><th>승점</th></tr></thead><tbody>${run.table.map((t, i) => `<tr class="${t.id === -1 ? 'is-me' : ''}"><td class="num">${i + 1}</td><td>${esc(t.name)}</td><td class="num">${t.p}</td><td class="num">${t.w}</td><td class="num">${t.d}</td><td class="num">${t.l}</td><td class="num">${t.gf - t.ga > 0 ? '+' : ''}${t.gf - t.ga}</td><td class="num"><b>${t.pts}</b></td></tr>`).join('')}</tbody></table>`;

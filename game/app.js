@@ -24,7 +24,7 @@ import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { watchFaces } from './avatar.js';
 import { startUpdates } from './update.js';
 import * as TK from './tickets.js';
-import { dayText, ticketIcon } from './ticket-view.js';
+import { dayText, ticketFan, withTickets } from './ticket-view.js';
 import { VERSION } from './version.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
@@ -244,7 +244,7 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
 async function confirmDialog({ title = '확인', text = '', ok = '확인', cancel = '취소', danger = false } = {}) {
   const v = await dialog({
     title,
-    body: `<p class="dlg-text">${esc(text)}</p>`,
+    body: `<p class="dlg-text">${withTickets(text)}</p>`,
     actions: [
       { label: cancel, kind: 'ghost', value: false },
       { label: ok, kind: danger ? 'danger' : 'primary', value: true },
@@ -743,9 +743,9 @@ function dayTickets() {
   try {
     const fresh = !toldTickets && TK.isFirst(save);
     toldTickets = true;
-    if (fresh) toast('이제 하루 50경기 제한이 없어요 · 티켓을 넣어 두었어요', { kind: 'good', icon: ticketIcon('e', 20) });
+    if (fresh) toast('이제 하루 50경기 제한이 없어요 · 티켓을 넣어 두었어요', { kind: 'good', icon: ticketFan({ e: 1, n: 1, h: 1, d: 1 }) });
     const got = TK.daily(save, app.now());
-    if (got) toast(dayText(got), { kind: 'good', icon: ticketIcon('e', 20) });
+    if (got) toast(dayText(got), { kind: 'good', icon: ticketFan(got) });
     return !!TK.again(save) || !!got || fresh;
   } catch (err) { console.error('[shell] tickets', err); return false; }
 }

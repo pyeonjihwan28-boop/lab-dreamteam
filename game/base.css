@@ -533,20 +533,38 @@ claude-header.is-tighter .hdr-name { display: none; }
 .switch > span { font-weight: 800; }
 
 /* segmented group: labels with radios, or buttons with aria-pressed / aria-selected / .is-on */
-/* 티켓 (ticket-view.js): the four kinds in one line, and a hand full of them */
+/* 티켓 (ticket-view.js): the pictures of the four kinds, all of them in one line, and a hand full of them */
+.tk-pic { flex: none; display: block; }
+.tk-big { flex: none; display: block; }
+.tk-t-en { font-family: var(--f-label); font-weight: 700; letter-spacing: .6px; }
+.tk-t-ko { font-family: 'Black Han Sans', var(--f-display); }
+.tk-t-what { font-family: var(--f-body); font-weight: 700; }
 .tk-line { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: calc(14px * var(--fz)); font-weight: 700; line-height: 1.5; }
 .tk-one { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--ink); }
-.tk-one .icon { flex: none; color: var(--muted); }
 .tk-one b { color: var(--green); font-weight: 900; }
 .tk-one.is-out b { color: var(--danger); }
-@media (max-width: 599px) { .tk-line { gap: 2px 7px; } }
-@media (max-width: 379px) { .tk-line { font-size: calc(13px * var(--fz)); gap: 2px 8px; } .tk-line .icon { display: none; } }
-.tk-row { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; }
+.tk-one.is-out .tk-pic { opacity: .4; }
+@media (max-width: 599px) { .tk-line { gap: 2px 6px; font-size: calc(13px * var(--fz)); } .tk-one { gap: 3px; } .tk-line .tk-pic { width: 21px; height: 14px; } }
+@media (max-width: 599px) { .tk-line.is-long .tk-one:not([data-k="d"]) > span[aria-hidden] { display: none; } }
+@media (max-width: 379px) { .tk-line { gap: 2px 14px; font-size: calc(14px * var(--fz)); } .tk-line .tk-pic { width: 25px; height: 16px; } .tk-one > span[aria-hidden] { display: none; } }
+.tk-row { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; }
 .tk-row.is-mid { display: flex; justify-content: center; }
 .mt-day-tk { display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--green); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
-.mt-day-tk.is-cell { display: block; font-size: calc(11px * var(--fz)); text-align: center; white-space: normal; word-break: keep-all; }
-.tk-got { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.tk-got .icon { flex: none; color: var(--green); }
+.tk-got { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tk-got > b { color: var(--green); font: 700 calc(20px * var(--fz))/1 var(--f-label); }
+.tk-in { white-space: nowrap; }
+.tk-in .tk-pic { display: inline-block; vertical-align: -.16em; margin-right: 4px; }
+.tk-none { display: flex; justify-content: center; margin: 0 0 12px; }
+.tk-none .tk-big { opacity: .45; }
+.tk-fan { display: inline-flex; }
+.tk-fan i + i { margin-left: -30px; }
+.toast-ic .tk-big { width: auto; height: auto; }
+@media (max-width: 379px) { .tk-fan .tk-big { width: 44px; } .tk-fan i + i { margin-left: -26px; } }
+/* a ticket that was won comes in like a stamp */
+@media (prefers-reduced-motion: no-preference) {
+  .tk-got .tk-big, .tk-fan .tk-big { animation: tk-in .38s cubic-bezier(.2, 1.3, .4, 1) calc(var(--i, 0) * 90ms) backwards; }
+}
+@keyframes tk-in { from { opacity: 0; transform: scale(1.5) rotate(-9deg); } }
 
 .seg {
   display: inline-flex;

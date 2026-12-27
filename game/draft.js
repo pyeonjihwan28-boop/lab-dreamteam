@@ -24,7 +24,7 @@ import * as D from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
 import * as TK from './tickets.js';
-import { gotTicketsHTML, ticketIcon, ticketsHTML } from './ticket-view.js';
+import { gotTicketsHTML, ticketIcon, ticketPic, ticketsHTML } from './ticket-view.js';
 import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 import { createReel } from './view/reel.js';
 import { calmHands } from './ui.js';
@@ -2035,7 +2035,7 @@ const NO_DRAFT_TICKET = '경기 한 판 하면 드래프트 티켓 1장';
 async function noTicketDialog(app) {
   const v = await app.dialog({
     title: '드래프트 티켓이 없어요', en: 'TICKET',
-    body: `<p class="dlg-text">${NO_DRAFT_TICKET} · 져도 받아요</p><p class="tk-row is-mid">${ticketsHTML(app.save)}</p>`,
+    body: `<p class="tk-none">${ticketPic('d', 150)}</p><p class="dlg-text">${NO_DRAFT_TICKET} · 져도 받아요</p><p class="tk-row is-mid">${ticketsHTML(app.save)}</p>`,
     actions: [{ label: '닫기', kind: 'ghost', value: null }, { label: '경기장 가기', kind: 'primary', value: 'go', id: 'dr-tk-go' }],
   });
   if (v === 'go') app.go('stadium', { tab: 'stadium' });

@@ -214,8 +214,10 @@
 /* the tickets of a level (none left: red, the button can still be pressed to look at the match) */
 .st-lv small { font-size: calc(13px * var(--fz)); font-weight: 800; color: var(--green); }
 .st-lv [aria-pressed="true"] small { color: inherit; }
+.st-lv .tk-pic:has(+ .is-out) { opacity: .4; }
 .st-lv small.is-out { color: var(--danger); }
 .st-lv [aria-pressed="true"] small.is-out { color: inherit; }
+@media (max-width: 379px) { .st-lv > button { padding: 0 2px; gap: 3px; } .st-lv .tk-pic { width: 19px; height: 12px; } .st-lv small { font-size: calc(12px * var(--fz)); } }
 .st-lv ~ .st-go, .st-lv ~ .st-cup-acts, .st-lv ~ .st-lock { margin-top: 0; }
 .st-prac { display: grid; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--sep); }
 .st-how { display: grid; gap: 6px; margin-top: 12px; }
