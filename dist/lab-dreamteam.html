@@ -37662,7 +37662,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '578be8755ce5';
+const VERSION = 'a203bf73715f';
 
 return { VERSION };
 });
@@ -47870,6 +47870,10 @@ const DUSK_S = 0.45;
  * (the owner, 2026-12-25: "하이퍼랩에서 세레머니하러가는 것까지"). */
 // (most: when his way with the ball was short there is time left at the end: then he is seen running off for so long instead, at most - the picture had stood still for up to a second there, 2026-12-27)
 const POV_NET = Object.freeze({ hit: 0.1, till: 2.3, most: 3.1, rate: 1, turn: 0.8 });
+/** After a goal the tape runs on for `on` s, for HYPERLAB. So much longer it has to be: a goal without HYPERLAB is seen from above a second time and needs the last `before` s before it (the tape was 8 s long, its beginning was gone, and that replay stood still at its end). */
+const TAPE_S = Object.freeze({ on: POV_NET.most + 0.1, before: 5.4 });
+/** A slow piece of a save or a miss reaches that moment so long (s) before the blade of the cut sets off: the gloves on the ball are seen, not the blade. For that it runs a little faster, at LAB_RATE.shot at the most; its length is the same. */
+const SAVE_S = 0.1;
 /** ... and goes like this, 0 .. 1: softly away, then evenly, softly there (a plain smoothstep is over in its middle third: that was a jerk). */
 const pushIn = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * u * (u * (u * 6 - 15) + 10); };
 function goalGesture(goals, over = false) {
@@ -47917,7 +47921,7 @@ class Show {
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
     this.on = !!(box && view && view.ctx);
-    this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(); this.kick = 0;
+    this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(TAPE_S.before + TAPE_S.on); this.kick = 0;
     this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0; this.tried = 0;
     this.chance = null; this.shot = null; this.rests = 0; this.held = null; this.due = null; this.shown = false; this.heldN = 0; this.heldAt = -Infinity; this.pk = null; this.own = false; this.ways = {};
     this.slowCount = { save: 0, miss: 0 }; this.labN = 0;
@@ -47986,7 +47990,7 @@ class Show {
     this.time = now; this.keep();
     if (f.phase !== this.phase) this.turn(f, now);
     if (f.phase === 'play') this.tape.keep(f);
-    else if (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < (POV_NET.most + 0.1) * TICK_HZ) {
+    else if (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < TAPE_S.on * TICK_HZ) {
       // (after a goal the men of the match stand, and the picture has them celebrate: the tape keeps where the picture had them, so that HYPERLAB sees him run off)
       const led = this.view.actors && this.view.actors.party ? this.view.actors.party.p : null;
       this.tape.keep(led && led.some(Boolean) ? { ...f, players: f.players.map((p, i) => { const q = led[i]; if (!q) return p; const vx = q.vx || 0, vy = q.vy || 0; return { ...p, x: q.x, y: q.y, vx, vy, dir: q.dir === undefined ? p.dir : q.dir, act: Math.hypot(vx, vy) > 0.6 ? null : p.act }; }) } : f);
@@ -48161,14 +48165,15 @@ class Show {
     return way.map(([kind, whom, s, mood]) => {
       if (kind === 'stand') return { kind, s, at: right ? FIELD.w - 34 : 34 };
       if (kind === 'slow') {
-        const slow = { kind, s, from: c.from, rate: 0.45, at: x };
+        const rate = (from, least) => Math.max(least, Math.min(LAB_RATE.shot, (c.tick - from) / ((s - WIPE_S - SAVE_S) * TICK_HZ)));
+        const slow = { kind, s, from: c.from, rate: rate(c.from, 0.45), at: x };
         const keep = c.moment === 'save', who = keep ? c.gk : c.by;
         if (this.view.preparePov && !this.reduced() && c.strike != null && c.strike >= this.tape.from &&
             c.tick - c.strike <= 1.8 * TICK_HZ && ++this.slowCount[c.moment] && this.labTurn()) {
           const from = Math.max(this.tape.from, c.strike - 0.22 * TICK_HZ);
           const pov = { who, keep, strike: c.strike, side: right ? 1 : 0, from, to: c.tick };
           this.view.preparePov(pov);
-          return { ...slow, from, rate: (c.tick - from) / (s * TICK_HZ), title: 'hyperlab', small: this.nameOf(who) + ' 시점', pov };
+          return { ...slow, from, rate: rate(from, (c.tick - from) / (s * TICK_HZ)), title: 'hyperlab', small: this.nameOf(who) + ' 시점', pov };
         }
         return slow;
       }
@@ -48553,7 +48558,7 @@ class Show {
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, HANDS_S, UNDER_S, CALM_S, COVER_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, SEAM, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, HANDS_S, UNDER_S, CALM_S, COVER_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, SEAM, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, TAPE_S, SAVE_S, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----

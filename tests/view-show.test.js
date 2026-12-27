@@ -1,9 +1,10 @@
 // The stories round the play (view/show.js) and the film they are told with (view/tape.js). node tests/view-show.test.js
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
-import { AGAIN_S, END_S, GOAL_S, HANDS_S, HAND_WAYS, SEAM, UNDER_S, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
+import { AGAIN_S, END_S, GOAL_S, HANDS_S, HAND_WAYS, SAVE_S, SEAM, UNDER_S, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
 import { GESTURES, goalPlace, wrist } from '../game/view/goal-hands.js';
 import { leadOf } from '../game/view/title.js';
+import { WIPE_S } from '../game/view/direct.js';
 import { TIMES } from '../game/view/lineup.js';
 import { Tape } from '../game/view/tape.js';
 import { VENUES } from '../game/view/venues.js';
@@ -224,6 +225,17 @@ test('the seams after a goal: the replay ends on the man whose eyes come next, a
   assert.ok(ended > 8 && pov > 200, `${ended} ${pov}`); assert.ok(most < 6, `${most} pictures of HYPERLAB stood still`);
 });
 
+test('a goal without HYPERLAB: the second replay from above has its whole way on the tape and does not stand still at its end', () => {
+  // (the tape runs on after the goal for HYPERLAB: for one evening that had taken the first 0.6 s of this replay away, 2026-12-27)
+  let seen = 0, still = 0, most = 0, last = null, key = null;
+  run(goalSeed, (f, d, q) => {
+    const g = q.show.goal; if (!g || !g.film2 || g.film2.pov || f.phase !== 'goal') return;
+    if (key !== g.tick) { key = g.tick; last = null; still = 0; assert.ok(g.tick - g.film2.from > 5.3 * 60, `it begins ${((g.tick - g.film2.from) / 60).toFixed(2)} s before the goal`); }
+    seen += 1; still = last !== null && d.tick - last < 0.1 ? still + 1 : 0; most = Math.max(most, still); last = d.tick;
+  });
+  assert.ok(seen > 200, `${seen}`); assert.ok(most < 6, `${most} pictures stood still`);
+});
+
 test('the blade comes in before the end of what the director tells, and does not stand there all at once', () => {
   const s = stage({ self: true }), f = { ...frameOf(createMatch({ seed: 3 })), phase: 'play' }; let now = 0, before = 0, told = false; s.show.frame(f, now);
   s.show.story([{ kind: 'stand', who: 1, s: 1.3, mood: '' }], f, now);
@@ -242,6 +254,8 @@ test('eligible slow pieces choose the keeper for saves, shooter for misses',()=>
   assert.equal(shot('miss').pov.who,1);
   assert.ok(!shot('miss',null).pov);
   assert.ok(!shot('miss').pov); assert.equal(shot('save').pov.who,13);
+  // (the moment itself is over before the blade of the cut sets off, through his eyes and from above; a long way to it does not become a hurry)
+  for (let i = 0; i < 4; i++) { const q = shot('save'), at = (348 - q.from) / 60 / q.rate; assert.ok(at <= q.s - WIPE_S - SAVE_S + 1e-9, `the save at ${at} s of ${q.s}`); assert.ok(q.rate <= 0.75, `${q.rate}`); }
 });
 console.log(`\n${n} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
