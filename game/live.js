@@ -477,7 +477,7 @@ export function fairTeam(raw, power = 0) {
 export const KEY_SIG_MS = 900;
 
 /** The way back to the screen a 한 판 was opened on ('profile:day' = a profile that was opened from there). */
-export const awayBack = (from, uid) => (from === 'day' ? ['day', { mode: 'away' }] : from === 'mail' ? ['mail'] : from.startsWith('profile') ? ['profile', { uid, from: from.slice(8) || 'lobby' }] : ['stadium', { tab: 'friendly', at: G.BESTXI_AT }]);
+export const awayBack = (from, uid) => (from === 'day' ? ['day', { mode: 'away' }] : from === 'mail' ? ['mail', { back: true }] : from.startsWith('profile') ? ['profile', { uid, from: from.slice(8) || 'lobby' }] : ['stadium', { tab: 'friendly', at: G.BESTXI_AT }]);
 
 class LiveScreen {
   constructor(root, params, app) {

@@ -28,7 +28,7 @@ const RETRY_MS = 20000;
 const WAIT_MS = 2500;
 
 // at = when the last answer came (null: none yet), today = its day, tried = the last question, told = news that was shown here (uid -> its text): it stays for this visit of the game;
-// mail = the same for one opening of the 우편함; read = what was seen on this page (uid -> its count): an older version of the game in another window may drop save.away, and it is no news for that
+// mail = the same for one opening of the 우편함 ('' = answered since); read = what was seen on this page (uid -> its count): an older version of the game in another window may drop save.away, and it is no news for that
 const A = { rows: [], me: '', today: 0, at: null, tried: -Infinity, ask: null, told: new Map(), mail: new Map(), read: new Map(), busy: false };
 /** For tests: as a page that has just been opened. */
 export function resetAway() { Object.assign(A, { rows: [], me: '', today: 0, at: null, tried: -Infinity, ask: null, busy: false }); for (const m of [A.told, A.mail, A.read]) m.clear(); }
@@ -55,6 +55,8 @@ export function loadAway(app, { fresh = false } = {}) {
   return A.ask;
 }
 
+/** Have I played them since? (days are all that is known of the order: a match of mine on that day or later is taken for the answer) */
+const answered = (save, r) => save.away.out.some((x) => x.u === r.uid && x.d >= r.line.d);
 const countOf = (line) => [...line.w, line.d].join('.');
 /** Everybody of the last answer, news first (the newest day first), then whose strength is nearest to mine: [{ uid, name, power, line, more, text, back }]. */
 function allRows(app) {
@@ -75,6 +77,7 @@ function allRows(app) {
     const all = r.told ? null : betweenUs(save, r.uid, r.line);
     r.text = r.told || (all ? `맞대결 ${recordText(all)}` : '');
     r.back = !!r.told && lostLast(r.line);
+    r.owe = lostLast(r.line) && !answered(save, r);
   }
   const near = (r) => Math.abs(r.power - mine.power);
   return rows.sort((a, b) => Number(!!b.told) - Number(!!a.told) || (a.told ? b.line.d - a.line.d : 0) || near(a) - near(b) || (a.uid < b.uid ? -1 : 1));
@@ -84,14 +87,15 @@ export const awayRows = (app) => allRows(app).slice(0, ROWS_MAX);
 export const awayCount = (app) => allRows(app).filter((r) => r.more).length;
 export const awayNews = (app) => awayCount(app) > 0;
 
-/** "1 : 0", "내 팀", "하준 2골" and "1승 1무 3패" stay on one line. */
-const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀 /g, '내&nbsp;팀 ').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;').replace(/ (?=\d+골$)/, '&nbsp;');
+/** "1 : 0", "내 팀이", "하준 2골" and "1승 1무 3패" stay on one line. */
+const whole = (t) => t.replace(/ : /g, '&nbsp;:&nbsp;').replace(/내 팀/g, '내&nbsp;팀').replace(/(\d[승무]) (?=\d)/g, '$1&nbsp;').replace(/ (?=\d+골$)/, '&nbsp;');
 /** How many rows stand there before the button is pressed: three, but one in a low window with news, which stands over the day's draft there. */
 const few = (rows) => (rows.some((r) => r.told) && typeof window !== 'undefined' && window.innerHeight < 600 ? 1 : ROWS);
+const MINE = '컴퓨터가 맡은 내 팀에 다른 사람이 도전했어요';
 /** One row. cls = its look, small = what stands under the name, tag = beside it. */
 const rowHTML = (r, cls, small, tag = '') => `<li class="td-row aw-row${cls}">${accountHTML(r.uid, r.name)}
       <button type="button" class="aw-who" data-act="away-who" data-uid="${esc(r.uid)}">${tag ? `<span class="aw-name"><b>${esc(r.name)}</b>${tag}</span>` : `<b>${esc(r.name)}</b>`}<small>${small}</small>${r.text ? `<span class="aw-say">${whole(esc(r.text))}</span>` : ''}</button>
-      <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
+      <button type="button" class="btn ${r.back ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="away-play" data-uid="${esc(r.uid)}">${r.back || r.owe ? '되갚기' : '한 판'}<span class="sr-only"> ${esc(r.name)}</span></button></li>`;
 const powers = (r, mine) => `경기력 <span class="num">${esc(r.power)}</span> · 나 <span class="num">${esc(mine.power)}</span>`;
 /** The section of the 오늘의 드래프트 screen, '' where there is nobody. all = every row. */
 export function awayHTML(app, all = false) {
@@ -103,7 +107,7 @@ export function awayHTML(app, all = false) {
   const row = (r) => rowHTML(r, `${r.told ? ' is-news' : ''}${r.back ? ' is-back' : ''}${lit(r) ? ' is-ask' : ''}`, powers(r, mine));
   const news = rows.slice(0, n).some((r) => r.told);
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
-    <p class="td-sub">${news ? '없는 동안 컴퓨터가 내 팀을 움직였어요' : '다른 사람의 베스트 VII와 직접 하는 경기'}</p>
+    <p class="td-sub">${news ? MINE : '다른 사람의 베스트 VII와 직접 하는 경기'}</p>
     <ul class="aw-rows">${rows.slice(0, n).map(row).join('')}</ul>
     ${rows.length > n ? `<button type="button" class="btn btn-ghost btn-sm aw-more" data-act="away-all">${more ? `새 소식 ${more}개 더 보기` : '다른 팀 보기'}</button>` : ''}</section>`;
 }
@@ -124,15 +128,15 @@ function sawThese(app, list, told) {
 
 /* ---------- the 우편함 ---------- */
 
-/** Who played against my seven in the last fourteen days, the unread first, then the newest day. What was read says how the last one ended. */
+/** Who played against my seven in the last fourteen days, the unread first, then the newest day. What was read says how the last one ended; once I have played them since, how it stands between us. */
 export function mailRows(app) {
-  const fresh = (r) => !!r.more || A.mail.has(r.uid);
   return allRows(app).filter((r) => r.line).map((r) => {
-    const [a, b] = r.line.s, card = r.line.card && app.db.byId[r.line.card], mine = app.save.away.out.find((x) => x.u === r.uid);
-    const text = r.more ? r.text : A.mail.get(r.uid) || newsText(r.line, [a > b, a === b, a < b].map(Number), `${r.name} 님`, card ? card.name : '');
-    // (days are all that is known of the order: a match of mine on that day or later is taken for the answer)
-    return { ...r, text, fresh: fresh(r), back: lostLast(r.line) && (fresh(r) || !(mine && mine.d >= r.line.d)) };
-  }).sort((a, b) => Number(b.fresh) - Number(a.fresh) || b.line.d - a.line.d || (a.uid < b.uid ? -1 : 1));
+    const [a, b] = r.line.s, card = r.line.card && app.db.byId[r.line.card], since = answered(app.save, r), told = r.more ? r.text : A.mail.get(r.uid);
+    const text = told || (since ? `맞대결 ${recordText(betweenUs(app.save, r.uid, r.line))}` : newsText(r.line, [a > b, a === b, a < b].map(Number), `${r.name} 님`, card ? card.name : ''));
+    const day = Math.max(r.line.d, ...app.save.away.out.filter((x) => x.u === r.uid).map((x) => x.d));
+    // (one that was answered from here stays among the first: he comes back to where he pressed)
+    return { ...r, text, day, fresh: !!told, first: !!r.more || A.mail.has(r.uid), back: lostLast(r.line) && (!!told || !since) };
+  }).sort((a, b) => Number(b.first) - Number(a.first) || b.day - a.day || (a.uid < b.uid ? -1 : 1));
 }
 const dayWord = (d) => (d >= A.today ? '오늘' : d === A.today - 1 ? '어제' : dayText(d));
 /** Its section, '' where nobody has played. all = every row. */
@@ -140,9 +144,9 @@ export function awayMailHTML(app, all = false) {
   const rows = mailRows(app), mine = myTeam(app);
   if (!rows.length || !mine) return '';
   const n = all ? rows.length : ROWS, more = rows.slice(n).filter((r) => r.more).length;
-  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.line.d)}<span class="aw-dot"> · </span><span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
+  const row = (r) => rowHTML(r, `${r.fresh ? ' is-news' : ''}${r.back ? ' is-back' : ''}${r.fresh && r.back ? ' is-ask' : ''}`, `${dayWord(r.day)}<span class="aw-dot"> · </span><span class="aw-pw">${powers(r, mine)}</span>`, r.fresh ? '<i class="so-tag">NEW</i>' : '');
   return `<section class="mt-sec aw" aria-labelledby="aw-h"><div class="sec-head mt-sec-head"><h2 id="aw-h">한 판</h2><span class="en">MATCH</span></div>
-    <p class="td-sub">없는 동안 컴퓨터가 내 팀을 움직였어요</p>
+    <p class="td-sub">${MINE}</p>
     <ul class="aw-rows">${rows.slice(0, n).map(row).join('')}</ul>
     ${rows.length > n ? `<button type="button" class="btn btn-ghost btn-sm aw-more" data-act="away-all">${more ? `새 소식 ${more}개 더 보기` : '지난 소식 더 보기'}</button>` : ''}</section>`;
 }
@@ -190,7 +194,7 @@ export async function playAway(app, uid, { from = '', name = '', xi = null, btn 
     const friend = { uid, name: name || (row ? row.name : L.isFriend(app.save, uid) || !p ? friendLabel(app.save, uid) : plain(p)), xi: seven };
     const h = G.handFriendly(app.save, G.BESTXI_AT, friend);
     if (!h.ok) return no(h.reason);
-    A.told.delete(uid);   // what they did is answered: from now on 맞대결 says how it stands
+    A.told.delete(uid); if (A.mail.has(uid)) A.mail.set(uid, '');   // what they did is answered: from now on 맞대결 says how it stands
     try { app.sfx('click'); } catch (err) { /* no sound */ }
     app.go('live', { hand: true, at: G.BESTXI_AT, friend, from });
     return true;
